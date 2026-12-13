@@ -410,7 +410,10 @@ export function useTypstCompile(documentKey: string, source: TypstCompileSource)
    }, [documentKey, sourceContent, sourceTitle, t, lang])
 
    // A page coming near the view without its text fields asks for a compile of the same document, which walks them.
-   useEffect(() => onFieldPagesMissing(() => requestCompile(null)), [])
+   const onFieldPagesOf = useEffectEvent((missingIn: string) => {
+      if (missingIn === documentKey) requestCompile(null)
+   })
+   useEffect(() => onFieldPagesMissing(missingIn => onFieldPagesOf(missingIn)), [])
 
    const isSettledHere  = settledResult?.documentKey === documentKey
    const result         = isSettledHere ? settledResult.compiled : null

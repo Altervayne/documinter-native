@@ -1,14 +1,14 @@
 /*
- * What the echo of a typed insert draws, and how far it was from the truth, read from Typst's own output alone: the
- * shown compile's geometry of the field (its lines, clusters and runs) and the text that compile printed. The echo
- * keeps every glyph before the caret, moves every glyph after it on the caret's line right by the insert's advance,
- * stamps the insert at the caret in the run's font, size and fill, and leaves every other line alone. Everything
- * typed since the shown compile is one insert, so a burst of keys draws as one. Nothing here knows a block kind.
- * Framework free.
+ * What the echo of a typed edit draws, and how far it was from the truth, read from Typst's own output alone: the
+ * shown compile's geometry of the field (its lines, clusters and runs) and the text that compile printed. Everything
+ * typed and deleted since the shown compile is one splice, so a burst of keys draws as one. The echo keeps every
+ * glyph before the splice, drops the glyphs it deletes, moves every glyph after it on the line by the insert's
+ * advance less the deleted width (read from the shown clusters), stamps the insert in the run's font, size and fill,
+ * and leaves every other line alone. Nothing here knows a block kind. Framework free.
  */
 
 // -- Utils Imports --
-import { caretAt, spliceBetween, type FieldPrinting } from '../textGeometry'
+import { caretAt, spliceBetween, type CaretRect, type FieldPrinting } from '../textGeometry'
 
 // -- Type Imports --
 import type { GeometryCluster, GeometryLine } from '../compilePreview'
@@ -22,9 +22,12 @@ export type EchoRun = NonNullable<GeometryLine['runs']>[number]
 /** How a field's lines were seen to move on an earlier landing: a start-set line keeps the glyphs before an insert. */
 export type LearnedSetting = 'start' | 'other'
 
-/** One echo: the text typed since the shown compile, where it goes, the caret's line and run there. */
+/** One echo: the splice since the shown compile, where it goes, the caret's line and run there. */
 export interface EchoPlan {
    offset:     number
+   /** The UTF-16 units of the shown text the splice deletes from `offset`, and their width on the line in points. */
+   deleteLength: number
+   deletedWidth: number
    insert:     string
    page:       number
    entry:      number
@@ -32,7 +35,7 @@ export interface EchoPlan {
    line:       GeometryLine
    caretX:     number
    run:        EchoRun
-   /** The characters of the shown text around the insert, '' at an edge: the neighbours a kerning pair reads. */
+   /** The characters of the shown text around the splice, '' at an edge: the neighbours a kerning pair reads. */
    before:     string
    after:      string
    lineLeft:   number
@@ -48,11 +51,27 @@ export interface EchoPlan {
    lineCount:  number
 }
 
-export type EchoRefusal = 'nothing pending' | 'not an insert' | 'no caret' | 'no run'
+export type EchoRefusal = 'nothing pending' | 'no caret' | 'no run' | 'deletes across lines' | 'empties the line'
 
 export interface EchoGate {
    shows:  boolean
    reason: string
+}
+
+/** Where the caret stands while an echo is drawn: after the echoed insert, on the echo's line. It holds for the
+ *  field under `key` (node and geometry key) while that field's text as typed is `modelText` and the caret sits
+ *  collapsed at `offset`, a model offset. */
+export interface EchoCaret {
+   key:       string
+   modelText: string
+   offset:    number
+   rect:      CaretRect
+}
+
+/** The caret of the echo on screen, for the page's caret: null while no echo stands. */
+export interface EchoCaretSource {
+   caret:     () => EchoCaret | null
+   subscribe: (listener: () => void) => () => void
 }
 
 /** Where the true compile put the echoed line's glyphs against where the echo drew them, in page points. */
@@ -101,31 +120,34 @@ function characterAfter(text: string, offset: number): string {
 // # PUBLIC API #
 // ##############
 
-/** The one pure insert turning the shown text into the model's, else why there is none. */
-export function pendingInsert(shownText: string, modelText: string): { offset: number; insert: string } | EchoRefusal {
+/** The one splice turning the shown text into the model's, else 'nothing pending'. */
+export function pendingSplice(shownText: string, modelText: string): { offset: number; deleteLength: number; insert: string } | EchoRefusal {
    const splice = spliceBetween(shownText, modelText)
-   if (splice === null) return 'nothing pending'
-   if (splice.deleteLength > 0 || splice.insert.length === 0) return 'not an insert'
-   return { offset: splice.offset, insert: splice.insert }
+   return splice === null ? 'nothing pending' : splice
 }
 
-/** The echo of everything typed since the shown compile, over the printing the caret is drawn in. */
+/** The echo of everything typed and deleted since the shown compile, over the printing the caret is drawn in. A
+ *  deletion is echoed only within one line, and never of the line's last ink. */
 export function planEcho(printing: FieldPrinting, printings: number, shownText: string, modelText: string): EchoPlan | EchoRefusal {
-   const pending = pendingInsert(shownText, modelText)
+   const pending = pendingSplice(shownText, modelText)
    if (typeof pending === 'string') return pending
-   const { offset, insert } = pending
-   // Typed against the end of a word at a soft break, the insert joins the line above.
+   const { offset, deleteLength, insert } = pending
+   // Typed against the end of a word at a soft break, the insert joins the line above; a deletion starts on the line
+   // of the first glyph it takes.
    const before = characterBefore(shownText, offset)
-   const place = caretAt(printing, offset, before !== '' && !/\s/u.test(before))
+   const place = caretAt(printing, offset, deleteLength === 0 && before !== '' && !/\s/u.test(before))
    if (place === null) return 'no caret'
    const field = printing[place.entry]
    const line = field.lines[place.line]
+   const deletedEnd = deleteLength === 0 ? place : caretAt(printing, offset + deleteLength, true)
+   if (deletedEnd === null || deletedEnd.entry !== place.entry || deletedEnd.line !== place.line) return 'deletes across lines'
    const runs = line.runs ?? []
    const run = runs.find(candidate => place.x > candidate.x + 1e-6 && place.x <= candidate.x + candidate.width + 1e-6)
       ?? runs.find(candidate => place.x >= candidate.x - 1e-6)
       ?? runs[0]
    if (run === undefined) return 'no run'
    const ink = inkOf(line, shownText)
+   if (deleteLength > 0 && insert.length === 0 && ink.every(([start, end]) => start >= offset && end <= offset + deleteLength)) return 'empties the line'
    const others = field.lines.filter(other => other !== line).map(other => inkOf(other, shownText)).filter(clusters => clusters.length > 0)
    const widestRight = others.length === 0 ? null : Math.max(...others.map(rightOf))
    const othersLeft = others.length === 0 ? null : Math.min(...others.map(clusters => clusters[0][2]))
@@ -133,8 +155,8 @@ export function planEcho(printing: FieldPrinting, printings: number, shownText: 
    const isLastLine = place.entry === printing.length - 1 && place.line === field.lines.length - 1
    const isJustified = !isLastLine && widestRight !== null && (Math.abs(widestRight - lineRight) < SAME_EDGE_PT || lineRight >= widestRight - HANGING_PT)
    return {
-      offset, insert, page: field.page, entry: place.entry, lineIndex: place.line, line, caretX: place.x, run,
-      before, after: characterAfter(shownText, offset),
+      offset, deleteLength, deletedWidth: deletedEnd.x - place.x, insert, page: field.page, entry: place.entry, lineIndex: place.line, line,
+      caretX: place.x, run, before, after: characterAfter(shownText, offset + deleteLength),
       lineLeft: ink[0]?.[2] ?? place.x, lineRight, widestRight, othersLeft, isLastLine, isJustified,
       printings, lineCount: printing.reduce((count, entry) => count + entry.lines.length, 0),
    }
@@ -142,8 +164,9 @@ export function planEcho(printing: FieldPrinting, printings: number, shownText: 
 
 /** The classes a sample is filed under before its landing. */
 export function echoClasses(plan: EchoPlan, shownText: string, isAccent: boolean, isKerned: boolean): string[] {
-   const tail = inkOf(plan.line, shownText).filter(([start]) => start >= plan.offset)
+   const tail = inkOf(plan.line, shownText).filter(([start]) => start >= plan.offset + plan.deleteLength)
    return [
+      ...(plan.deleteLength > 0 ? [plan.insert.length > 0 ? 'replacement' : 'deletion'] : []),
       plan.isJustified ? 'justified' : plan.isLastLine ? 'last line' : 'ragged',
       tail.length === 0 ? 'end of line' : 'mid-line',
       ...(isKerned ? ['ligature or kerning neighbour'] : []),
@@ -153,9 +176,9 @@ export function echoClasses(plan: EchoPlan, shownText: string, isAccent: boolean
 
 /**
  * Whether the echo's swap stays invisible, from what is known before the key: the caret's line is the last of the
- * field's only printing, it is not set to the measure, it was seen keeping the glyphs before an insert (or, never
- * seen, it starts where the other lines start), and the insert fits in the room left before the widest other line,
- * else before `boxRight`, the right edge of the node's box.
+ * field's only printing, it is not set to the measure, it was seen keeping the glyphs before an edit (or, never
+ * seen, it starts where the other lines start), and the line as edited (the insert's advance in, the deleted width
+ * out) fits in the room left before the widest other line, else before `boxRight`, the right edge of the node's box.
  */
 export function echoGate(plan: EchoPlan, advancePt: number, learned: LearnedSetting | undefined, boxRight: number | null): EchoGate {
    if (plan.printings > 1) return { shows: false, reason: 'printed more than once' }
@@ -166,11 +189,21 @@ export function echoGate(plan: EchoPlan, advancePt: number, learned: LearnedSett
    }
    const measureRight = plan.widestRight ?? boxRight
    if (measureRight === null) return { shows: false, reason: 'no measure known' }
-   if (plan.lineRight + advancePt > measureRight + 1e-6) return { shows: false, reason: 'no room on the line' }
+   if (plan.lineRight + advancePt - plan.deletedWidth > measureRight + 1e-6) return { shows: false, reason: 'no room on the line' }
    return { shows: true, reason: 'last line with room' }
 }
 
-/** Where the true compile put the echoed line, against the echo drawn with `advancePt` and the insert at `glyphX`. */
+/** The caret after an echo drawn with `advancePt`: at the splice, moved right by the insert's advance, which covers
+ *  every key typed since the shown compile, on the band of the echo's line. */
+export function echoCaretOf(plan: EchoPlan, advancePt: number, key: string, modelText: string): EchoCaret {
+   return {
+      key, modelText, offset: plan.offset + plan.insert.length,
+      rect: { page: plan.page, x: plan.caretX + advancePt, top: plan.line.top, height: plan.line.height },
+   }
+}
+
+/** Where the true compile put the echoed line, against the echo drawn with `advancePt` and the insert at `glyphX`. A
+ *  deleted glyph is not compared. */
 export function echoLanding(plan: EchoPlan, truth: FieldPrinting | null, advancePt: number, glyphX: number): EchoLanding {
    const placed = new Map<number, { x: number; baseline: number }>()
    let lineCount = 0
@@ -182,28 +215,30 @@ export function echoLanding(plan: EchoPlan, truth: FieldPrinting | null, advance
       }
    }
    const inserted = plan.insert.length
+   const deletedEnd = plan.offset + plan.deleteLength
+   const shift = advancePt - plan.deletedWidth
    let maxShiftPt = 0
    let beforeMovedPt = 0
    let movedClusters = 0
    let firstBefore: number | null = null
    let firstAfter: number | null = null
    for (const [start, end, x] of plan.line.clusters) {
-      if (end <= start) continue
-      const isAfter = start >= plan.offset
-      const found = placed.get(isAfter ? start + inserted : start)
+      if (end <= start || (start >= plan.offset && start < deletedEnd)) continue
+      const isAfter = start >= deletedEnd
+      const found = placed.get(isAfter ? start - plan.deleteLength + inserted : start)
       if (found === undefined || Math.abs(found.baseline - plan.line.baseline) > SAME_EDGE_PT) {
          movedClusters += 1
          continue
       }
-      maxShiftPt = Math.max(maxShiftPt, Math.abs(found.x - (isAfter ? x + advancePt : x)))
+      maxShiftPt = Math.max(maxShiftPt, Math.abs(found.x - (isAfter ? x + shift : x)))
       if (isAfter) {
-         firstAfter ??= found.x - x
+         firstAfter ??= found.x - x + plan.deletedWidth
       } else {
          beforeMovedPt = Math.max(beforeMovedPt, Math.abs(found.x - x))
          firstBefore ??= found.x - x
       }
    }
-   const glyph = placed.get(plan.offset)
+   const glyph = inserted === 0 ? undefined : placed.get(plan.offset)
    return {
       maxShiftPt,
       beforeMovedPt,

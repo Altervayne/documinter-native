@@ -2,7 +2,9 @@
  * The keys that leave a text field for another while text is typed on the page. An arrow at the edge of its field goes
  * to the neighbouring field in reading order (an image on the way is selected, and the next arrow goes past it), and
  * Tab and Shift+Tab walk the fields the document's density level names. It runs before the caret's own keys and takes
- * only what they would leave unmoved.
+ * only what they would leave unmoved. The field to go to comes from the document's order, so a field on a page whose
+ * fields the shown compile did not walk is entered all the same: its page is asked for (fieldPages.ts), the caret is
+ * drawn there once the compile bringing it lands, and the field is scrolled into view when it is off screen.
  */
 
 // -- React Imports --
@@ -14,12 +16,13 @@ import { useTypstEditing, type TypstTextEditing } from '../contexts/TypstEditing
 // -- Utils Imports --
 import { arrowStepOf, caretCrossing, crossingSpot, tabStepOf, type CaretCrossing, type CaretKeyField, type CaretSelection } from '../lib/typst/caretNavigation'
 import { densityOf } from '../lib/typst/model/density'
+import { noteCrossingPage } from '../lib/typst/fieldPages'
 import { geometryKeyOf, modelFieldOf } from '../lib/typst/pageTextField'
-import { printingOfCaret } from '../lib/typst/textGeometry'
+import { caretRectAt, printingOfCaret, rebaseBetween } from '../lib/typst/textGeometry'
 import { readingOrder, tabLanding, tabTarget, type FieldStop } from '../lib/typst/typableFields'
 
 // -- Type Imports --
-import type { FieldGeometry, TypstPreviewResult } from '../lib/typst/compilePreview'
+import type { ClickRegion, FieldGeometry, TypstPreviewResult } from '../lib/typst/compilePreview'
 import type { CanvasMode } from '../lib/typst/editPermissions'
 import type { NodeId, TypstDocument } from '../lib/typst/model/types'
 import { liveFieldOf, resolvedCaretState, type TypstTextEditingControls } from './useTypstTextEditing'
@@ -33,12 +36,23 @@ interface FieldCrossingOptions {
    mode:          CanvasMode
    shownResult:   TypstPreviewResult | null
    shownDocument: TypstDocument | null
+   /** The open tab's key, under which the crossed-to page is asked for. */
+   documentKey:   string
 }
 
 /** A field the caret lands in: its text and printing as the keys read them, and the page the landing draws on. */
 interface Landing {
    field: CaretKeyField
    page:  number
+}
+
+/** A box on a page, in page points. */
+interface PageBox {
+   page:   number
+   x:      number
+   y:      number
+   width:  number
+   height: number
 }
 
 // ###########
@@ -65,24 +79,70 @@ function pageOfLanding(landing: Landing, step: -1 | 1): number {
    return entry?.page ?? landing.page
 }
 
+/** The box of a node on its first page going forward, its last going back: where a field the shown compile placed
+ *  no text of sits. */
+function nodeBoxOf(regions: readonly ClickRegion[], nodeId: NodeId, step: -1 | 1): PageBox | null {
+   let found: ClickRegion | null = null
+   for (const region of regions) {
+      if (region.id !== nodeId) continue
+      if (found === null || (step === 1 ? region.page < found.page : region.page > found.page)) found = region
+   }
+   return found === null ? null : { page: found.page, x: found.x, y: found.y, width: found.width, height: found.height }
+}
+
+/** Scrolls the canvas smoothly so a box of a page is in view, the box in the middle on each axis it was out of; a
+ *  box already in view leaves the scroll alone. */
+export function revealPageBox(scroller: HTMLElement, box: PageBox): void {
+   const pageElement = scroller.querySelector<HTMLElement>(`[data-page-index="${box.page}"]`)
+   const widthPt = Number(pageElement?.dataset.pageWidthPt)
+   if (pageElement === null || !(widthPt > 0)) return
+   const pageRect = pageElement.getBoundingClientRect()
+   const scale = pageRect.width / widthPt
+   if (!(scale > 0)) return
+   const view = scroller.getBoundingClientRect()
+   const left = pageRect.left + box.x * scale
+   const top = pageRect.top + box.y * scale
+   const width = box.width * scale
+   const height = box.height * scale
+   const isInViewVertically = top >= view.top && top + height <= view.bottom
+   const isInViewHorizontally = left >= view.left && left + width <= view.right
+   if (isInViewVertically && isInViewHorizontally) return
+   scroller.scrollTo({
+      top:      isInViewVertically ? scroller.scrollTop : Math.max(0, scroller.scrollTop + top - view.top - (scroller.clientHeight - height) / 2),
+      left:     isInViewHorizontally ? scroller.scrollLeft : Math.max(0, scroller.scrollLeft + left - view.left - (scroller.clientWidth - width) / 2),
+      behavior: 'smooth',
+   })
+}
+
 // ########
 // # HOOK #
 // ########
 
 /** The crossing keys, for the text keys' first pass; true when one took the key. */
-export function useTypstFieldCrossing({ text, mode, shownResult, shownDocument }: FieldCrossingOptions): (event: KeyboardEvent<HTMLElement>) => boolean {
+export function useTypstFieldCrossing({ text, mode, shownResult, shownDocument, documentKey }: FieldCrossingOptions): (event: KeyboardEvent<HTMLElement>) => boolean {
    const editing = useTypstEditing()
    const { document } = editing
 
-   function enter(stop: FieldStop, selectionIn: (landing: Landing) => CaretSelection, step: -1 | 1): boolean {
+   /** Enters a field. Without a printing in the shown compile, the field's node box gives its page, whose fields are
+    *  asked for. */
+   function enter(stop: FieldStop, selectionIn: (landing: Landing) => CaretSelection, step: -1 | 1, surface: HTMLElement): boolean {
       const landing = landingOf(document, shownDocument, shownResult?.textGeometry ?? [], stop)
       if (landing === null) return false
       const target: TypstTextEditing = { nodeId: stop.nodeId, field: stop.field, copy: stop.copy }
-      const page = pageOfLanding(landing, step)
+      const { printing, modelText, shownText } = landing.field
+      const nodeBox = printing === null ? nodeBoxOf(shownResult?.clickMap ?? [], stop.nodeId, step) : null
+      const page = nodeBox?.page ?? pageOfLanding(landing, step)
+      const selection = selectionIn(landing)
       editing.startEditing(target)
       editing.select(stop.nodeId, page, stop.copy)
-      text.store.set({ target, selection: selectionIn(landing), page, serial: (text.store.get()?.serial ?? 0) + 1 })
+      text.store.set({ target, selection, page, serial: (text.store.get()?.serial ?? 0) + 1 })
+      noteCrossingPage(documentKey, printing === null ? page : null)
       text.inputRef.current?.focus({ preventScroll: true })
+      const caretRect = printing === null || shownText === null
+         ? null
+         : caretRectAt(printing, rebaseBetween(modelText, shownText, selection.caret.offset), selection.caret.prefersEnd)
+      const box = caretRect === null ? nodeBox : { page: caretRect.page, x: caretRect.x, y: caretRect.top, width: 0, height: caretRect.height }
+      if (box !== null) revealPageBox(surface, box)
       return true
    }
 
@@ -100,7 +160,7 @@ export function useTypstFieldCrossing({ text, mode, shownResult, shownDocument }
       return enter(next, landing => {
          const spot = crossingSpot(crossing, landing.field)
          return { anchor: spot.offset, caret: spot }
-      }, crossing.step)
+      }, crossing.step, surface)
    }
 
    return event => {
@@ -120,7 +180,7 @@ export function useTypstFieldCrossing({ text, mode, shownResult, shownDocument }
          const stop = tabTarget(document, densityOf(document), shownResult?.textGeometry ?? [], edited.target, tabStep)
          if (stop !== null) {
             const end = tabLanding(stop) === 'select' ? Number.POSITIVE_INFINITY : 0
-            enter(stop, landing => ({ anchor: 0, caret: { offset: Math.min(end, landing.field.modelText.length), prefersEnd: false, goalX: null } }), 1)
+            enter(stop, landing => ({ anchor: 0, caret: { offset: Math.min(end, landing.field.modelText.length), prefersEnd: false, goalX: null } }), 1, surface)
          }
          return true
       }

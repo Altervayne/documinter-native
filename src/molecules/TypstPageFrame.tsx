@@ -37,6 +37,8 @@ interface TypstPageFrameProps {
    pageLoads: PageLoadScheduler
    /** Where the caret and the text selection layers find this page. */
    textHosts: PageHostStore
+   /** The document tab whose text fields the page asks for near the view (TypstPageImage.tsx). */
+   fieldDocument?: string
    /** What is drawn over the page, once it has a scale, given that pt->px scale. */
    children?: (scale: number) => ReactNode
 }
@@ -52,7 +54,7 @@ const DENSITY_SETTLE_MS = 200
 // # COMPONENT #
 // #############
 
-export function TypstPageFrame({ pageIndex, frames, docTheme, pageLoads, textHosts, children }: TypstPageFrameProps) {
+export function TypstPageFrame({ pageIndex, frames, docTheme, pageLoads, textHosts, fieldDocument, children }: TypstPageFrameProps) {
    const facts = useSyncExternalStore(listener => frames.subscribe(pageIndex, listener), () => frames.facts(pageIndex))
    const frameRef = useRef<HTMLDivElement>(null)
    const [renderedWidth, setRenderedWidth] = useState(0)
@@ -104,6 +106,7 @@ export function TypstPageFrame({ pageIndex, frames, docTheme, pageLoads, textHos
             standbyWidthPx={facts.standbyWidthPx}
             docTheme={docTheme}
             pageLoads={pageLoads}
+            fieldDocument={fieldDocument}
             onShown={hash => frames.noteShown(pageIndex, hash)}
          />
          <PageFrameContext value={frameRef}>{scale > 0 && children?.(scale)}</PageFrameContext>

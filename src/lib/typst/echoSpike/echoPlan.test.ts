@@ -2,7 +2,7 @@
 import { describe, expect, it } from 'vitest'
 
 // -- Utils Imports --
-import { bandDifference, echoGate, echoLanding, pendingInsert, planEcho, type EchoPlan } from './echoPlan'
+import { bandDifference, echoCaretOf, echoGate, echoLanding, pendingSplice, planEcho, type EchoPlan } from './echoPlan'
 
 // -- Type Imports --
 import type { FieldGeometry, GeometryCluster, GeometryLine } from '../compilePreview'
@@ -38,33 +38,61 @@ function planned(modelText: string, printing = TWO_LINES): EchoPlan {
 // # TESTS #
 // ###########
 
-describe('pendingInsert', () => {
-   it('reads what was typed since the shown compile as one insert', () => {
-      expect(pendingInsert('abc', 'abXYc')).toEqual({ offset: 2, insert: 'XY' })
-      expect(pendingInsert('abc', 'abc')).toBe('nothing pending')
-      expect(pendingInsert('abc', 'ac')).toBe('not an insert')
+describe('pendingSplice', () => {
+   it('reads what was typed and deleted since the shown compile as one splice', () => {
+      expect(pendingSplice('abc', 'abXYc')).toEqual({ offset: 2, deleteLength: 0, insert: 'XY' })
+      expect(pendingSplice('abc', 'abc')).toBe('nothing pending')
+      expect(pendingSplice('abc', 'ac')).toEqual({ offset: 1, deleteLength: 1, insert: '' })
+      expect(pendingSplice('abc', 'aXc')).toEqual({ offset: 1, deleteLength: 1, insert: 'X' })
    })
 })
 
-describe('planEcho', () => {
-   it('places the insert on its line with the run, the neighbours and the measure of the other lines', () => {
-      const plan = planned(SHOWN.slice(0, 12) + 'é' + SHOWN.slice(12))
-      expect(plan).toMatchObject({ offset: 12, insert: 'é', page: 0, lineIndex: 1, caretX: 20, before: 'a', after: 'a', isLastLine: true, isJustified: false })
-      expect(plan.run).toMatchObject({ font: 3, size: 10, fill: '#374151' })
-      expect(plan.widestRight).toBe(60)
-      expect(plan.lineRight).toBe(30)
+describe('a deletion', () => {
+   // Fourteen distinct letters over the same two lines: ten from x 10, four on the last.
+   const LETTERS = 'abcdefghijklmn'
+   const deleted = (modelText: string): EchoPlan => {
+      const plan = planEcho(TWO_LINES, 1, LETTERS, modelText)
+      if (typeof plan === 'string') throw new Error(plan)
+      return plan
+   }
+
+   it('takes the deleted glyphs\' width from the shown clusters, and the gate lets it show on a last line', () => {
+      const plan = deleted('abcdefghijkn')
+      expect(plan).toMatchObject({ offset: 11, deleteLength: 2, insert: '', lineIndex: 1, caretX: 15, deletedWidth: 10, isLastLine: true })
+      expect(echoGate(plan, 0, 'start', null)).toEqual({ shows: true, reason: 'last line with room' })
+      expect(echoCaretOf(plan, 0, 'p1|body', 'abcdefghijkn').rect.x).toBe(15)
    })
 
-   it('joins an insert typed against the end of a word at a soft break to the line above', () => {
-      const plan = planned(SHOWN.slice(0, 10) + 'e' + SHOWN.slice(10))
-      expect(plan.lineIndex).toBe(0)
-      expect(plan.caretX).toBe(60)
-      expect(plan.isJustified).toBe(true)
+   it('is held across lines and when it empties the line', () => {
+      expect(planEcho(TWO_LINES, 1, LETTERS, 'abcdefghilmn')).toBe('deletes across lines')
+      expect(planEcho(TWO_LINES, 1, LETTERS, 'abcdefghij')).toBe('empties the line')
    })
 
-   it('says why it draws nothing', () => {
-      expect(planEcho(TWO_LINES, 1, SHOWN, SHOWN)).toBe('nothing pending')
-      expect(planEcho([fieldOf([{ ...lineOf(0, 14, 10, 20), runs: [] }])], 1, SHOWN, SHOWN + 'e')).toBe('no run')
+   it('lands where the true compile moved the tail left by the deleted width', () => {
+      const plan = deleted('abcdefghijkmn')
+      const truth = [fieldOf([lineOf(0, 10, 10, 20), lineOf(10, 3, 10, 32)])]
+      expect(echoLanding(plan, truth, 0, plan.caretX)).toMatchObject({ maxShiftPt: 0, beforeMovedPt: 0, isRewrap: false, setting: 'start' })
+   })
+
+   it('carries a replacement: the insert in, the deleted glyphs out', () => {
+      const plan = deleted('abcdefghijkXYmn')
+      expect(plan).toMatchObject({ offset: 11, deleteLength: 1, insert: 'XY', deletedWidth: 5 })
+      expect(echoCaretOf(plan, 2 * ADVANCE, 'p1|body', 'abcdefghijkXYmn')).toMatchObject({ offset: 13, rect: { x: 15 + 2 * ADVANCE } })
+   })
+})
+
+describe('echoCaretOf', () => {
+   it('puts the caret after one echoed key, on the echo line\'s band', () => {
+      const plan = planned(SHOWN + 'e')
+      expect(echoCaretOf(plan, ADVANCE, 'p1|body', SHOWN + 'e')).toEqual({
+         key: 'p1|body', modelText: SHOWN + 'e', offset: 15, rect: { page: 0, x: 30 + ADVANCE, top: 24, height: 10 },
+      })
+   })
+
+   it('puts it after every key typed since the shown compile, three keys being one insert', () => {
+      const plan = planned(SHOWN + 'abc')
+      const caret = echoCaretOf(plan, 3 * ADVANCE, 'p1|body', SHOWN + 'abc')
+      expect([caret.offset, caret.rect.x, caret.rect.top]).toEqual([17, 30 + 3 * ADVANCE, 24])
    })
 })
 

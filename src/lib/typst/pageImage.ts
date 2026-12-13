@@ -3,8 +3,9 @@
  * hash at a pixel density, so the URL of an unchanged page never changes and the webview caches it for good.
  * The density is what the screen shows: one image pixel per device pixel at the displayed size, so the raster is
  * no larger than it needs to be and the webview draws it without resampling. The caret's page comes with its compile
- * instead (priorityPage.ts): its bytes start decoding as the result lands, and the page takes that image rather than
- * fetching the URL.
+ * instead (priorityPage.ts): a PNG that starts decoding as the result lands, or a strip, the raw pixels of the
+ * rectangle that changed since the raster the page shows, which the page draws over a copy of it without a decode. A
+ * strip names the generation of the raster it was diffed against and is drawn onto that raster only.
  */
 
 // -- Library Imports --
@@ -47,23 +48,73 @@ const MAX_PREFETCHED_IMAGES = 4
 // # TYPES #
 // #########
 
-/** An image that came with a compile, decoding off the DOM: its page path, the image, and its decode. */
+/** The priority page's image as the native side describes it (typst_pages.rs): a PNG of the page or a strip of a
+ *  `pageWidth` by `pageHeight` raster, and the generation of the raster the page shows once it is drawn. A strip
+ *  covers `left`, `top`, `width` by `height` pixels and applies onto the raster of generation `base` only. */
+export interface NativePageImage {
+   kind:       'png' | 'strip'
+   generation: number
+   base?:      number
+   pageWidth:  number
+   pageHeight: number
+   left:       number
+   top:        number
+   width:      number
+   height:     number
+}
+
+/** A strip with its pixels: straight-alpha RGBA rows of its rectangle. */
+export interface PageStrip extends NativePageImage {
+   base:   number
+   pixels: Uint8ClampedArray<ArrayBuffer>
+}
+
+/** What a page shows its raster with: a decoded image, or the canvas a strip was drawn into. */
+export type PageSurface = HTMLImageElement | HTMLCanvasElement
+
+/** An image that came with a compile, decoding off the DOM: its page path, the image, its decode, and the generation
+ *  the native side named its raster, null for none. */
 interface PrefetchedImage {
-   path:      string
+   kind:       'png'
+   path:       string
    /** The page's index in the document, or null when the caller did not say. */
-   pageIndex: number | null
-   objectUrl: string
-   image:     HTMLImageElement
-   decoded:   Promise<void>
+   pageIndex:  number | null
+   generation: number | null
+   objectUrl:  string
+   image:      HTMLImageElement
+   decoded:    Promise<void>
    /** Revokes the object URL, once. */
+   release:    () => void
+}
+
+/** A strip that came with a compile, for the page path it brings the page to. */
+interface PrefetchedStrip {
+   kind:      'strip'
+   path:      string
+   pageIndex: number | null
+   strip:     PageStrip
    release:   () => void
+}
+
+/** What a page takes of a compile's image: a decoding image, or a strip that applies onto the raster it shows. */
+export type TakenPageImage =
+   | { kind: 'png'; image: HTMLImageElement; decoded: Promise<void>; release: () => void; generation: number | null }
+   | { kind: 'strip'; strip: PageStrip }
+
+/** The raster a page index shows, by the page image that drew it, at a density in thousandths of a pixel per pt. */
+interface ShownRaster {
+   owner:      object
+   milli:      number
+   generation: number
 }
 
 // #########
 // # STATE #
 // #########
 
-const prefetchedImages: PrefetchedImage[] = []
+const prefetchedImages: (PrefetchedImage | PrefetchedStrip)[] = []
+
+const shownRasters = new Map<number, ShownRaster>()
 
 // ###########
 // # HELPERS #
@@ -116,12 +167,17 @@ export function pageImageUrl(hash: string, pixelsPerPt: number): string {
 // # PREFETCH #
 // ############
 
-/** Starts decoding the image a compile brought for page `hash` at `pixelsPerPt`, for the page to take
- *  (takePrefetchedPageImage). Kept until taken or pushed out by newer ones. An image waiting for the same page
- *  index under an older hash is stale the moment a newer one arrives, so it is dropped unshown. */
-export function prefetchPageImage(hash: string, pixelsPerPt: number, bytes: Uint8Array<ArrayBuffer>, pageIndex: number | null = null): void {
+/** Keeps the image a compile brought for page `hash` at `pixelsPerPt` for the page to take (takePrefetchedPageImage):
+ *  a PNG starts decoding, a strip is kept as its pixels. `described` is the native side's account of the bytes;
+ *  without it they are a PNG naming no raster. Kept until taken or pushed out by newer ones. An image waiting for the
+ *  same page index under an older hash is stale the moment a newer one arrives, so it is dropped unshown. */
+export function prefetchPageImage(
+   hash: string, pixelsPerPt: number, bytes: Uint8Array<ArrayBuffer>, pageIndex: number | null = null, described: NativePageImage | null = null,
+): void {
    const path = pageImagePath(hash, pixelsPerPt)
    if (prefetchedImages.some(prefetched => prefetched.path === path)) return
+   const isStrip = described?.kind === 'strip'
+   if (isStrip && (described.base === undefined || bytes.byteLength !== described.width * described.height * 4)) return
    if (pageIndex !== null) {
       for (let index = prefetchedImages.length - 1; index >= 0; index -= 1) {
          if (prefetchedImages[index].pageIndex !== pageIndex) continue
@@ -130,44 +186,113 @@ export function prefetchPageImage(hash: string, pixelsPerPt: number, bytes: Uint
          noteStalePageImageSkipped()
       }
    }
-   const objectUrl = URL.createObjectURL(new Blob([bytes], { type: 'image/png' }))
-   const image = new Image()
-   image.src = objectUrl
-   const decoded = image.decode()
-   // The page that takes the image reports a failed decode; one never taken fails unseen.
-   decoded.catch(() => {})
-   let isReleased = false
-   const release = (): void => {
-      if (isReleased) return
-      isReleased = true
-      URL.revokeObjectURL(objectUrl)
+   if (isStrip && described.base !== undefined) {
+      const pixels = new Uint8ClampedArray(bytes.buffer, bytes.byteOffset, bytes.byteLength)
+      prefetchedImages.push({ kind: 'strip', path, pageIndex, strip: { ...described, base: described.base, pixels }, release: () => {} })
+   } else {
+      const objectUrl = URL.createObjectURL(new Blob([bytes], { type: 'image/png' }))
+      const image = new Image()
+      image.src = objectUrl
+      const decoded = image.decode()
+      // The page that takes the image reports a failed decode; one never taken fails unseen.
+      decoded.catch(() => {})
+      let isReleased = false
+      const release = (): void => {
+         if (isReleased) return
+         isReleased = true
+         URL.revokeObjectURL(objectUrl)
+      }
+      prefetchedImages.push({ kind: 'png', path, pageIndex, generation: described?.generation ?? null, objectUrl, image, decoded, release })
    }
-   prefetchedImages.push({ path, pageIndex, objectUrl, image, decoded, release })
    while (prefetchedImages.length > MAX_PREFETCHED_IMAGES) prefetchedImages.shift()?.release()
 }
 
 /** The decode of the newest image a compile brought for page `pageIndex` that its page has not taken yet, or null when
- *  none waits. Settles when the decode does, failed or not. */
+ *  none waits or the newest is a strip, which draws without a decode. Settles when the decode does, failed or not. */
 export function prefetchedDecodeOf(pageIndex: number): Promise<void> | null {
    for (let index = prefetchedImages.length - 1; index >= 0; index -= 1) {
       const prefetched = prefetchedImages[index]
-      if (prefetched.pageIndex === pageIndex) return prefetched.decoded.catch(() => undefined)
+      if (prefetched.pageIndex !== pageIndex) continue
+      return prefetched.kind === 'png' ? prefetched.decoded.catch(() => undefined) : null
    }
    return null
 }
 
-/** The image a compile brought for page `hash` at `pixelsPerPt`, decoding or decoded, or null when none did. It is
- *  handed out once: a second page showing the same image fetches it by URL. `release` revokes its object URL at
- *  once, for a load that is dropped; otherwise it is revoked when the decode settles. */
-export function takePrefetchedPageImage(
-   hash: string,
-   pixelsPerPt: number,
-): { image: HTMLImageElement; decoded: Promise<void>; release: () => void } | null {
+/** The image a compile brought for page `hash` at `pixelsPerPt`, or null when none did. It is handed out once: a
+ *  second page showing the same image fetches it by URL. A PNG comes decoding or decoded; `release` revokes its
+ *  object URL at once, for a load that is dropped, otherwise it is revoked when the decode settles. A strip is handed
+ *  out only to a page showing the raster of its base generation, `shownGeneration`; any other page gets null. */
+export function takePrefetchedPageImage(hash: string, pixelsPerPt: number, shownGeneration: number | null = null): TakenPageImage | null {
    const path = pageImagePath(hash, pixelsPerPt)
    const index = prefetchedImages.findIndex(prefetched => prefetched.path === path)
    if (index === -1) return null
-   const [taken] = prefetchedImages.splice(index, 1)
+   const found = prefetchedImages[index]
+   if (found.kind === 'strip') {
+      if (found.strip.base !== shownGeneration) return null
+      prefetchedImages.splice(index, 1)
+      return { kind: 'strip', strip: found.strip }
+   }
+   prefetchedImages.splice(index, 1)
    // A loaded image keeps showing once its object URL is revoked.
-   taken.decoded.then(taken.release, taken.release)
-   return { image: taken.image, decoded: taken.decoded, release: taken.release }
+   found.decoded.then(found.release, found.release)
+   return { kind: 'png', image: found.image, decoded: found.decoded, release: found.release, generation: found.generation }
+}
+
+// #################
+// # SHOWN RASTERS #
+// #################
+
+/** Records the raster page `pageIndex` shows through `owner`, named `generation` by the native side. A raster no
+ *  generation names forgets the one `owner` recorded. */
+export function noteShownRaster(owner: object, pageIndex: number, pixelsPerPt: number, generation: number | null): void {
+   if (generation === null) {
+      forgetShownRaster(owner, pageIndex)
+      return
+   }
+   shownRasters.set(pageIndex, { owner, milli: Math.round(pixelsPerPt * STEPS_PER_PIXEL_PER_PT), generation })
+}
+
+/** Forgets the raster `owner` recorded for page `pageIndex`, leaving one another owner recorded since. */
+export function forgetShownRaster(owner: object, pageIndex: number): void {
+   if (shownRasters.get(pageIndex)?.owner === owner) shownRasters.delete(pageIndex)
+}
+
+/** The generation of the raster page `pageIndex` shows at `milli` thousandths of a pixel per pt, the base a compile
+ *  names for the strip of that page; null when it shows none the native side named. */
+export function shownRasterGeneration(pageIndex: number, milli: number): number | null {
+   const shown = shownRasters.get(pageIndex)
+   return shown !== undefined && shown.milli === milli ? shown.generation : null
+}
+
+// #################
+// # PAGE SURFACES #
+// #################
+
+/** A surface's raster size in pixels: an image's natural size, a canvas's backing size. */
+export function surfacePixelSize(surface: PageSurface): { width: number; height: number } {
+   return surface instanceof HTMLImageElement
+      ? { width: surface.naturalWidth, height: surface.naturalHeight }
+      : { width: surface.width, height: surface.height }
+}
+
+/** The surface a page element shows its raster with, null before it has one with pixels. */
+export function shownPageSurfaceOf(pageElement: HTMLElement): PageSurface | null {
+   const surface = pageElement.querySelector<HTMLElement>('[data-page-surface]')
+   if (!(surface instanceof HTMLImageElement || surface instanceof HTMLCanvasElement)) return null
+   if (surface instanceof HTMLImageElement && !surface.complete) return null
+   return surfacePixelSize(surface).width > 0 ? surface : null
+}
+
+/** Draws `source`, the raster a strip was diffed against, into `target`, then the strip over it. False, with nothing
+ *  drawn, when the source is not of the strip's raster size or the canvas has no 2D context. */
+export function paintStrip(target: HTMLCanvasElement, source: PageSurface, strip: PageStrip): boolean {
+   const size = surfacePixelSize(source)
+   if (size.width !== strip.pageWidth || size.height !== strip.pageHeight) return false
+   if (target.width !== strip.pageWidth) target.width = strip.pageWidth
+   if (target.height !== strip.pageHeight) target.height = strip.pageHeight
+   const context = target.getContext('2d')
+   if (context === null) return false
+   context.drawImage(source, 0, 0)
+   if (strip.width > 0 && strip.height > 0) context.putImageData(new ImageData(strip.pixels, strip.width, strip.height), strip.left, strip.top)
+   return true
 }

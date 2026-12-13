@@ -3,30 +3,61 @@
  * dearest part of a compile after the layout, and only a page someone can click or type on needs it: the pages in or
  * near view, and the caret's. Each page reports here when it comes near the view and when it leaves; a page coming
  * near whose fields the last compile did not bring asks for a compile, which brings them (the compiler serves the
- * pages it walked before from its caches, so that compile costs the new pages alone).
+ * pages it walked before from its caches, so that compile costs the new pages alone). A key that crosses to a field
+ * on a page not walked asks for that page the same way, before the page comes near.
+ *
+ * The record is kept per document tab, as page indexes name the pages of one document only. Two panes on one
+ * document share its record and its preview session, so their pages near the view add up and either pane's compile
+ * brings the fields of both; a pane on another document never hides a missing page of this one.
  */
+
+// #########
+// # TYPES #
+// #########
+
+/** What one document tab's pages ask for. */
+interface DocumentFieldPages {
+   /** Per page index, how many shown pages at that index are near the view (two panes can show the same page). */
+   near:     Map<number, number>
+   walked:   ReadonlySet<number>
+   /** The page of the field the caret crossed to last, kept until the next crossing. */
+   crossing: number | null
+}
 
 // #########
 // # STATE #
 // #########
 
-// Per page index, how many shown pages at that index are near the view (two panes can show the same page).
-const nearPages = new Map<number, number>()
-let walkedPages: ReadonlySet<number> = new Set()
-const listeners = new Set<() => void>()
-let isNotifying = false
+const documents = new Map<string, DocumentFieldPages>()
+const listeners = new Set<(documentKey: string) => void>()
+const pendingNotices = new Set<string>()
 
 // ###########
 // # HELPERS #
 // ###########
 
-/** Tells the listeners once, after the current task's proximity changes have all come in. */
-function notifyMissingFields(): void {
-   if (isNotifying) return
-   isNotifying = true
+function recordOf(documentKey: string): DocumentFieldPages {
+   let record = documents.get(documentKey)
+   if (record === undefined) {
+      record = { near: new Map(), walked: new Set(), crossing: null }
+      documents.set(documentKey, record)
+   }
+   return record
+}
+
+/** Drops a record that holds nothing a compile would ask for. */
+function forgetIdle(documentKey: string): void {
+   const record = documents.get(documentKey)
+   if (record !== undefined && record.near.size === 0 && record.crossing === null) documents.delete(documentKey)
+}
+
+/** Tells the listeners once per document, after the current task's proximity changes have all come in. */
+function notifyMissingFields(documentKey: string): void {
+   if (pendingNotices.has(documentKey)) return
+   pendingNotices.add(documentKey)
    queueMicrotask(() => {
-      isNotifying = false
-      listeners.forEach(listener => listener())
+      pendingNotices.delete(documentKey)
+      listeners.forEach(listener => listener(documentKey))
    })
 }
 
@@ -34,33 +65,47 @@ function notifyMissingFields(): void {
 // # PUBLIC API #
 // ##############
 
-/** A shown page came near the view or left it. Every call with `isNear` is matched by one without. */
-export function noteFieldPageNear(page: number, isNear: boolean): void {
-   const count = nearPages.get(page) ?? 0
+/** A shown page of a document came near the view or left it. Every call with `isNear` is matched by one without. */
+export function noteFieldPageNear(documentKey: string, page: number, isNear: boolean): void {
+   const record = recordOf(documentKey)
+   const count = record.near.get(page) ?? 0
    if (!isNear) {
-      if (count <= 1) nearPages.delete(page)
-      else nearPages.set(page, count - 1)
+      if (count <= 1) record.near.delete(page)
+      else record.near.set(page, count - 1)
+      forgetIdle(documentKey)
       return
    }
-   nearPages.set(page, count + 1)
-   if (!walkedPages.has(page)) notifyMissingFields()
+   record.near.set(page, count + 1)
+   if (!record.walked.has(page)) notifyMissingFields(documentKey)
 }
 
-/** The pages whose fields the last merged compile carries. */
-export function noteFieldPagesWalked(pages: ReadonlySet<number>): void {
-   walkedPages = pages
+/** The pages whose fields the last merged compile of a document carries. */
+export function noteFieldPagesWalked(documentKey: string, pages: ReadonlySet<number>): void {
+   recordOf(documentKey).walked = pages
 }
 
-/** The pages a compile asks the fields of, ascending: those near the view and the caret's. */
-export function fieldPagesWanted(caretPage: number | null): number[] {
-   const pages = new Set(nearPages.keys())
+/** The caret crossed to a field printed on `page` (null: on a page already walked): a compile asks for its fields
+ *  from now on, and one is asked for now when the last compile did not walk it. */
+export function noteCrossingPage(documentKey: string, page: number | null): void {
+   const record = recordOf(documentKey)
+   record.crossing = page
+   if (page !== null && !record.walked.has(page)) notifyMissingFields(documentKey)
+   forgetIdle(documentKey)
+}
+
+/** The pages a compile of a document asks the fields of, ascending: those near the view, the caret's and the
+ *  crossed-to field's. */
+export function fieldPagesWanted(documentKey: string, caretPage: number | null): number[] {
+   const record = documents.get(documentKey)
+   const pages = new Set(record?.near.keys() ?? [])
    if (caretPage !== null) pages.add(caretPage)
+   if (record?.crossing !== undefined && record.crossing !== null) pages.add(record.crossing)
    return [...pages].sort((left, right) => left - right)
 }
 
-/** Calls `listener` when a page near the view lacks its fields. Returns the unsubscribe. */
-export function onFieldPagesMissing(listener: () => void): () => void {
+/** Calls `listener` with the document's key when a page of that document near the view lacks its fields. Returns
+ *  the unsubscribe. */
+export function onFieldPagesMissing(listener: (documentKey: string) => void): () => void {
    listeners.add(listener)
    return () => { listeners.delete(listener) }
 }
-

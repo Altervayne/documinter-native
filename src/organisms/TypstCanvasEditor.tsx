@@ -268,7 +268,7 @@ export function TypstCanvasEditor({ documentKey, meta }: TypstCanvasEditorProps)
       }
    }
    const handleDeleteKey = useTypstDeleteKey(editing.select)
-   const crossKeys = useTypstFieldCrossing({ text, mode, shownResult: lastGoodResult, shownDocument: lastGoodDocument })
+   const crossKeys = useTypstFieldCrossing({ text, mode, shownResult: lastGoodResult, shownDocument: lastGoodDocument, documentKey })
    const textKeys = useTypstTextKeys({ scrollRef, caretKeys: text.caretKeys, crossKeys })
    // In the lines mode the keys are the mode's: Delete never removes the table under it, and the canvas shortcuts only
    // keep the webview's own menu away.
@@ -644,7 +644,7 @@ export function TypstCanvasEditor({ documentKey, meta }: TypstCanvasEditorProps)
    const regionsByPage = regionsOnPages(stackedRegions, shownPages.length)
    const frameKeyOf = (pageIndex: number): string => `${documentKey}:${pageIndex}`
    const pageFrameElements = pageFrames.elements(shownPages.length, documentKey, pageIndex => (
-      <TypstPageFrame key={frameKeyOf(pageIndex)} pageIndex={pageIndex} frames={pageFrames} docTheme={TYPST_DOCUMENT_LOOK.docTheme} pageLoads={pageLoads} textHosts={textHosts} />
+      <TypstPageFrame key={frameKeyOf(pageIndex)} pageIndex={pageIndex} frames={pageFrames} docTheme={TYPST_DOCUMENT_LOOK.docTheme} pageLoads={pageLoads} textHosts={textHosts} fieldDocument={documentKey} />
    ))
    const frameFacts: PageFrameFacts[] = shownPages.map((page, pageIndex) => ({
       page,
@@ -734,7 +734,7 @@ export function TypstCanvasEditor({ documentKey, meta }: TypstCanvasEditorProps)
                   {editedField !== null && !isDesktopOnly && (
                      <>
                         <TypstTextSelection store={text.store} field={editedField} hosts={textHosts} />
-                        <TypstCaret store={text.store} field={editedField} hosts={textHosts} />
+                        <TypstCaret store={text.store} field={editedField} hosts={textHosts} echo={echo} />
                      </>
                   )}
                   {isDesktopOnly ? (
@@ -758,7 +758,7 @@ export function TypstCanvasEditor({ documentKey, meta }: TypstCanvasEditorProps)
                            const pageRegions = regionsByPage[pageIndex] ?? NO_REGIONS_ON_PAGE
                            const guideLayer = pageGuides[pageIndex].layer
                            return (
-                              <TypstPageFrame key={frameKeyOf(pageIndex)} pageIndex={pageIndex} frames={pageFrames} docTheme={TYPST_DOCUMENT_LOOK.docTheme} pageLoads={pageLoads} textHosts={textHosts}>
+                              <TypstPageFrame key={frameKeyOf(pageIndex)} pageIndex={pageIndex} frames={pageFrames} docTheme={TYPST_DOCUMENT_LOOK.docTheme} pageLoads={pageLoads} textHosts={textHosts} fieldDocument={documentKey}>
                               {frameScale => (
                               <TypstCanvasPage
                                  pageIndex={pageIndex}

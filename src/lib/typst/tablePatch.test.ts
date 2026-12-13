@@ -94,6 +94,17 @@ describe('tablePatch', () => {
       expect(applied(before.tables, patch as TablePatch, edits)).toEqual(after.tables)
    })
 
+   it('gives the new tables after a deletion, the last letter of a word and the word with its space', () => {
+      const before = emitted(texts)
+      for (const edited of [texts[4].replace('of the', 'of th'), texts[4].replace('of the ', 'of ')]) {
+         const after = emitted(texts.map((text, index) => (index === 4 ? edited : text)))
+         const edits = editsBetween(before, after)
+         const patch = tablePatch(3, before.tables, after.tables, edits)
+         expect(patch?.leaves.map(([, row]) => row.node)).toEqual(['p4'])
+         expect(applied(before.tables, patch as TablePatch, edits)).toEqual(after.tables)
+      }
+   })
+
    it('sends the tables in full when a row count changes', () => {
       const before = emitted(texts)
       const after = emitted([...texts, 'A new paragraph.'])

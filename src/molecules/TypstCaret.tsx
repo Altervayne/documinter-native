@@ -3,7 +3,8 @@
  * page's pt->px scale (pageHosts.ts), so it follows the zoom and the scroll and no other page renders when it moves.
  * It blinks by a CSS animation alone, at the platform's rate; every move remounts it, which shows it solid for half
  * a period, and it stays solid while the model holds text the shown page does not print yet. Its height is its
- * line's. The page it is on is the priority page, which the live compile renders in its own call.
+ * line's. The page it is on is the priority page, which the live compile renders in its own call. While an echo of the
+ * typed text stands, the caret is drawn after it, where the echo puts it.
  */
 
 // -- React Imports --
@@ -17,6 +18,7 @@ import { textCaretView, useTextCaretState, type EditedField, type TextCaretStore
 import { priorityPageOf, setPriorityPage } from '../lib/typst/priorityPage'
 
 // -- Type Imports --
+import type { EchoCaret, EchoCaretSource } from '../lib/typst/echoSpike/echoPlan'
 import type { PageHostStore } from '../lib/typst/pageHosts'
 
 // #########
@@ -28,6 +30,8 @@ interface TypstCaretProps {
    field: EditedField
    /** The drawn pages the caret can go on. */
    hosts: PageHostStore
+   /** The echo's caret, null with the echo off. */
+   echo?: EchoCaretSource | null
 }
 
 /** 'blink' at rest, 'solid' while the page lags the model, 'hidden' under a selection. */
@@ -40,12 +44,16 @@ export type CaretLook = 'blink' | 'solid' | 'hidden'
 // Windows' default caret blink: 530 ms shown, 530 ms hidden.
 const BLINK_CLASS = 'animate-[typst-caret-blink_1060ms_step-end_infinite]'
 
+const NO_ECHO: EchoCaretSource = { caret: () => null, subscribe: () => () => {} }
+
 // #############
 // # COMPONENT #
 // #############
 
-export function TypstCaret({ store, field, hosts }: TypstCaretProps) {
-   const view = textCaretView(field, useTextCaretState(store))
+export function TypstCaret({ store, field, hosts, echo }: TypstCaretProps) {
+   const echoSource = echo ?? NO_ECHO
+   const echoCaret: EchoCaret | null = useSyncExternalStore(echoSource.subscribe, echoSource.caret, echoSource.caret)
+   const view = textCaretView(field, useTextCaretState(store), echoCaret)
    const pageHosts = useSyncExternalStore(hosts.subscribe, hosts.get, hosts.get)
    const caret = view.caret
    const host = caret === null ? undefined : pageHosts.get(caret.page)

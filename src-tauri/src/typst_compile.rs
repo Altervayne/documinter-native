@@ -29,7 +29,7 @@ use typst_svg::SvgOptions;
 
 use crate::lock_recovery::lock_or_reset;
 use crate::typst_page_delta::{page_delta, FieldData, HeldKeys, PageData, WalkCaches};
-use crate::typst_pages::{cache_page_png, remember_hashed_pages, visual_hashes, PageDescriptor};
+use crate::typst_pages::{priority_page_image, remember_hashed_pages, visual_hashes, PageDescriptor, PageImage, PriorityImage};
 use crate::typst_preview_session::{preview_sessions, FileUpdate, PreviewSessions, SessionRefusal, TablePatch, Tables};
 use crate::typst_regions::{ClickRegion, NodeEntry, NodeTable};
 use crate::typst_text_geometry::{FieldGeometry, LeafEntry, LeafTable};
@@ -251,8 +251,8 @@ fn lock_world(world: &Mutex<CompileWorld>) -> MutexGuard<'_, CompileWorld> {
 /// preview), any diagnostics, each node's boxes on the pages (empty without a node table), and where each text field
 /// prints (empty, and left out, without a leaf table). The live preview sends the boxes and fields as a page delta
 /// instead: every page's key and the data of the keys the frontend does not hold, leaving `click_map` empty.
-/// `resync` names the files whose splice did not apply, in a result that compiled nothing. `page_png` is the
-/// priority page's image when one was asked for; it travels after the JSON as raw bytes (see
+/// `resync` names the files whose splice did not apply, in a result that compiled nothing. `page_image` describes the
+/// priority page's image when one goes back; its bytes, `image_bytes`, travel after the JSON (see
 /// `preview_response_body`).
 #[derive(Debug, Serialize)]
 #[serde(rename_all = "camelCase")]
@@ -277,8 +277,10 @@ pub struct TypstCompileResult<Page> {
   #[serde(skip_serializing_if = "std::ops::Not::not")]
   pub tables_resync: bool,
   pub timings: CompileTimings,
+  #[serde(skip_serializing_if = "Option::is_none")]
+  pub page_image: Option<PageImage>,
   #[serde(skip)]
-  pub page_png: Option<Arc<Vec<u8>>>,
+  pub image_bytes: Option<Arc<Vec<u8>>>,
   /// The memo cache is due an eviction (see `evict_memo`), which the preview command runs once it has answered.
   #[serde(skip)]
   pub evicts_memo: bool,
@@ -311,7 +313,7 @@ pub enum DiagnosticSeverity {
 /// Where the native time of one compile went, in milliseconds, for the frontend's latency trace. `render_ms`
 /// is the SVG rendering, or for the live preview the page hashing; `regions_ms` the node boxes' walk. Both are
 /// zero when the compile failed. `geometry_ms` is the text fields' walk, present only when a leaf table was sent;
-/// `image_ms` the priority page's raster and encode, present only when a priority page was asked for.
+/// `image_ms` the priority page's raster, diff and encode, present only when a priority page was asked for.
 /// `entered_at_ms` and `exited_at_ms` are wall clock times (milliseconds since the Unix epoch) at which the preview
 /// command's handler started and finished its work, the latter taken just before the response is serialized; the
 /// frontend splits its invoke round trip with them. Absent outside the preview command.
@@ -331,12 +333,14 @@ pub struct CompileTimings {
   pub exited_at_ms: Option<f64>,
 }
 
-/// The page the frontend wants to show first (the caret's), by index, and the density it shows it at, in
-/// thousandths of a pixel per pt.
+/// The page the frontend wants to show first (the caret's), by index, the density it shows it at, in thousandths of
+/// a pixel per pt, and the generation of the raster it shows of that page at that density, when it shows one.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize)]
 pub struct PriorityPage {
   pub page: usize,
   pub milli: u32,
+  #[serde(default)]
+  pub base: Option<u64>,
 }
 
 /// A live preview compile as the frontend sends it: its session, its files as full texts or splices, the node table
@@ -449,7 +453,8 @@ fn refused<Page>(message: String) -> TypstCompileResult<Page> {
     resync: Vec::new(),
     tables_resync: false,
     timings: CompileTimings::default(),
-    page_png: None,
+    page_image: None,
+    image_bytes: None,
     evicts_memo: false,
   }
 }
@@ -533,8 +538,8 @@ pub fn compile_files_to_preview_with_priority(
 
 /// The live preview compile of a request: its session's sources brought up to its files, each page kept in the page
 /// store and described by its visual hash and size, the page delta of its node boxes and text fields, and the image
-/// of its priority page when one is asked for: that page is rasterized into the PNG cache and its bytes handed back
-/// in `page_png`. A page index past the last page, or a density the scheme would refuse, rasterizes nothing. A
+/// of its priority page when one is asked for (see `priority_page_image`), handed back in `page_image` and
+/// `image_bytes`. A page index past the last page, or a density the scheme would refuse, rasterizes nothing. A
 /// request whose splices do not apply compiles nothing and names their files in `resync`.
 pub fn compile_preview(request: PreviewRequest) -> TypstCompileResult<PageDescriptor> {
   compile_preview_in(preview_sessions(), request)
@@ -585,8 +590,11 @@ pub fn compile_preview_in(sessions: &PreviewSessions, request: PreviewRequest) -
     drop(walk_caches);
     let image = priority_page.map(|priority| {
       let image_started = Instant::now();
-      let bytes = document.pages().get(priority.page).and_then(|page| cache_page_png(page, hashes[priority.page], priority.milli));
-      (bytes, elapsed_ms(image_started))
+      let image = document
+        .pages()
+        .get(priority.page)
+        .and_then(|page| priority_page_image(&session, priority.page, page, hashes[priority.page], priority.milli, priority.base));
+      (image, elapsed_ms(image_started))
     });
     LaidOut {
       pages,
@@ -616,7 +624,7 @@ struct LaidOut<Page> {
   render_ms: f64,
   regions_ms: f64,
   geometry_ms: Option<f64>,
-  image: Option<(Option<Arc<Vec<u8>>>, f64)>,
+  image: Option<(Option<PriorityImage>, f64)>,
 }
 
 /// Builds a result from a compile: `pages_of` turns a compiled document into what it laid out. Never panics on bad
@@ -632,9 +640,10 @@ fn finish<Page>(
     Ok(document) => {
       let LaidOut { pages, click_map, text_geometry, page_keys, page_data, field_data, render_ms, regions_ms, geometry_ms, image } = pages_of(&document, &sources);
       let diagnostics = locate_diagnostics(&sources, table, &warning_diagnostics);
-      let (page_png, image_ms) = match image {
-        Some((bytes, image_ms)) => (bytes, Some(image_ms)),
-        None => (None, None),
+      let (page_image, image_bytes, image_ms) = match image {
+        Some((Some((page_image, bytes)), image_ms)) => (Some(page_image), Some(bytes), Some(image_ms)),
+        Some((None, image_ms)) => (None, None, Some(image_ms)),
+        None => (None, None, None),
       };
       let timings = CompileTimings { compile_ms, render_ms, regions_ms, geometry_ms, image_ms, ..CompileTimings::default() };
       TypstCompileResult {
@@ -651,7 +660,8 @@ fn finish<Page>(
         resync: Vec::new(),
         tables_resync: false,
         timings,
-        page_png,
+        page_image,
+        image_bytes,
         evicts_memo: false,
       }
     }
@@ -842,13 +852,13 @@ pub async fn compile_typst_to_svg(source: String) -> Result<TypstCompileResult<S
 }
 
 /// The preview command's raw body: the result's JSON length as a little-endian u32, the JSON, then the priority
-/// page's PNG bytes, if any, to the end. The image rides the same response as raw bytes: base64 inside the JSON
-/// would add a third to its size and a decode pass on the frontend, and a second request would pay the scheme's
-/// round trip.
+/// page's image bytes, if any, to the end (a PNG or a strip's raw rows, as `page_image` says). The image rides the
+/// same response as raw bytes: base64 inside the JSON would add a third to its size and a decode pass on the
+/// frontend, and a second request would pay the scheme's round trip.
 pub fn preview_response_body(result: &TypstCompileResult<PageDescriptor>) -> Result<Vec<u8>, String> {
   let json = serde_json::to_vec(result).map_err(|error| error.to_string())?;
   let json_length = u32::try_from(json.len()).map_err(|_| "the preview result is too large".to_string())?;
-  let image: &[u8] = result.page_png.as_deref().map_or(&[], Vec::as_slice);
+  let image: &[u8] = result.image_bytes.as_deref().map_or(&[], Vec::as_slice);
   let mut body = Vec::with_capacity(4 + json.len() + image.len());
   body.extend_from_slice(&json_length.to_le_bytes());
   body.extend_from_slice(&json);

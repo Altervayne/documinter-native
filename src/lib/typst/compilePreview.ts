@@ -38,7 +38,7 @@ import {
 import { collectImageDataUrls, isMissingAssetMessage, type AssetPathResolver } from './assetTable'
 import { nativeAssetTable, reregisterNativeAssets } from './nativeAssetTable'
 import { textLeafTable } from './textLeafTable'
-import { prefetchPageImage } from './pageImage'
+import { prefetchPageImage, shownRasterGeneration, type NativePageImage } from './pageImage'
 import { checkedSplice, type CheckedSplice } from './sourceSplice'
 import {
    createPreviewPageStore, holdKeys, mergePreviewPages, pagesWithFields, placeInContainers, releaseHeldKeys,
@@ -191,7 +191,8 @@ export interface TypstCompileResult extends TypstCompileResultFields<NativeDiagn
 /** The preview command's result as it crosses the invoke boundary: `clickMap` stays empty, the node boxes and text
  *  fields coming as a page delta instead, each page's key in `pageKeys`, the pages of the keys not held in
  *  `pageData` and the fields of the field keys not held in `fieldData`. `resync` names the files whose splice did not
- *  apply, and `tablesResync` says the table patch did not, in a result that compiled nothing. */
+ *  apply, and `tablesResync` says the table patch did not, in a result that compiled nothing. `pageImage` describes the
+ *  priority page's image bytes that follow the JSON. */
 export interface NativePreviewResult extends TypstCompileResultFields<NativeDiagnostic> {
    pages:         TypstPageDescriptor[]
    pageKeys?:     string[]
@@ -199,6 +200,7 @@ export interface NativePreviewResult extends TypstCompileResultFields<NativeDiag
    fieldData?:    NativeFieldData[]
    resync?:       string[]
    tablesResync?: boolean
+   pageImage?:    NativePageImage
 }
 
 /** The bytes a compile sent to the native command and received back, summed over its invokes. */
@@ -234,7 +236,7 @@ const RESPONSE_TEXT = new TextDecoder()
 const REQUEST_TEXT = new TextEncoder()
 
 /** Reads the preview command's raw body: the JSON's byte length as a little-endian u32, the JSON result, then the
- *  priority page's PNG bytes to the end, if any. */
+ *  priority page's image bytes to the end, if any (a PNG or a strip, as `pageImage` says). */
 export function readPreviewResponse(body: ArrayBuffer): { result: NativePreviewResult; image: Uint8Array<ArrayBuffer> | null } {
    const jsonLength = new DataView(body).getUint32(0, true)
    const result = JSON.parse(RESPONSE_TEXT.decode(new Uint8Array(body, 4, jsonLength))) as NativePreviewResult
@@ -243,6 +245,12 @@ export function readPreviewResponse(body: ArrayBuffer): { result: NativePreviewR
 }
 
 const NO_PAGES: MergedPages = { clickMap: [], atomBoxes: [], rangeBoxes: [] }
+
+/** A priority page with the generation of the raster its page shows, which the native side diffs the new one against. */
+function withRasterBase(priorityPage: PriorityPage): PriorityPage & { base?: number } {
+   const base = shownRasterGeneration(priorityPage.page, priorityPage.milli)
+   return base === null ? priorityPage : { ...priorityPage, base }
+}
 
 /** A native result with its pages' boxes and fields, and each diagnostic placed in its node through the bundle's
  *  source map. */
@@ -263,9 +271,10 @@ export function placeDiagnostics(result: NativePreviewResult, sourceMap: SourceM
 }
 
 /** What a preview session keeps between compiles: the text and version of each file it last sent, the tables it
- *  last sent with their version, and the pages it holds. */
+ *  last sent with their version, and the pages it holds. `documentKey` names its tab. */
 interface PreviewSession {
    id:     string
+   documentKey: string
    sent:   Map<string, { text: string; version: number }>
    tables: { version: number; tables: PreviewTables } | null
    pages:  PreviewPageStore
@@ -288,7 +297,7 @@ let lastVersion = 0
 function sessionFor(documentKey: string | null): PreviewSession | null {
    if (documentKey === null) return null
    const id = `${LOAD_ID}/${documentKey}`
-   if (currentSession?.id !== id) currentSession = { id, sent: new Map(), tables: null, pages: createPreviewPageStore() }
+   if (currentSession?.id !== id) currentSession = { id, documentKey, sent: new Map(), tables: null, pages: createPreviewPageStore() }
    return currentSession
 }
 
@@ -496,7 +505,7 @@ function forgetCoalescedCompile(bundle: WrittenSource): void {
 
 /** The pages whose fields a compile in a session asks for, null for every page (a compile in no session). */
 function fieldPagesOf(session: PreviewSession | null, priorityPage: PriorityPage | null): ReadonlySet<number> | null {
-   return session === null ? null : new Set(fieldPagesWanted(priorityPage?.page ?? null))
+   return session === null ? null : new Set(fieldPagesWanted(session.documentKey, priorityPage?.page ?? null))
 }
 
 /** Whether a shared compile asked for the fields of every page in `wanted`. */
@@ -546,7 +555,7 @@ function startNativeCompile(
    }
    const fieldPages = fieldPagesOf(session, priorityPage)
    const requestParts = {
-      ...(priorityPage === null ? {} : { priorityPage }),
+      ...(priorityPage === null ? {} : { priorityPage: withRasterBase(priorityPage) }),
       ...(fieldPages === null ? {} : { fieldPages: [...fieldPages] }),
    }
    const pages = session?.pages ?? createPreviewPageStore()
@@ -598,10 +607,10 @@ function startNativeCompile(
             if (session !== null && result.ok) {
                // Without a text field there is nothing to walk, so every page counts as walked.
                const keys = result.pageKeys ?? []
-               noteFieldPagesWalked(tables.leaves.length === 0 ? new Set(keys.keys()) : pagesWithFields(pages, keys))
+               noteFieldPagesWalked(session.documentKey, tables.leaves.length === 0 ? new Set(keys.keys()) : pagesWithFields(pages, keys))
             }
             const imagePage = priorityPage === null ? undefined : result.pages[priorityPage.page]
-            if (image !== null && priorityPage !== null && imagePage !== undefined) prefetchPageImage(imagePage.hash, priorityPage.milli / 1000, image, priorityPage.page)
+            if (image !== null && priorityPage !== null && imagePage !== undefined) prefetchPageImage(imagePage.hash, priorityPage.milli / 1000, image, priorityPage.page, result.pageImage ?? null)
             return { ...placeDiagnostics(result, bundle.sourceMap, merged), transfer, invokeResolvedAtMs }
          }
       } catch (error) {

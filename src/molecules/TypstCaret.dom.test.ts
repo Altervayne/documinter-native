@@ -10,6 +10,7 @@ import { createPageHostStore, type PageHostStore } from '../lib/typst/pageHosts'
 import { TypstCaret } from './TypstCaret'
 import { TypstTextSelection } from './TypstTextSelection'
 import type { FieldGeometry } from '../lib/typst/compilePreview'
+import type { EchoCaret, EchoCaretSource } from '../lib/typst/echoSpike/echoPlan'
 import type { TypstDocument } from '../lib/typst/model/types'
 
 // The caret and the selection of text typed on the page, over a paragraph printed on two lines of page 0: "Bonjour "
@@ -42,6 +43,24 @@ let container: HTMLDivElement
 let root: Root
 let store: TextCaretStore
 let hosts: PageHostStore
+let echo: EchoCaretSource & { set: (next: EchoCaret | null) => void }
+
+/** An echo layer's caret, set by hand. */
+function createEchoSource(): EchoCaretSource & { set: (next: EchoCaret | null) => void } {
+   let current: EchoCaret | null = null
+   const listeners = new Set<() => void>()
+   return {
+      caret:     () => current,
+      subscribe: listener => {
+         listeners.add(listener)
+         return () => { listeners.delete(listener) }
+      },
+      set: next => {
+         current = next
+         listeners.forEach(listener => listener())
+      },
+   }
+}
 
 /** One drawn page, offered to the layers at its scale as the canvas page offers itself. */
 function Page({ pageIndex, scale }: { pageIndex: number; scale: number }) {
@@ -58,7 +77,7 @@ function render(field: EditedField, scale: number, pageIndex = 0): void {
    act(() => root.render(createElement(Fragment, null,
       createElement(Page, { pageIndex, scale }),
       createElement(TypstTextSelection, { store, field, hosts }),
-      createElement(TypstCaret, { store, field, hosts }))))
+      createElement(TypstCaret, { store, field, hosts, echo }))))
 }
 
 function place(offset: number, anchor = offset): void {
@@ -79,6 +98,7 @@ beforeEach(() => {
    Object.assign(window, { devicePixelRatio: 1 })
    store = createTextCaretStore()
    hosts = createPageHostStore()
+   echo = createEchoSource()
    container = document.createElement('div')
    document.body.appendChild(container)
    root = createRoot(container)
@@ -143,5 +163,64 @@ describe('the caret', () => {
       const rects = [...container.querySelectorAll<HTMLElement>('[data-text-selection="text"]')]
       expect(rects.map(rect => [rect.style.left, rect.style.top, rect.style.width])).toEqual([['90px', '60px', '50px'], ['60px', '74px', '20px']])
       expect(rects[0].className).toContain('bg-accent-fill/25')
+   })
+})
+
+describe('the caret over an echo', () => {
+   // "Bonjour" typed into "Bonjour monde" as "BonjourXYZ monde": the echo drew "XYZ" after x 130, 24 pt wide.
+   const TYPED = 'BonjourXYZ monde'
+   const echoed = (keys: number): EchoCaret => ({
+      key: 'paragraph|body', modelText: TEXT.slice(0, 7) + 'XYZ'.slice(0, keys) + TEXT.slice(7), offset: 7 + keys,
+      rect: { page: 0, x: 130 + keys * 8, top: 60, height: 12 },
+   })
+
+   it('stands after one echoed key, on the echo line, in the frame the echo is drawn', () => {
+      render(fieldOf('BonjourX monde', TEXT), 1)
+      place(8)
+      act(() => echo.set(echoed(1)))
+      expect([caret()?.style.left, caret()?.style.top, caret()?.style.height]).toEqual(['138px', '60px', '12px'])
+      expect(caret()?.dataset.caretLook).toBe('solid')
+   })
+
+   it('rides three echoed keys, a fresh element on each, so the blink restarts', () => {
+      render(fieldOf(TYPED, TEXT), 1)
+      place(10)
+      act(() => echo.set(echoed(3)))
+      const first = caret()
+      expect(first?.style.left).toBe('154px')
+      place(10)
+      expect(caret()).not.toBe(first)
+      expect(caret()?.style.left).toBe('154px')
+   })
+
+   it('hands back to the page\'s geometry when the true page lands, at the same place when they agree', () => {
+      render(fieldOf(TYPED, TEXT), 1)
+      place(10)
+      act(() => echo.set(echoed(3)))
+      const landed: FieldGeometry[] = [{ ...GEOMETRY[0], lines: [{ ...GEOMETRY[0].lines[0], clusters: [...'BonjourXYZ '].map((_, index) => [index, index + 1, 60 + index * 10 - (index >= 7 ? (index - 7) * 2 : 0), index >= 7 ? 8 : 10]) }, GEOMETRY[0].lines[1]] }]
+      const settled: EditedField = { ...fieldOf(TYPED, TYPED), fields: landed }
+      render(settled, 1)
+      act(() => echo.set(null))
+      expect([caret()?.style.left, caret()?.dataset.caretLook]).toEqual(['154px', 'blink'])
+   })
+
+   it('lets go on a Backspace and on an arrow, back to the page\'s geometry', () => {
+      render(fieldOf(TYPED, TEXT), 1)
+      place(10)
+      act(() => echo.set(echoed(3)))
+      // An arrow: the caret leaves the echo's end.
+      place(9)
+      expect(caret()?.style.left).toBe('130px')
+      // A Backspace: the field's text is no longer the one echoed.
+      render(fieldOf('BonjourXY monde', TEXT), 1)
+      place(9)
+      expect(caret()?.style.left).toBe('130px')
+   })
+
+   it('ignores an echo of another field', () => {
+      render(fieldOf(TYPED, TEXT), 1)
+      place(10)
+      act(() => echo.set({ ...echoed(3), key: 'other|body' }))
+      expect(caret()?.style.left).toBe('130px')
    })
 })

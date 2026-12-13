@@ -5,7 +5,7 @@ import { act, createElement } from 'react'
 import { createRoot, type Root } from 'react-dom/client'
 
 import { TypstPageImage } from './TypstPageImage'
-import { prefetchPageImage } from '../lib/typst/pageImage'
+import { prefetchedDecodeOf, prefetchPageImage, shownRasterGeneration, takePrefetchedPageImage, type NativePageImage } from '../lib/typst/pageImage'
 import type { TypstPageDescriptor } from '../lib/typst/compilePreview'
 import type { PageLoadScheduler } from '../lib/typst/pageLoadScheduler'
 
@@ -262,5 +262,115 @@ describe('latest wins', () => {
       expect(requested).toEqual(['blob:1', 'c/1000.png'])
       await decode('c/1000.png')
       expect(shown).toEqual(['c'])
+   })
+})
+
+describe('a strip that came with the compile', () => {
+   const PNG_BYTES = new Uint8Array([137, 80, 78, 71])
+   let drawn: string[]
+   let created = 0
+
+   /** A page raster of 600 by 800 pixels, the size the page asks at 1 px per pt. */
+   function described(kind: 'png' | 'strip', generation: number, base?: number, pageWidth = 600): NativePageImage {
+      return kind === 'png'
+         ? { kind, generation, pageWidth, pageHeight: 800, left: 0, top: 0, width: pageWidth, height: 800 }
+         : { kind, generation, base, pageWidth, pageHeight: 800, left: 3, top: 4, width: 10, height: 2 }
+   }
+
+   function prefetchStrip(hash: string, generation: number, base: number, pageWidth = 600): void {
+      prefetchPageImage(hash, 1, new Uint8Array(10 * 2 * 4), 0, described('strip', generation, base, pageWidth))
+   }
+
+   async function showPng(hash: string, generation: number): Promise<void> {
+      prefetchPageImage(hash, 1, PNG_BYTES, 0, described('png', generation))
+      renderImage(hash, 600)
+      await decode(`blob:${created}`)
+   }
+
+   function shownSurface(): Element | null {
+      return container.querySelector('[data-page-surface]')
+   }
+
+   beforeEach(() => {
+      drawn = []
+      Object.assign(URL, { createObjectURL: () => `blob:${++created}`, revokeObjectURL: () => {} })
+      Object.defineProperty(HTMLImageElement.prototype, 'naturalWidth', { configurable: true, get: () => 600 })
+      Object.defineProperty(HTMLImageElement.prototype, 'naturalHeight', { configurable: true, get: () => 800 })
+      Object.defineProperty(HTMLImageElement.prototype, 'complete', { configurable: true, get: () => true })
+      Object.defineProperty(HTMLCanvasElement.prototype, 'getContext', {
+         configurable: true,
+         value:        function (this: HTMLCanvasElement) {
+            return {
+               drawImage:    (source: Element) => drawn.push(`copy ${source.tagName.toLowerCase()}`),
+               putImageData: (data: { width: number; height: number }, left: number, top: number) => drawn.push(`strip ${data.width}x${data.height} at ${left},${top}`),
+            }
+         },
+      })
+      Object.assign(globalThis, {
+         ImageData: function (this: { width: number; height: number }, _data: Uint8ClampedArray, width: number, height: number) {
+            this.width = width
+            this.height = height
+         },
+      })
+   })
+
+   afterEach(() => {
+      Reflect.deleteProperty(URL, 'createObjectURL')
+      Reflect.deleteProperty(URL, 'revokeObjectURL')
+      for (const name of ['naturalWidth', 'naturalHeight', 'complete']) Reflect.deleteProperty(HTMLImageElement.prototype, name)
+      Reflect.deleteProperty(HTMLCanvasElement.prototype, 'getContext')
+   })
+
+   it('lands on the raster it was diffed against, in one swap with no decode, and canvases alternate', async () => {
+      await showPng('s1', 41)
+      expect(shownSurface()?.tagName).toBe('IMG')
+      expect(shownRasterGeneration(0, 1000)).toBe(41)
+      expect(prefetchedDecodeOf(0)).toBeNull()
+
+      prefetchStrip('s2', 42, 41)
+      expect(prefetchedDecodeOf(0)).toBeNull()
+      renderImage('s2', 600)
+      const first = shownSurface()
+      expect(first?.tagName).toBe('CANVAS')
+      expect(drawn).toEqual(['copy img', 'strip 10x2 at 3,4'])
+      expect(requested.filter(source => source.startsWith('s2'))).toEqual([])
+      expect(shownRasterGeneration(0, 1000)).toBe(42)
+      expect(shown).toEqual(['s1', 's2'])
+
+      prefetchStrip('s3', 43, 42)
+      renderImage('s3', 600)
+      const second = shownSurface()
+      expect(second?.tagName).toBe('CANVAS')
+      expect(second).not.toBe(first)
+      prefetchStrip('s4', 44, 43)
+      renderImage('s4', 600)
+      expect(shownSurface()).toBe(first)
+      expect(container.querySelectorAll('[data-page-surface]')).toHaveLength(1)
+      expect(shownRasterGeneration(0, 1000)).toBe(44)
+   })
+
+   it('never draws onto a stale base: the page loads the whole image by its URL', async () => {
+      await showPng('t1', 51)
+      prefetchStrip('t2', 53, 52)
+      renderImage('t2', 600)
+      expect(drawn).toEqual([])
+      expect(shownSurface()?.tagName).toBe('IMG')
+      expect(requested).toContain('t2/1000.png')
+      await decode('t2/1000.png')
+      expect(shownSurface()?.getAttribute('src')).toBe('t2/1000.png')
+      expect(shownRasterGeneration(0, 1000)).toBeNull()
+   })
+
+   it('falls back to the whole page when the strip is not of the shown raster size', async () => {
+      await showPng('u1', 61)
+      prefetchStrip('u2', 62, 61, 1200)
+      renderImage('u2', 600)
+      expect(drawn).toEqual([])
+      expect(requested).toContain('u2/1000.png')
+   })
+
+   it('drops strip bytes that do not fill the rectangle they name', () => {
+      prefetchPageImage('v1', 1, new Uint8Array(12), 3, described('strip', 71, 70))
+      expect(takePrefetchedPageImage('v1', 1, 70)).toBeNull()
    })
 })

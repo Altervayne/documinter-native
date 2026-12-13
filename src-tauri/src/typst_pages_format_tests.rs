@@ -159,7 +159,7 @@ fn measures_the_priority_page_paths() {
 
   for (label, width_px) in [("fit 1x", 760.0), ("fit 2x", 1520.0)] {
     let milli = (width_px / width_pt * 1000.0_f64).ceil() as u32;
-    let priority = Some(PriorityPage { page, milli });
+    let priority = Some(PriorityPage { page, milli, base: None });
     let (mut none, mut framed, mut json_only, mut scheme_hit, mut raster) = (Vec::new(), Vec::new(), Vec::new(), Vec::new(), Vec::new());
     let (mut png_bytes, mut json_bytes) = (0, 0);
     for keystroke in 0..50 {

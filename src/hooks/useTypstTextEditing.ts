@@ -26,6 +26,7 @@ import { endFieldOf, isTypableField, isTypableNode } from '../lib/typst/typableF
 
 // -- Type Imports --
 import type { FieldGeometry, TypstPreviewResult } from '../lib/typst/compilePreview'
+import type { EchoCaret } from '../lib/typst/echoSpike/echoPlan'
 import type { CopyTrail } from '../lib/typst/copyRegions'
 import type { CanvasMode } from '../lib/typst/editPermissions'
 import type { NodeId, TypstDocument } from '../lib/typst/model/types'
@@ -173,15 +174,19 @@ function editedFieldOf(
    return { target, key: shownKey ?? key, modelText: model.text, shownText, fields, defaultPage: selectedPage ?? fields[0]?.page ?? 0, document }
 }
 
-/** What the page draws for a field and its caret state, the field's text as typed included. */
-export function textCaretView(shownField: EditedField, stored: TextCaretState | null): TextCaretView {
+/** What the page draws for a field and its caret state, the field's text as typed included. While an echo of the
+ *  field's typed text stands and the caret sits collapsed after it, the caret is the echo's. */
+export function textCaretView(shownField: EditedField, stored: TextCaretState | null, echoCaret: EchoCaret | null = null): TextCaretView {
    const field = liveFieldOf(shownField, stored)
    const state = resolvedCaretState(field, stored)
    const { anchor, caret } = state.selection
    const range: TextRange = { start: Math.min(anchor, caret.offset), end: Math.max(anchor, caret.offset) }
    const { modelText, shownText } = field
-   const printing = shownText === null ? null : printingOfState(field, state)
    const isPending = modelText !== shownText
+   if (echoCaret !== null && echoCaret.key === `${field.target.nodeId}|${field.key}` && echoCaret.modelText === modelText && anchor === echoCaret.offset && caret.offset === echoCaret.offset) {
+      return { caret: echoCaret.rect, selection: [], isChip: false, isPending, serial: state.serial }
+   }
+   const printing = shownText === null ? null : printingOfState(field, state)
    if (printing === null || shownText === null) return { caret: null, selection: [], isChip: false, isPending, serial: state.serial }
    const shown = (offset: number): number => rebaseBetween(modelText, shownText, offset)
    return {

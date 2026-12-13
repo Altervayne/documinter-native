@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 
-import { afterEach, beforeEach, describe, expect, it } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { act, createElement, createRef, useEffect, type KeyboardEvent as ReactKeyboardEvent, type RefObject } from 'react'
 import { createRoot, type Root } from 'react-dom/client'
 
@@ -10,7 +10,8 @@ import { geometryKeyOf } from '../lib/typst/pageTextField'
 import { FIT_WIDTH } from '../lib/typst/canvasZoom'
 import { useTypstEditingState } from './useTypstEditingState'
 import { useTypstFieldCrossing } from './useTypstFieldCrossing'
-import { useTypstTextEditing, type TypstTextEditingControls } from './useTypstTextEditing'
+import { fieldPagesWanted, noteCrossingPage, noteFieldPagesWalked, onFieldPagesMissing } from '../lib/typst/fieldPages'
+import { textCaretView, useTypstTextEditing, type TypstTextEditingControls } from './useTypstTextEditing'
 import { useTypstTextKeys } from './useTypstTextKeys'
 import type { CatalogDensity } from '../lib/typst/blockKinds'
 import type { FieldGeometry, TypstPreviewResult } from '../lib/typst/compilePreview'
@@ -78,11 +79,20 @@ let root: Root
 let scrollRef: RefObject<HTMLDivElement | null>
 const stage: { editing: TypstEditing | null; text: TypstTextEditingControls | null } = { editing: null, text: null }
 
-function Surface({ document }: { document: TypstDocument }) {
+/** The shown compile as F3 sends it: the fields of page 0 alone, page 1 known by its node boxes. */
+function nearResultOf(document: TypstDocument): TypstPreviewResult {
+   const full = resultOf(document)
+   return {
+      ...full,
+      clickMap:     [{ id: 'third', page: 1, x: 10, y: 600, width: 300, height: 14 }, { id: 'client', page: 1, x: 10, y: 640, width: 300, height: 14 }],
+      textGeometry: full.textGeometry?.filter(entry => entry.page === 0),
+   }
+}
+
+function Surface({ document, shownResult = resultOf(document) }: { document: TypstDocument; shownResult?: TypstPreviewResult }) {
    const editing = useTypstEditing()
-   const shownResult = resultOf(document)
    const text = useTypstTextEditing({ scrollRef, mode: 'content', shownResult, shownDocument: document })
-   const crossKeys = useTypstFieldCrossing({ text, mode: 'content', shownResult, shownDocument: document })
+   const crossKeys = useTypstFieldCrossing({ text, mode: 'content', shownResult, shownDocument: document, documentKey: 'tab' })
    const textKeys = useTypstTextKeys({ scrollRef, caretKeys: text.caretKeys, crossKeys })
    useEffect(() => {
       stage.editing = editing
@@ -91,7 +101,7 @@ function Surface({ document }: { document: TypstDocument }) {
    return createElement('div', { ref: scrollRef, 'data-typst-canvas': '', tabIndex: -1, onKeyDown: (event: ReactKeyboardEvent<HTMLDivElement>) => { textKeys(event) } })
 }
 
-function Harness({ document }: { document: TypstDocument }) {
+function Harness({ document, shownResult }: { document: TypstDocument; shownResult?: TypstPreviewResult }) {
    const state = useTypstEditingState('tab', document)
    const editing: TypstEditing = {
       ...state,
@@ -106,7 +116,7 @@ function Harness({ document }: { document: TypstDocument }) {
       showGuides: true,
       setShowGuides: () => {},
    }
-   return createElement(TypstEditingProvider, { value: editing, children: createElement(Surface, { document }) })
+   return createElement(TypstEditingProvider, { value: editing, children: createElement(Surface, { document, shownResult }) })
 }
 
 function mount(density: CatalogDensity): void {
@@ -157,6 +167,8 @@ afterEach(() => {
    document.body.innerHTML = ''
    stage.editing = null
    stage.text = null
+   noteCrossingPage('tab', null)
+   noteFieldPagesWalked('tab', new Set())
 })
 
 // #########
@@ -253,5 +265,73 @@ describe('Tab', () => {
       startTyping('client', 1)
       press({ key: 'Tab' })
       expect([typedIn(), caret().anchor, caret().offset]).toEqual(['client', 0, 4])
+   })
+})
+
+describe('crossing to a field on a page the shown compile did not walk', () => {
+   /** Page 1 below a 400 px high view, at a scale of one: its frame starts 1000 px down the canvas. */
+   function layOutPages(): { scrollTo: ReturnType<typeof vi.fn> } {
+      const scroller = scrollRef.current
+      if (scroller === null) throw new Error('no canvas')
+      const page = document.createElement('div')
+      page.dataset.pageIndex = '1'
+      page.dataset.pageWidthPt = '600'
+      scroller.appendChild(page)
+      const scrollTo = vi.fn()
+      Object.assign(scroller, { scrollTo })
+      Object.defineProperty(scroller, 'clientHeight', { configurable: true, value: 400 })
+      Object.defineProperty(scroller, 'clientWidth', { configurable: true, value: 600 })
+      scroller.getBoundingClientRect = () => new DOMRect(0, 0, 600, 400)
+      page.getBoundingClientRect = () => new DOMRect(0, 1000, 600, 800)
+      return { scrollTo }
+   }
+
+   function mountNear(): TypstDocument {
+      const shown = documentAt('focused')
+      act(() => root.render(createElement(Harness, { document: shown, shownResult: nearResultOf(shown) })))
+      return shown
+   }
+
+   it('enters it by Tab, asks for its page, scrolls it into view, and lands the caret once its fields come', async () => {
+      const shown = mountNear()
+      const { scrollTo } = layOutPages()
+      const missing = vi.fn<(documentKey: string) => void>()
+      const unsubscribe = onFieldPagesMissing(missing)
+      startTyping('second', 2)
+      press({ key: 'Tab' })
+      expect([typedIn(), caret().page, caret().offset]).toEqual(['third', 1, 0])
+      expect(fieldPagesWanted('tab', null)).toContain(1)
+      await act(async () => { await Promise.resolve() })
+      expect(missing).toHaveBeenCalledWith('tab')
+      unsubscribe()
+      // The node box 14 px high at y 600 of page 1 comes to the middle of the view: 1000 + 600 - (400 - 14) / 2.
+      expect(scrollTo).toHaveBeenCalledWith({ top: 1407, left: 0, behavior: 'smooth' })
+      const field = stage.text?.field
+      expect(field === null || field === undefined ? null : textCaretView(field, stage.text?.store.get() ?? null).caret).toBeNull()
+      act(() => root.render(createElement(Harness, { document: shown, shownResult: resultOf(shown) })))
+      const landed = stage.text?.field
+      if (landed === null || landed === undefined) throw new Error('no field')
+      expect(textCaretView(landed, stage.text?.store.get() ?? null).caret).toMatchObject({ page: 1, x: 10, top: 10 })
+   })
+
+   it('enters it by an arrow at the edge of the last walked field', () => {
+      mountNear()
+      layOutPages()
+      startTyping('second', 8)
+      press({ key: 'ArrowRight' })
+      expect([typedIn(), caret().page]).toEqual(['third', 1])
+      expect(fieldPagesWanted('tab', null)).toContain(1)
+   })
+
+   it('leaves the scroll alone for a field already in view', () => {
+      mount('focused')
+      const { scrollTo } = layOutPages()
+      const page = scrollRef.current?.querySelector<HTMLElement>('[data-page-index="1"]')
+      if (page !== null && page !== undefined) page.getBoundingClientRect = () => new DOMRect(0, 0, 600, 800)
+      startTyping('second', 2)
+      press({ key: 'Tab' })
+      expect(typedIn()).toBe('third')
+      expect(scrollTo).not.toHaveBeenCalled()
+      expect(fieldPagesWanted('tab', null)).not.toContain(1)
    })
 })

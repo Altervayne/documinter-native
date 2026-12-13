@@ -2,7 +2,8 @@
 // like, so a page an edit did not touch keeps its key and the frontend never fetches it again. The pages of the
 // last few compiles stay in memory, and the `typstpage` URI scheme renders one on request to a PNG at the pixel
 // density the frontend displays it at. A URL names a hash, so its bytes never change and the webview may cache
-// it forever.
+// it forever. The caret's page instead rides its compile's response: a PNG the first time, then only the rectangle
+// that changed since the raster the webview shows, as raw pixels it draws without a decode.
 
 use std::collections::{HashMap, HashSet, VecDeque};
 use std::sync::{Arc, Mutex, OnceLock};
@@ -12,6 +13,7 @@ use tauri::http::{header, Response, StatusCode};
 use typst::foundations::Label;
 use typst_layout::{Page, PagedDocument};
 pub use typst_raster::{render_page_png, VisualHashCache};
+use typst_raster::{crop, damage_between, encode_png, has_opaque_fill, render_page_rgba, Raster};
 #[cfg(test)]
 pub use typst_raster::visual_hash;
 
@@ -268,22 +270,176 @@ fn exceeds_raster_cap(page: &Page, pixels_per_pt: f64) -> bool {
   size.x.to_pt() * size.y.to_pt() * pixels_per_pt * pixels_per_pt > MAX_RASTER_PIXELS
 }
 
-/// Renders a page of the compile just remembered (its visual hash `hash`) into the PNG cache at
-/// `milli_pixels_per_pt`, so the scheme request for that image is a hit, and hands the bytes over. A PNG already
-/// cached is reused. `None` for a density out of bounds, a raster past the cap, or a failed render.
-pub fn cache_page_png(page: &Page, hash: u128, milli_pixels_per_pt: u32) -> Option<Arc<Vec<u8>>> {
-  let pixels_per_pt = pixels_per_pt_of(milli_pixels_per_pt)?;
-  let key = (hash, milli_pixels_per_pt, None);
-  let cached = lock_or_recover(png_cache()).get(key);
-  if cached.is_some() {
-    return cached;
+// ####################
+// # PRIORITY PAGE IMAGE
+// ####################
+
+/// How the priority page's image travels after the preview result: a PNG of the whole page, or the straight-alpha
+/// RGBA rows of the rectangle that changed since a base the webview shows.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "lowercase")]
+pub enum PageImageKind {
+  Png,
+  Strip,
+}
+
+/// The priority page's image as the frontend reads it. `generation` names the raster the page shows once the image
+/// is drawn, and the next request names it as its base. A strip applies only onto the raster of generation `base`,
+/// at `left`, `top`, `width` by `height` pixels of a `page_width` by `page_height` raster; a PNG covers the page.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct PageImage {
+  pub kind: PageImageKind,
+  pub generation: u64,
+  #[serde(skip_serializing_if = "Option::is_none")]
+  pub base: Option<u64>,
+  pub page_width: u32,
+  pub page_height: u32,
+  pub left: u32,
+  pub top: u32,
+  pub width: u32,
+  pub height: u32,
+}
+
+/// A priority page image and the bytes that follow the preview result's JSON.
+pub type PriorityImage = (PageImage, Arc<Vec<u8>>);
+
+/// A strip covering more than this share of its page goes as a PNG of the page instead: past it, the raw rows
+/// outweigh the encode they save.
+const STRIP_MAX_PAGE_SHARE: f64 = 0.25;
+
+/// How many rasters of one page at one density a session keeps: the newest one sent, and the one before it for a
+/// compile that started before the newest landed.
+const SENT_RASTERS_PER_PAGE: usize = 2;
+
+/// The most raster bytes kept across sessions. The newest raster is always kept, even one past the budget by itself.
+const SENT_RASTER_BYTES: usize = 192 * 1024 * 1024;
+
+/// A raster sent to the webview as the priority page of a session, kept as the base of the next strip.
+struct SentRaster {
+  session: String,
+  page: usize,
+  milli_pixels_per_pt: u32,
+  generation: u64,
+  hash: u128,
+  raster: Arc<Raster>,
+}
+
+/// The rasters most recently sent, oldest first.
+#[derive(Default)]
+struct SentRasters {
+  entries: VecDeque<SentRaster>,
+  total_bytes: usize,
+  last_generation: u64,
+}
+
+impl SentRasters {
+  fn base(&self, session: &str, page: usize, milli_pixels_per_pt: u32, generation: u64) -> Option<&SentRaster> {
+    self.entries.iter().find(|entry| {
+      entry.generation == generation && entry.page == page && entry.milli_pixels_per_pt == milli_pixels_per_pt && entry.session == session
+    })
   }
+
+  /// Keeps a raster under a new generation, dropping the oldest of the same page beyond `SENT_RASTERS_PER_PAGE`, then
+  /// the oldest of any page past the byte budget.
+  fn keep(&mut self, session: &str, page: usize, milli_pixels_per_pt: u32, hash: u128, raster: Arc<Raster>) -> u64 {
+    self.last_generation += 1;
+    let generation = self.last_generation;
+    self.total_bytes += raster.pixels.len();
+    self.entries.push_back(SentRaster { session: session.to_string(), page, milli_pixels_per_pt, generation, hash, raster });
+    let same_page = |entry: &SentRaster| entry.page == page && entry.milli_pixels_per_pt == milli_pixels_per_pt && entry.session == session;
+    while self.entries.iter().filter(|entry| same_page(entry)).count() > SENT_RASTERS_PER_PAGE {
+      let Some(index) = self.entries.iter().position(same_page) else { break };
+      self.drop_at(index);
+    }
+    while self.entries.len() > 1 && self.total_bytes > SENT_RASTER_BYTES {
+      self.drop_at(0);
+    }
+    generation
+  }
+
+  fn drop_at(&mut self, index: usize) {
+    if let Some(dropped) = self.entries.remove(index) {
+      self.total_bytes -= dropped.raster.pixels.len();
+    }
+  }
+}
+
+// Entries are whole rasters, so a store poisoned by a panicking holder is kept as it is.
+fn sent_rasters() -> &'static Mutex<SentRasters> {
+  static STORE: OnceLock<Mutex<SentRasters>> = OnceLock::new();
+  STORE.get_or_init(|| Mutex::new(SentRasters::default()))
+}
+
+/// The priority page's image for a session, page `page_index` of the compile just remembered (its visual hash
+/// `hash`), at `milli_pixels_per_pt`, and its bytes. With `base` naming a raster this session was sent of the same
+/// page at the same density, the image is the strip of the rectangle that changed, or nothing when the page looks as
+/// it did. Otherwise, or when the strip would cover more than `STRIP_MAX_PAGE_SHARE` of the page, it is a PNG of the
+/// page, also kept in the PNG cache so the scheme request for it is a hit. Only a page with an opaque fill is diffed:
+/// its pixels are the same premultiplied or not, so the webview draws them exactly. `None` for a density out of
+/// bounds, a raster past the cap, or a failed encode.
+pub fn priority_page_image(
+  session: &str,
+  page_index: usize,
+  page: &Page,
+  hash: u128,
+  milli_pixels_per_pt: u32,
+  base: Option<u64>,
+) -> Option<PriorityImage> {
+  let pixels_per_pt = pixels_per_pt_of(milli_pixels_per_pt)?;
   if exceeds_raster_cap(page, pixels_per_pt) {
     return None;
   }
-  let bytes = Arc::new(render_page_png(page, pixels_per_pt).ok()?);
-  lock_or_recover(png_cache()).insert(key, Arc::clone(&bytes));
-  Some(bytes)
+  let is_diffable = has_opaque_fill(page);
+  let base_raster = match base.filter(|_| is_diffable) {
+    Some(generation) => {
+      let store = lock_or_recover(sent_rasters());
+      match store.base(session, page_index, milli_pixels_per_pt, generation) {
+        Some(entry) if entry.hash == hash => return None,
+        Some(entry) => Some(Arc::clone(&entry.raster)),
+        None => None,
+      }
+    }
+    None => None,
+  };
+  let raster = Arc::new(render_page_rgba(page, pixels_per_pt));
+  let (page_width, page_height) = (raster.width, raster.height);
+  let page_area = f64::from(page_width) * f64::from(page_height);
+  let strip = base_raster
+    .and_then(|base_raster| damage_between(&base_raster, &raster))
+    .filter(|damage| damage.area() as f64 <= page_area * STRIP_MAX_PAGE_SHARE);
+  let generation = if is_diffable {
+    lock_or_recover(sent_rasters()).keep(session, page_index, milli_pixels_per_pt, hash, Arc::clone(&raster))
+  } else {
+    0
+  };
+  if let Some(damage) = strip {
+    let image = PageImage {
+      kind: PageImageKind::Strip,
+      generation,
+      base,
+      page_width,
+      page_height,
+      left: damage.left,
+      top: damage.top,
+      width: damage.width,
+      height: damage.height,
+    };
+    return Some((image, Arc::new(crop(&raster, damage))));
+  }
+  let key = (hash, milli_pixels_per_pt, None);
+  let cached = lock_or_recover(png_cache()).get(key);
+  let bytes = match cached {
+    Some(bytes) => bytes,
+    None => {
+      let bytes = Arc::new(encode_png(&raster).ok()?);
+      lock_or_recover(png_cache()).insert(key, Arc::clone(&bytes));
+      bytes
+    }
+  };
+  let image =
+    PageImage { kind: PageImageKind::Png, generation, base: None, page_width, page_height, left: 0, top: 0, width: page_width, height: page_height };
+  Some((image, bytes))
 }
 
 /// The densities the PNG cache holds a page image of `hash` at.
@@ -350,6 +506,10 @@ fn plain_response(status: StatusCode, message: &str) -> Response<Vec<u8>> {
 #[cfg(test)]
 #[path = "typst_pages_format_tests.rs"]
 mod format_tests;
+
+#[cfg(test)]
+#[path = "typst_page_strip_tests.rs"]
+mod strip_tests;
 
 #[cfg(test)]
 mod tests {
@@ -527,10 +687,10 @@ Bounds.");
 Priority, first page.
 #pagebreak()
 Priority, second page.";
-    let priority = Some(PriorityPage { page: 1, milli: 1500 });
+    let priority = Some(PriorityPage { page: 1, milli: 1500, base: None });
     let result = compile_files_to_preview_with_priority(&main_file(source), Vec::new(), Vec::new(), priority);
     assert!(result.ok, "{:?}", result.errors);
-    let bytes = result.page_png.clone().expect("the priority page's image comes back");
+    let bytes = result.image_bytes.clone().expect("the priority page's image comes back");
     let reader = png::Decoder::new(std::io::Cursor::new(bytes.as_slice())).read_info().expect("the bytes are a valid PNG");
     assert_eq!((reader.info().width, reader.info().height), (300, 150), "1.5 px per pt");
     assert!(result.timings.image_ms.is_some(), "the raster is timed");
@@ -548,13 +708,13 @@ Priority, second page.";
 No priority here.";
     let result = compile_files_to_preview_with_priority(&main_file(source), Vec::new(), Vec::new(), None);
     assert!(result.ok, "{:?}", result.errors);
-    assert!(result.page_png.is_none() && result.timings.image_ms.is_none(), "nothing asked, nothing rasterized");
+    assert!(result.image_bytes.is_none() && result.timings.image_ms.is_none(), "nothing asked, nothing rasterized");
     assert!(cached_densities(parse_hash(&result.pages[0].hash).expect("a hex hash")).is_empty(), "the cache gained nothing");
 
-    let past = compile_files_to_preview_with_priority(&main_file(source), Vec::new(), Vec::new(), Some(PriorityPage { page: 3, milli: 1000 }));
-    assert!(past.page_png.is_none(), "a page past the last one has no image");
-    let refused = compile_files_to_preview_with_priority(&main_file(source), Vec::new(), Vec::new(), Some(PriorityPage { page: 0, milli: 99_000 }));
-    assert!(refused.page_png.is_none(), "a density the scheme refuses rasterizes nothing");
+    let past = compile_files_to_preview_with_priority(&main_file(source), Vec::new(), Vec::new(), Some(PriorityPage { page: 3, milli: 1000, base: None }));
+    assert!(past.image_bytes.is_none(), "a page past the last one has no image");
+    let refused = compile_files_to_preview_with_priority(&main_file(source), Vec::new(), Vec::new(), Some(PriorityPage { page: 0, milli: 99_000, base: None }));
+    assert!(refused.image_bytes.is_none(), "a density the scheme refuses rasterizes nothing");
     assert!(cached_densities(parse_hash(&result.pages[0].hash).expect("a hex hash")).is_empty());
   }
 
@@ -562,13 +722,14 @@ No priority here.";
   fn frames_the_preview_body_as_its_json_then_the_image() {
     let source = "#set page(width: 120pt, height: 60pt, fill: white)
 Framed body.";
-    let result = compile_files_to_preview_with_priority(&main_file(source), Vec::new(), Vec::new(), Some(PriorityPage { page: 0, milli: 1000 }));
+    let result = compile_files_to_preview_with_priority(&main_file(source), Vec::new(), Vec::new(), Some(PriorityPage { page: 0, milli: 1000, base: None }));
     let body = preview_response_body(&result).expect("the body builds");
     let json_length = u32::from_le_bytes(body[..4].try_into().expect("four bytes")) as usize;
     let json: serde_json::Value = serde_json::from_slice(&body[4..4 + json_length]).expect("the JSON parses");
     assert_eq!(json["pages"][0]["hash"], result.pages[0].hash.as_str());
-    assert!(json["timings"]["imageMs"].is_number() && json.get("pagePng").is_none(), "the bytes stay out of the JSON: {json}");
-    assert_eq!(&body[4 + json_length..], result.page_png.expect("an image").as_slice(), "the image follows the JSON");
+    assert!(json["timings"]["imageMs"].is_number() && json.get("imageBytes").is_none(), "the bytes stay out of the JSON: {json}");
+    assert_eq!(json["pageImage"]["kind"], "png", "a first send is a whole page: {json}");
+    assert_eq!(&body[4 + json_length..], result.image_bytes.expect("an image").as_slice(), "the image follows the JSON");
 
     let plain = compile_files_to_preview_with_priority(&main_file(source), Vec::new(), Vec::new(), None);
     let body = preview_response_body(&plain).expect("the body builds");
