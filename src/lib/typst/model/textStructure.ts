@@ -4,8 +4,11 @@
  * on both halves, except where Enter leaves the block (the end of a heading, an empty list item, the empty last line
  * of a callout or a quote, a quote's source); a slot and a callout or quote passage take a line break instead. A join
  * keeps the earlier field's block and kind, the later field's runs (marks, chips, text ranges) carried after the
- * seam; it does nothing at a slot's edge, and nothing when the block that would go carries rules, data bindings or
- * anchored items. Ids come from the caller, so an operation that runs again mints the same nodes. Framework free.
+ * seam, a range whose id the earlier block already holds under a fresh one; the placed items anchored to a block that
+ * goes move to the block it joined. A join does nothing at a slot's edge, and selects the block that would go instead
+ * when it carries rules, a data binding or a quote's source. A quote's source never joins its passage: the caret steps
+ * across, and an empty source goes. Ids come from the caller, so an operation that runs again mints the same nodes.
+ * Framework free.
  */
 
 // -- Utils Imports --
@@ -14,7 +17,7 @@ import { insertListItemAfter, mutateListItem, unindentListItem } from '../../lis
 import { isTypableNode } from '../typableFields'
 import { withAttribution } from './inlineFields'
 import { findNode, isIdInUse } from './nodeIndex'
-import { anchoredIndicesIn } from './placedAnchors'
+import { anchoredIndicesIn, canAnchor } from './placedAnchors'
 import { isSlot } from './slotSetting'
 import { editText, spliceInlineContent, type TextFieldRef } from './textEdits'
 import { pruneTextRanges, textRangesOf, withTextRanges } from './textRanges'
@@ -22,6 +25,7 @@ import { resolveParent, updateNodeById, updateParentList } from './treeUpdate'
 
 // -- Type Imports --
 import type { InlineContent, ListItem } from '../../../types'
+import type { TextRange } from './ruleTypes'
 import type { BlockNode, FlowNode, NodeId, OperationResult, ParentRef, TypstDocument } from './types'
 
 // #########
@@ -59,10 +63,13 @@ export interface StructureEdit {
 }
 
 /** What a Backspace at a field's start or a Delete at its end does: a join, the selection of a neighbour that holds
- *  no typed text (deleted by a second press), or nothing. */
+ *  no typed text (deleted by a second press), the selection of the block a join may not take (selected only), a caret
+ *  step to another field with nothing edited, or nothing. */
 export type JoinOutcome =
    | { kind: 'joined'; edit: StructureEdit }
    | { kind: 'neighbour'; nodeId: NodeId }
+   | { kind: 'refused'; nodeId: NodeId }
+   | { kind: 'caret'; caret: TextSpot }
    | { kind: 'none' }
 
 // #############
@@ -360,10 +367,22 @@ function fieldBeside(node: BlockNode, field: TextFieldRef, step: -1 | 1): TextFi
       const beside = index === -1 ? undefined : order[index + step]
       return beside === undefined ? null : { kind: 'listItem', itemId: beside.id }
    }
-   if (node.type !== 'quote') return null
-   if (field.kind === 'attribution' && step === -1) return { kind: 'richText' }
-   if (field.kind === 'richText' && step === 1 && lengthOf(node.richAttribution ?? []) > 0) return { kind: 'attribution' }
    return null
+}
+
+/** Backspace at the start of a quote's source, or Delete at the end of its passage before a source holding text: the
+ *  caret steps to the passage's end or the source's start, and an empty source goes. Null for any other field. */
+function quoteStep(document: TypstDocument, node: BlockNode, field: TextFieldRef, step: -1 | 1): JoinOutcome | null {
+   if (node.type !== 'quote') return null
+   const sourceLength = lengthOf(node.richAttribution ?? [])
+   if (field.kind === 'richText' && step === 1) {
+      return sourceLength === 0 ? null : { kind: 'caret', caret: { nodeId: node.id, field: { kind: 'attribution' }, offset: 0 } }
+   }
+   if (field.kind !== 'attribution' || step === 1) return null
+   const caret: TextSpot = { nodeId: node.id, field: { kind: 'richText' }, offset: lengthOf(node.richText ?? []) }
+   if (sourceLength > 0 || node.richAttribution === undefined) return { kind: 'caret', caret }
+   const next = withAttribution(node, [])
+   return { kind: 'joined', edit: edited(updateNodeById(document, node.id, () => next), [node.id], caret) }
 }
 
 /** The items without `itemId`; its own items go to the item before it on its level, else take its place. */
@@ -380,18 +399,37 @@ function hasBindings(node: BlockNode): boolean {
    return node.rules !== undefined || node.from !== undefined
 }
 
-/** The range entries the runs of `content` name, moved to `keep`; null when one of their ids is taken there. */
-function rangesJoined(keep: BlockNode, going: BlockNode, content: InlineContent): BlockNode | null {
+/** The range entries the runs of `content` name, to move from `going` to `keep`, and `content` naming them: an entry
+ *  whose id `keep` already holds takes a fresh id. */
+function rangesMoving(keep: BlockNode, going: BlockNode, content: InlineContent, newId: () => string): { moving: TextRange[]; content: InlineContent } {
    const named = new Set(content.flatMap(run => (run.range === undefined ? [] : [run.range])))
-   const moving = textRangesOf(going).filter(entry => named.has(entry.id))
-   if (moving.length === 0) return keep
    const taken = new Set(textRangesOf(keep).map(entry => entry.id))
-   if (moving.some(entry => taken.has(entry.id))) return null
-   return withTextRanges(keep, [...textRangesOf(keep), ...moving]) as BlockNode
+   const renamed = new Map<string, string>()
+   const moving = textRangesOf(going).filter(entry => named.has(entry.id)).map(entry => {
+      if (!taken.has(entry.id)) return entry
+      const id = newId()
+      renamed.set(entry.id, id)
+      return { ...entry, id }
+   })
+   if (renamed.size === 0) return { moving, content }
+   return { moving, content: content.map(run => (run.range === undefined || !renamed.has(run.range) ? run : { ...run, range: renamed.get(run.range) })) }
 }
 
-/** Joins `later` into `earlier`, its neighbour in reading order within one container. */
-function joinFields(document: TypstDocument, earlier: FieldAt, later: FieldAt): JoinOutcome {
+/** The list with the block at `goingIndex` gone and the placed items anchored to it moved right before `keepIndex`,
+ *  so they anchor to the block kept, their offsets unchanged. Before a heading, which anchors nothing, they stay and
+ *  anchor to what follows it. */
+function withoutJoinedBlock(list: readonly FlowNode[], keepIndex: number, goingIndex: number): FlowNode[] {
+   const anchored = new Set(anchoredIndicesIn(list, goingIndex))
+   if (anchored.size === 0 || !canAnchor(list[keepIndex])) return list.filter((_node, index) => index !== goingIndex)
+   const moved = list.filter((_node, index) => anchored.has(index))
+   const rest = list.filter((_node, index) => index !== goingIndex && !anchored.has(index))
+   const at = rest.indexOf(list[keepIndex])
+   return [...rest.slice(0, at), ...moved, ...rest.slice(at)]
+}
+
+/** Joins `later` into `earlier`, its neighbour in reading order within one container. A block that would go
+ *  carrying rules, a data binding or a quote's source refuses by being selected. */
+function joinFields(document: TypstDocument, earlier: FieldAt, later: FieldAt, newId: () => string): JoinOutcome {
    const keepPlace = blockAt(document, earlier.nodeId)
    const goingPlace = blockAt(document, later.nodeId)
    if (keepPlace === null || goingPlace === null || isSlot(keepPlace.node) || isSlot(goingPlace.node)) return NOTHING
@@ -399,29 +437,31 @@ function joinFields(document: TypstDocument, earlier: FieldAt, later: FieldAt): 
    const goingContent = contentOf(goingPlace.node, later.field)
    if (keepContent === null || goingContent === null) return NOTHING
    const caret: TextSpot = { ...earlier, offset: lengthOf(keepContent) }
-   const joined = mergeRuns([...keepContent, ...goingContent])
    if (earlier.nodeId === later.nodeId) {
-      const node = withContent(keepPlace.node, earlier.field, joined)
-      const next = later.field.kind === 'listItem' ? { ...node, items: withoutItem(node.items ?? [], later.field.itemId) } : withAttribution(node, [])
+      if (later.field.kind !== 'listItem') return NOTHING
+      const node = withContent(keepPlace.node, earlier.field, mergeRuns([...keepContent, ...goingContent]))
+      const next = { ...node, items: withoutItem(node.items ?? [], later.field.itemId) }
       return { kind: 'joined', edit: edited(updateNodeById(document, node.id, () => next), [node.id], caret) }
    }
    const going = goingPlace.node
-   const kept = rangesJoined(withContent(keepPlace.node, earlier.field, joined), going, goingContent)
-   if (kept === null) return NOTHING
-   const withKept = updateNodeById(document, kept.id, () => kept)
    const remaining = later.field.kind === 'listItem' ? withoutItem(going.items ?? [], later.field.itemId) : []
-   if (remaining.length > 0 && later.field.kind === 'listItem') {
+   const isGoing = remaining.length === 0 || later.field.kind !== 'listItem'
+   const hasSource = going.type === 'quote' && lengthOf(going.richAttribution ?? []) > 0
+   if (isGoing && (hasSource || hasBindings(going))) return { kind: 'refused', nodeId: going.id }
+   const { moving, content } = rangesMoving(keepPlace.node, going, goingContent, newId)
+   const withJoined = withContent(keepPlace.node, earlier.field, mergeRuns([...keepContent, ...content]))
+   const kept = moving.length === 0 ? withJoined : withTextRanges(withJoined, [...textRangesOf(withJoined), ...moving]) as BlockNode
+   const withKept = updateNodeById(document, kept.id, () => kept)
+   if (!isGoing) {
       const next = updateNodeById(withKept, going.id, () => prunedLeaf({ ...going, items: remaining }))
       return { kind: 'joined', edit: edited(next, [kept.id, going.id], caret) }
    }
-   if (going.type === 'quote' && lengthOf(going.richAttribution ?? []) > 0) return NOTHING
-   if (hasBindings(going) || anchoredIndicesIn(listOf(document, goingPlace.parent), goingPlace.index).length > 0) return NOTHING
-   const next = updateParentList(withKept, goingPlace.parent, list => list.filter(node => node.id !== going.id))
+   const next = updateParentList(withKept, goingPlace.parent, list => withoutJoinedBlock(list, keepPlace.index, goingPlace.index))
    return { kind: 'joined', edit: edited(next, [kept.id, going.id], caret) }
 }
 
 /** The block beside a field's block, in the direction of `step`, and what a join with it does. */
-function joinAcross(document: TypstDocument, at: FieldAt, step: -1 | 1): JoinOutcome {
+function joinAcross(document: TypstDocument, at: FieldAt, step: -1 | 1, newId: () => string): JoinOutcome {
    const place = blockAt(document, at.nodeId)
    if (place === null) return NOTHING
    const beside = neighbourOf(document, place.parent, place.index, step)
@@ -430,24 +470,27 @@ function joinAcross(document: TypstDocument, at: FieldAt, step: -1 | 1): JoinOut
    const field = step === -1 ? lastFieldOf(beside) : firstFieldOf(beside)
    if (field === null) return { kind: 'neighbour', nodeId: beside.id }
    const other: FieldAt = { nodeId: beside.id, field }
-   return step === -1 ? joinFields(document, other, at) : joinFields(document, at, other)
+   return step === -1 ? joinFields(document, other, at, newId) : joinFields(document, at, other, newId)
 }
 
-function joinBeside(document: TypstDocument, at: FieldAt, step: -1 | 1): JoinOutcome {
+function joinBeside(document: TypstDocument, at: FieldAt, step: -1 | 1, newId: () => string): JoinOutcome {
    const place = blockAt(document, at.nodeId)
    if (place === null || isSlot(place.node) || contentOf(place.node, at.field) === null) return NOTHING
+   const quote = quoteStep(document, place.node, at.field, step)
+   if (quote !== null) return quote
    const inBlock = fieldBeside(place.node, at.field, step)
-   if (inBlock === null) return joinAcross(document, at, step)
+   if (inBlock === null) return joinAcross(document, at, step, newId)
    const other: FieldAt = { nodeId: at.nodeId, field: inBlock }
-   return step === -1 ? joinFields(document, other, at) : joinFields(document, at, other)
+   return step === -1 ? joinFields(document, other, at, newId) : joinFields(document, at, other, newId)
 }
 
-/** Backspace at the start of a field: the field joins the one before it in its block or its container. */
-export function joinWithPrevious(document: TypstDocument, at: FieldAt): JoinOutcome {
-   return joinBeside(document, at, -1)
+/** Backspace at the start of a field: the field joins the one before it in its block or its container. `newId` mints
+ *  the fresh text range ids a join needs. */
+export function joinWithPrevious(document: TypstDocument, at: FieldAt, newId: () => string): JoinOutcome {
+   return joinBeside(document, at, -1, newId)
 }
 
 /** Delete at the end of a field: the field after it in its block or its container joins it. */
-export function joinWithNext(document: TypstDocument, at: FieldAt): JoinOutcome {
-   return joinBeside(document, at, 1)
+export function joinWithNext(document: TypstDocument, at: FieldAt, newId: () => string): JoinOutcome {
+   return joinBeside(document, at, 1, newId)
 }

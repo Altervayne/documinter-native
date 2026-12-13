@@ -9,6 +9,10 @@ import type { TextFieldRef } from './textEdits'
 import type { BlockNode, FlowNode, PlacedNode, TypstDocument } from './types'
 
 const IDS: SplitIds = { node: 'new-node', list: 'new-list', item: 'new-item' }
+
+function newId(): string {
+   return 'fresh-range'
+}
 const BODY: TextFieldRef = { kind: 'richText' }
 
 function text(content: InlineContent | undefined): string {
@@ -164,7 +168,7 @@ describe('joinWithPrevious and joinWithNext', () => {
          leaf('title', 'h3', { richText: [{ text: 'Objet' }] }),
          leaf('body', 'p', { richText: [{ text: ' : ' }, fieldChipRun('job_title', { bold: true }), { text: ' fin', italic: true }] }),
       ])
-      const edit = joined(joinWithPrevious(document, { nodeId: 'body', field: BODY }))
+      const edit = joined(joinWithPrevious(document, { nodeId: 'body', field: BODY }, newId))
       const after = edit.result.document
       expect(flowIds(after)).toEqual(['title'])
       expect(block(after, 'title').type).toBe('h3')
@@ -174,7 +178,7 @@ describe('joinWithPrevious and joinWithNext', () => {
 
    it('mirrors the join with Delete at the end of a field', () => {
       const document = flowDocument([leaf('first', 'p', { richText: [{ text: 'ab' }] }), leaf('second', 'p', { richText: [{ text: 'cd' }] })])
-      const edit = joined(joinWithNext(document, { nodeId: 'first', field: BODY }))
+      const edit = joined(joinWithNext(document, { nodeId: 'first', field: BODY }, newId))
       expect(text(block(edit.result.document, 'first').richText)).toBe('abcd')
       expect(edit.caret).toEqual({ nodeId: 'first', field: BODY, offset: 2 })
    })
@@ -184,14 +188,14 @@ describe('joinWithPrevious and joinWithNext', () => {
          leaf('first', 'p', { richText: [{ text: 'ab' }] }),
          leaf('second', 'p', { richText: [{ text: 'cd', range: 'late' }], ranges: [{ id: 'late', rules: { styles: [] } }] }),
       ])
-      const after = joined(joinWithPrevious(document, { nodeId: 'second', field: BODY })).result.document
+      const after = joined(joinWithPrevious(document, { nodeId: 'second', field: BODY }, newId)).result.document
       expect(block(after, 'first').richText).toEqual([{ text: 'ab' }, { text: 'cd', range: 'late' }])
       expect(block(after, 'first').ranges).toEqual([{ id: 'late', rules: { styles: [] } }])
    })
 
    it('joins list items, the item that goes handing its own items to the one before it', () => {
       const document = flowDocument([leaf('list', 'list', { items: [item('one', 'Alpha'), item('two', 'Beta', [item('child', 'Sub')])] })])
-      const edit = joined(joinWithPrevious(document, { nodeId: 'list', field: { kind: 'listItem', itemId: 'two' } }))
+      const edit = joined(joinWithPrevious(document, { nodeId: 'list', field: { kind: 'listItem', itemId: 'two' } }, newId))
       const items = block(edit.result.document, 'list').items ?? []
       expect(items.map(entry => [entry.id, text(entry.richText), entry.children.map(child => child.id)])).toEqual([['one', 'AlphaBeta', ['child']]])
       expect(edit.caret).toEqual({ nodeId: 'list', field: { kind: 'listItem', itemId: 'one' }, offset: 5 })
@@ -203,46 +207,84 @@ describe('joinWithPrevious and joinWithNext', () => {
          leaf('list', 'list', { items: [item('one', 'Alpha'), item('two', 'Beta', [item('deep', 'Deep')])] }),
          leaf('outro', 'p', { richText: [{ text: 'Fin' }] }),
       ])
-      const intoList = joined(joinWithPrevious(document, { nodeId: 'outro', field: BODY }))
+      const intoList = joined(joinWithPrevious(document, { nodeId: 'outro', field: BODY }, newId))
       expect(flowIds(intoList.result.document)).toEqual(['intro', 'list'])
       expect(intoList.caret).toEqual({ nodeId: 'list', field: { kind: 'listItem', itemId: 'deep' }, offset: 4 })
-      const intoParagraph = joined(joinWithPrevious(document, { nodeId: 'list', field: { kind: 'listItem', itemId: 'one' } }))
+      const intoParagraph = joined(joinWithPrevious(document, { nodeId: 'list', field: { kind: 'listItem', itemId: 'one' } }, newId))
       expect(text(block(intoParagraph.result.document, 'intro').richText)).toBe('IntroAlpha')
       expect((block(intoParagraph.result.document, 'list').items ?? []).map(entry => entry.id)).toEqual(['two'])
    })
 
-   it('joins a quote\'s source into its passage', () => {
+   it('gives fresh ids to the incoming text ranges whose ids the kept block already holds', () => {
+      const rules = { styles: [] }
+      const document = flowDocument([
+         leaf('first', 'p', { richText: [{ text: 'ab', range: 'shared' }], ranges: [{ id: 'shared', rules }] }),
+         leaf('second', 'p', { richText: [{ text: 'cd', range: 'shared' }, { text: 'ef', range: 'own' }], ranges: [{ id: 'shared', rules }, { id: 'own', rules }] }),
+      ])
+      const after = joined(joinWithPrevious(document, { nodeId: 'second', field: BODY }, newId)).result.document
+      expect(block(after, 'first').richText).toEqual([{ text: 'ab', range: 'shared' }, { text: 'cd', range: 'fresh-range' }, { text: 'ef', range: 'own' }])
+      expect((block(after, 'first').ranges ?? []).map(entry => entry.id)).toEqual(['shared', 'fresh-range', 'own'])
+   })
+
+   it('moves the placed items anchored to the block that goes to the block it joins, their offsets kept', () => {
+      const logo: PlacedNode = { ...placedBefore('logo'), dx: { unit: 'mm', value: 4 }, dy: { unit: 'mm', value: 2 } }
+      const document = flowDocument([placedBefore('badge'), leaf('first', 'p', { richText: [{ text: 'ab' }] }), logo, leaf('second', 'p', { richText: [{ text: 'cd' }] }), leaf('third', 'p')])
+      const backspace = joined(joinWithPrevious(document, { nodeId: 'second', field: BODY }, newId)).result.document
+      expect(flowIds(backspace)).toEqual(['badge', 'logo', 'first', 'third'])
+      expect(findNode(backspace, 'logo')?.node).toEqual(logo)
+      const deleted = joined(joinWithNext(document, { nodeId: 'first', field: BODY }, newId)).result.document
+      expect(flowIds(deleted)).toEqual(['badge', 'logo', 'first', 'third'])
+   })
+
+   it('leaves the anchored items before a heading that joins, anchored to what follows it', () => {
+      const document = flowDocument([leaf('title', 'h2', { richText: [{ text: 'Objet' }] }), placedBefore('logo'), leaf('body', 'p', { richText: [{ text: 'cd' }] }), leaf('next', 'p')])
+      const after = joined(joinWithPrevious(document, { nodeId: 'body', field: BODY }, newId)).result.document
+      expect(flowIds(after)).toEqual(['title', 'logo', 'next'])
+   })
+
+   it('steps from a quote\'s source holding text to the end of its passage, nothing joined', () => {
       const document = flowDocument([leaf('quote', 'quote', { richText: [{ text: 'Dit' }], richAttribution: [{ text: 'Camus' }] })])
-      const edit = joined(joinWithPrevious(document, { nodeId: 'quote', field: { kind: 'attribution' } }))
-      expect(block(edit.result.document, 'quote')).toMatchObject({ richText: [{ text: 'DitCamus' }] })
-      expect(block(edit.result.document, 'quote').richAttribution).toBeUndefined()
+      expect(joinWithPrevious(document, { nodeId: 'quote', field: { kind: 'attribution' } }, newId)).toEqual({ kind: 'caret', caret: { nodeId: 'quote', field: BODY, offset: 3 } })
+      expect(joinWithNext(document, { nodeId: 'quote', field: BODY }, newId)).toEqual({ kind: 'caret', caret: { nodeId: 'quote', field: { kind: 'attribution' }, offset: 0 } })
+   })
+
+   it('removes an empty quote source, the caret at the end of the passage', () => {
+      const document = flowDocument([leaf('quote', 'quote', { richText: [{ text: 'Dit' }], richAttribution: [] })])
+      const edit = joined(joinWithPrevious(document, { nodeId: 'quote', field: { kind: 'attribution' } }, newId))
+      expect(block(edit.result.document, 'quote')).not.toHaveProperty('richAttribution')
+      expect(text(block(edit.result.document, 'quote').richText)).toBe('Dit')
+      expect(edit.caret).toEqual({ nodeId: 'quote', field: BODY, offset: 3 })
+      const absent = flowDocument([leaf('quote', 'quote', { richText: [{ text: 'Dit' }] })])
+      expect(joinWithPrevious(absent, { nodeId: 'quote', field: { kind: 'attribution' } }, newId)).toEqual({ kind: 'caret', caret: { nodeId: 'quote', field: BODY, offset: 3 } })
    })
 
    it('selects a neighbour that holds no typed text first', () => {
       const document = flowDocument([imageLeaf('photo', 'data:image/png;base64,AA'), leaf('caption', 'p', { richText: [{ text: 'Vue' }] }), leaf('table', 'table')])
-      expect(joinWithPrevious(document, { nodeId: 'caption', field: BODY })).toEqual({ kind: 'neighbour', nodeId: 'photo' })
-      expect(joinWithNext(document, { nodeId: 'caption', field: BODY })).toEqual({ kind: 'neighbour', nodeId: 'table' })
+      expect(joinWithPrevious(document, { nodeId: 'caption', field: BODY }, newId)).toEqual({ kind: 'neighbour', nodeId: 'photo' })
+      expect(joinWithNext(document, { nodeId: 'caption', field: BODY }, newId)).toEqual({ kind: 'neighbour', nodeId: 'table' })
    })
 
    it('does nothing at a slot\'s edge, on either side of it', () => {
       const document = flowDocument([leaf('date', 'p', { richText: [{ text: '3 mars' }], slot }), leaf('body', 'p', { richText: [{ text: 'Texte' }] })])
-      expect(joinWithPrevious(document, { nodeId: 'body', field: BODY })).toEqual({ kind: 'none' })
-      expect(joinWithNext(document, { nodeId: 'date', field: BODY })).toEqual({ kind: 'none' })
-      expect(joinWithPrevious(flowDocument([imageLeaf('photo', 'data:image/png;base64,AA'), leaf('date', 'p', { slot })]), { nodeId: 'date', field: BODY })).toEqual({ kind: 'none' })
+      expect(joinWithPrevious(document, { nodeId: 'body', field: BODY }, newId)).toEqual({ kind: 'none' })
+      expect(joinWithNext(document, { nodeId: 'date', field: BODY }, newId)).toEqual({ kind: 'none' })
+      expect(joinWithPrevious(flowDocument([imageLeaf('photo', 'data:image/png;base64,AA'), leaf('date', 'p', { slot })]), { nodeId: 'date', field: BODY }, newId)).toEqual({ kind: 'none' })
    })
 
-   it('does nothing when the block that goes carries rules, a data binding or anchored items', () => {
+   it('refuses by selecting the block that would go when it carries rules, a data binding or a quote\'s source', () => {
       const ruled: FlowNode[] = [leaf('first', 'p', { richText: [{ text: 'ab' }] }), leaf('second', 'p', { richText: [{ text: 'cd' }], rules: { styles: [] } })]
-      expect(joinWithPrevious(flowDocument(ruled), { nodeId: 'second', field: BODY })).toEqual({ kind: 'none' })
+      expect(joinWithPrevious(flowDocument(ruled), { nodeId: 'second', field: BODY }, newId)).toEqual({ kind: 'refused', nodeId: 'second' })
+      expect(joinWithNext(flowDocument(ruled), { nodeId: 'first', field: BODY }, newId)).toEqual({ kind: 'refused', nodeId: 'second' })
       const bound: FlowNode[] = [leaf('first', 'p', { richText: [{ text: 'ab' }] }), leaf('note', 'callout', { richText: [], from: { calloutColor: 'brand' } })]
-      expect(joinWithPrevious(flowDocument(bound), { nodeId: 'note', field: BODY })).toEqual({ kind: 'none' })
-      const anchored: FlowNode[] = [leaf('first', 'p', { richText: [{ text: 'ab' }] }), placedBefore('logo'), leaf('second', 'p', { richText: [{ text: 'cd' }] })]
-      expect(joinWithPrevious(flowDocument(anchored), { nodeId: 'second', field: BODY })).toEqual({ kind: 'none' })
+      expect(joinWithPrevious(flowDocument(bound), { nodeId: 'note', field: BODY }, newId)).toEqual({ kind: 'refused', nodeId: 'note' })
+      const quoted: FlowNode[] = [leaf('first', 'p', { richText: [{ text: 'ab' }] }), leaf('quote', 'quote', { richText: [{ text: 'Dit' }], richAttribution: [{ text: 'Camus' }] })]
+      expect(joinWithPrevious(flowDocument(quoted), { nodeId: 'quote', field: BODY }, newId)).toEqual({ kind: 'refused', nodeId: 'quote' })
+      expect(joinWithNext(flowDocument(quoted), { nodeId: 'first', field: BODY }, newId)).toEqual({ kind: 'refused', nodeId: 'quote' })
    })
 
    it('does nothing at the start of the container', () => {
       const document = flowDocument([leaf('first', 'p', { richText: [{ text: 'ab' }] })])
-      expect(joinWithPrevious(document, { nodeId: 'first', field: BODY })).toEqual({ kind: 'none' })
-      expect(joinWithNext(document, { nodeId: 'first', field: BODY })).toEqual({ kind: 'none' })
+      expect(joinWithPrevious(document, { nodeId: 'first', field: BODY }, newId)).toEqual({ kind: 'none' })
+      expect(joinWithNext(document, { nodeId: 'first', field: BODY }, newId)).toEqual({ kind: 'none' })
    })
 })

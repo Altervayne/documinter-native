@@ -2,8 +2,9 @@
  * Bold, italic and data chips on text typed on the page. Ctrl+B and Ctrl+I toggle a mark over the selection in one
  * undo step; at a collapsed caret they hold it pending for the text typed next. "{" on a document with data opens the
  * field picker at the caret: what is typed after the brace filters it and stays off the field, so nothing on the page
- * moves; the arrows move, Enter or Tab insert, "}" inserts an exact match, Escape leaves "{" and the filter as typed
- * text, a space right after the brace types both, Backspace on an empty filter closes it. Choosing replaces the
+ * moves; the arrows move, Enter or Tab insert, "}" inserts an exact match and otherwise, like Escape, leaves "{" and
+ * the filter as typed text (the "}" not typed), a space right after the brace types both, Backspace on an empty
+ * filter closes it. Choosing replaces the
  * selection the brace was typed over with the chip. The picker lives in the caret store, so a caret move closes it.
  */
 
@@ -236,6 +237,7 @@ export function useTypstTextFormat({ store, field: shownField, scrollRef }: Text
          if (text === '}') {
             const exact = findExactEntry(modelOf(at.field, picker.query).entries, picker.query)
             if (exact !== null) choose(exact)
+            else typeLiteral(`{${picker.query}`)
          } else if (text === ' ' && picker.query === '') {
             typeLiteral('{ ')
          } else {

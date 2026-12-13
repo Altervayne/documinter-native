@@ -3,7 +3,8 @@
  * join is one undo step of its own, never merged with the typing around it; the caret goes to the start of the new
  * field or to the seam, drawn once the shown compile places it, and the caret state is marked structural so no echo
  * of the field it left stands. A neighbour holding no typed text is selected by the first press and deleted by the
- * second, the caret then back where it was. A held key never joins, selects or deletes.
+ * second, the caret then back where it was. A block a join may not take (rules, a data binding, a quote's source) is
+ * selected and left to its own keys. A held key never joins, selects or deletes.
  */
 
 // -- React Imports --
@@ -22,7 +23,7 @@ import { historyCaretOf, liveFieldOf, resolvedCaretState, type EditedField, type
 // -- Utils Imports --
 import { canDelete } from '../lib/typst/editPermissions'
 import { linkText } from '../lib/typst/model/textEdits'
-import { joinWithNext, joinWithPrevious, splitTextField, type FieldAt, type JoinOutcome, type StructureEdit } from '../lib/typst/model/textStructure'
+import { joinWithNext, joinWithPrevious, splitTextField, type FieldAt, type JoinOutcome, type StructureEdit, type TextSpot } from '../lib/typst/model/textStructure'
 import { TYPST_STRUCTURE_UNDO_KIND } from '../lib/typst/model/undoKinds'
 import { geometryKeyOf, modelFieldOf } from '../lib/typst/pageTextField'
 import { canvasModeOf } from '../lib/typst/templateMode'
@@ -66,11 +67,21 @@ function isEdgeDeleteKey(event: KeyboardEvent<HTMLElement>): boolean {
    return (event.key === 'Backspace' || event.key === 'Delete') && !event.altKey && !event.metaKey && !event.shiftKey
 }
 
-/** Starts typing where a structural edit put the caret, in the document the edit made. */
-function land(editing: Editing, store: TextCaretStore, state: TextCaretState, copy: TypstTextEditing['copy'], edit: StructureEdit): void {
-   const target: TypstTextEditing = { nodeId: edit.caret.nodeId, field: edit.caret.field, copy }
-   editing.startEditing(target, edit.result.document)
-   store.set({ target, selection: collapsedAt(edit.caret.offset), page: state.page, serial: state.serial + 1, isStructural: true })
+/** Starts typing where a structural edit put the caret, in the document the edit made, or in the shown one when the
+ *  caret only stepped to another field. */
+function land(editing: Editing, store: TextCaretStore, state: TextCaretState, copy: TypstTextEditing['copy'], caret: TextSpot, document?: TypstDocument): void {
+   const target: TypstTextEditing = { nodeId: caret.nodeId, field: caret.field, copy }
+   editing.startEditing(target, document)
+   store.set({ target, selection: collapsedAt(caret.offset), page: state.page, serial: state.serial + 1, isStructural: true })
+}
+
+/** A mint of fresh ids that gives the same ids, in call order, each time an operation runs again. */
+function repeatableIds(): () => () => string {
+   const ids: string[] = []
+   return () => {
+      let next = 0
+      return () => (ids[next++] ??= crypto.randomUUID())
+   }
 }
 
 // ##############
@@ -93,7 +104,7 @@ export function splitAtCaret(editing: Editing, store: TextCaretStore, field: Edi
       outcome.edit = splitTextField(linked, range, ids, isLineBreak)
       return outcome.edit?.result ?? { document, touched: [] }
    }, { coalesce: false, caret: historyCaretOf(live, store.get()) })
-   if (touched.length > 0 && outcome.edit !== null) land(editing, store, state, copy, outcome.edit)
+   if (touched.length > 0 && outcome.edit !== null) land(editing, store, state, copy, outcome.edit.caret, outcome.edit.result.document)
 }
 
 /** The structure keys, for the text keys' first pass while text is typed and while a neighbour they selected is
@@ -111,23 +122,30 @@ export function useTypstTextStructureKeys({ store, field, inputRef }: TextStruct
       const live = liveFieldOf(shown, store.get())
       const state = resolvedCaretState(live, store.get())
       const at: FieldAt = { nodeId: live.target.nodeId, field: live.target.field }
-      const joinOf = (document: TypstDocument): JoinOutcome => (step === -1 ? joinWithPrevious(document, at) : joinWithNext(document, at))
+      const mint = repeatableIds()
+      const joinOf = (document: TypstDocument): JoinOutcome => (step === -1 ? joinWithPrevious(document, at, mint()) : joinWithNext(document, at, mint()))
       // Typing changes no structure, so the shown document tells what the press does; the join itself runs on the
-      // freshest one.
+      // freshest one, where the text typed into a quote's source decides between a step and an edit.
       const planned = joinOf(editing.document)
       if (planned.kind === 'none') return
+      if (planned.kind === 'refused') {
+         if (planned.nodeId === at.nodeId) editing.stopEditing()
+         else editing.select(planned.nodeId)
+         return
+      }
       if (planned.kind === 'neighbour') {
          editing.select(planned.nodeId)
          setPrimed({ nodeId: planned.nodeId, from: live.target, atEnd: step === 1, page: state.page })
          return
       }
-      const outcome: { edit: StructureEdit | null } = { edit: null }
+      const outcome: { fresh: JoinOutcome } = { fresh: planned }
       const touched = editing.commit(TYPST_STRUCTURE_UNDO_KIND, document => {
-         const joined = joinOf(document)
-         outcome.edit = joined.kind === 'joined' ? joined.edit : null
-         return outcome.edit?.result ?? { document, touched: [] }
+         outcome.fresh = joinOf(document)
+         return outcome.fresh.kind === 'joined' ? outcome.fresh.edit.result : { document, touched: [] }
       }, { coalesce: false, caret: historyCaretOf(live, store.get()) })
-      if (touched.length > 0 && outcome.edit !== null) land(editing, store, state, live.target.copy, outcome.edit)
+      const { fresh } = outcome
+      if (fresh.kind === 'joined' && touched.length > 0) land(editing, store, state, live.target.copy, fresh.edit.caret, fresh.edit.result.document)
+      else if (fresh.kind === 'caret') land(editing, store, state, live.target.copy, fresh.caret)
    }
 
    /** The second press on a primed neighbour: it goes, and the caret returns to the edge it left. */

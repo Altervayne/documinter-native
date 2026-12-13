@@ -182,4 +182,21 @@ describe('the field picker on the page', () => {
       typeText('{ ')
       expect(runs()).toEqual([{ text: 'Bonjour{ab{ ' }])
    })
+
+   it('inserts an exact match on a closing brace', () => {
+      mount(true)
+      place(7)
+      typeText('{client.name}')
+      expect(runs()?.[1]).toMatchObject({ field: 'client.name' })
+      expect(stage.store?.get()?.picker).toBeUndefined()
+   })
+
+   it('closes on a closing brace with no exact match, the brace and the filter left as text, the closing brace not typed', () => {
+      mount(true)
+      place(7)
+      typeText('{cli}')
+      expect(runs()).toEqual([{ text: 'Bonjour{cli' }])
+      expect(stage.store?.get()?.picker).toBeUndefined()
+      expect(stage.store?.get()?.selection.caret.offset).toBe(11)
+   })
 })

@@ -764,4 +764,24 @@ describe('undo of text typed on the page', () => {
       expect(caretOf(stage)).toEqual({ nodeId: stage.nodeId, offset: start })
       expect(editingSeam(stage.hostRoot)?.textEditing?.nodeId).toBe(stage.nodeId)
    }, 60000)
+
+   it('keeps the caret at its place through Turn into List and back', async () => {
+      const stage = await pressParagraph()
+      const start = caretOf(stage)!.offset
+      const turnInto = async (kind: string): Promise<void> => {
+         container.querySelector<HTMLElement>('[data-typst-kind-label]')?.click()
+         await pause(20)
+         const row = [...document.querySelectorAll<HTMLElement>('[role="menuitem"], [role="menuitemradio"], [role="menuitemcheckbox"]')].find(element => element.textContent?.includes(kind))
+         if (row === undefined) throw new Error(`no Turn into row ${kind}`)
+         row.click()
+         await pause(80)
+      }
+      await turnInto('List')
+      const listed = editingSeam(stage.hostRoot)?.textCaret?.get()
+      expect(listed?.target.field.kind).toBe('listItem')
+      expect(listed?.selection.caret.offset).toBe(start)
+      await turnInto('Paragraph')
+      expect(editingSeam(stage.hostRoot)?.textEditing?.field).toEqual({ kind: 'richText' })
+      expect(caretOf(stage)).toEqual({ nodeId: stage.nodeId, offset: start })
+   }, 60000)
 })

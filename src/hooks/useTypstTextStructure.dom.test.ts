@@ -35,6 +35,8 @@ const startDocument = (): TypstDocument => flowDocument([
 
 const field = (nodeId: string): TypstTextEditing => ({ nodeId, field: { kind: 'richText' }, copy: null })
 
+let documentOfHarness = startDocument
+
 let container: HTMLDivElement
 let root: Root
 let scrollRef: RefObject<HTMLDivElement | null>
@@ -63,7 +65,7 @@ function Canvas() {
 }
 
 function Harness() {
-   const [document, setDocument] = useState(startDocument)
+   const [document, setDocument] = useState(documentOfHarness)
    const state = useTypstEditingState('tab', document)
    const editing: TypstEditing = {
       ...state,
@@ -134,8 +136,17 @@ beforeEach(() => {
    document.body.appendChild(container)
    root = createRoot(container)
    stage.commits = []
+   documentOfHarness = startDocument
    act(() => root.render(createElement(Harness)))
 })
+
+/** Renders the harness again on another document. */
+function renderWith(document: TypstDocument): void {
+   act(() => root.unmount())
+   documentOfHarness = () => document
+   root = createRoot(container)
+   act(() => root.render(createElement(Harness)))
+}
 
 afterEach(() => {
    act(() => root.unmount())
@@ -241,5 +252,42 @@ describe('Backspace and Delete at a field\'s edge', () => {
       expect(stage.commits).toEqual([])
       expect(flowTexts()).toEqual(['Objet', 'Bonjour', 'photo', 'Vue', '3 mars', 'Fin'])
       expect(stage.editing?.textEditing).toEqual(field('date'))
+   })
+
+   it('selects the block carrying rules, never joining, and adds no second-press delete', () => {
+      renderWith(flowDocument([leaf('first', 'p', { richText: [{ text: 'ab' }] }), leaf('ruled', 'p', { richText: [{ text: 'cd' }], rules: { styles: [] } })]))
+      startTyping(field('ruled'), 0)
+      expect(keyDown(input(), { key: 'Backspace' })).toBe(true)
+      expect([stage.editing?.selectedId, stage.editing?.textEditing]).toEqual(['ruled', null])
+      expect(keyDown(canvas(), { key: 'Backspace' })).toBe(false)
+      startTyping(field('first'), 2)
+      keyDown(input(), { key: 'Delete' })
+      expect([stage.editing?.selectedId, stage.editing?.textEditing]).toEqual(['ruled', null])
+      expect(stage.commits).toEqual([])
+      expect(flowTexts()).toEqual(['ab', 'cd'])
+   })
+})
+
+describe('Backspace at the start of a quote\'s source', () => {
+   const source = (nodeId: string): TypstTextEditing => ({ nodeId, field: { kind: 'attribution' }, copy: null })
+
+   it('steps to the end of the passage when the source holds text, nothing edited', () => {
+      renderWith(flowDocument([leaf('quote', 'quote', { richText: [{ text: 'Dit' }], richAttribution: [{ text: 'Camus' }] })]))
+      startTyping(source('quote'), 0)
+      expect(keyDown(input(), { key: 'Backspace' })).toBe(true)
+      expect(stage.commits).toEqual([])
+      expect(textOf(block('quote')?.richAttribution)).toBe('Camus')
+      expect(stage.editing?.textEditing).toEqual(field('quote'))
+      expect(caret()).toMatchObject({ nodeId: 'quote', offset: 3 })
+   })
+
+   it('removes an empty source in one step of its own, the caret at the end of the passage', () => {
+      renderWith(flowDocument([leaf('quote', 'quote', { richText: [{ text: 'Dit' }], richAttribution: [] })]))
+      startTyping(source('quote'), 0)
+      keyDown(input(), { key: 'Backspace' })
+      expect(stage.commits).toEqual([{ undoKind: 'typst-structure', coalesce: false }])
+      expect(block('quote')).not.toHaveProperty('richAttribution')
+      expect(stage.editing?.textEditing).toEqual(field('quote'))
+      expect(caret()).toMatchObject({ nodeId: 'quote', offset: 3 })
    })
 })

@@ -7,7 +7,7 @@ import { ScanEye } from 'lucide-react'
 
 // -- Type Imports --
 import type { DocMeta } from '../types'
-import type { NodeId, TypstDocument } from '../lib/typst/model/types'
+import type { FlowNode, NodeId, TypstDocument } from '../lib/typst/model/types'
 import type { PageRect } from '../lib/typst/pageContentArea'
 import type { GuideLineView } from '../lib/typst/guideView'
 import type { ServedCompile } from '../lib/typst/heldMarks'
@@ -86,9 +86,9 @@ import { useTypstCanvasKeys } from '../hooks/useTypstCanvasKeys'
 import { useTypstTextKeys } from '../hooks/useTypstTextKeys'
 import { useTypstTextStructureKeys } from '../hooks/useTypstTextStructure'
 import { useTypstFieldCrossing } from '../hooks/useTypstFieldCrossing'
-import { useTypstTextEditing } from '../hooks/useTypstTextEditing'
+import { historyCaretOf, liveFieldOf, resolvedCaretState, useTypstTextEditing } from '../hooks/useTypstTextEditing'
 import { useTypstTextFormat } from '../hooks/useTypstTextFormat'
-import { turnLeafInto, type TurnIntoKind } from '../lib/typst/model/turnInto'
+import { turnedCaretOf, turnLeafInto, type TurnIntoKind } from '../lib/typst/model/turnInto'
 import { TYPST_STRUCTURE_UNDO_KIND } from '../lib/typst/model/undoKinds'
 import { endFieldOf } from '../lib/typst/typableFields'
 import { useEchoSpike } from './EchoSpike/EchoSpike'
@@ -299,20 +299,31 @@ export function TypstCanvasEditor({ documentKey, meta }: TypstCanvasEditorProps)
    const format = useTypstTextFormat({ store: text.store, field: text.field, scrollRef })
    const textKeys = useTypstTextKeys({ scrollRef, caretKeys: text.caretKeys, crossKeys, structureKeys, formatKeys: format.formatKeys })
 
-   /** Turns the block typed in into another text kind. Typing goes on in it: in the same field, or at the end of the
-    *  block when its text moved between a body and list items. */
+   /** Turns the block typed in into another text kind. Typing goes on in it, the caret on the same line and at the same
+    *  place in it, in the list item a line became or the text the items became. */
    function turnTypedInto(kind: TurnIntoKind): void {
       const target = editing.textEditing
-      if (target === null) return
+      if (target === null || text.field === null) return
+      const live = liveFieldOf(text.field, text.store.get())
+      const state = resolvedCaretState(live, text.store.get())
       const ids: string[] = []
+      const outcome: { before: FlowNode | null; turned: TypstDocument | null } = { before: null, turned: null }
       const turn = (document: TypstDocument) => {
          let next = 0
-         return turnLeafInto(document, target.nodeId, kind, () => (ids[next++] ??= crypto.randomUUID()))
+         const result = turnLeafInto(document, target.nodeId, kind, () => (ids[next++] ??= crypto.randomUUID()))
+         outcome.before = findNode(document, target.nodeId)?.node ?? null
+         outcome.turned = result.document
+         return result
       }
-      if (editing.commit(TYPST_STRUCTURE_UNDO_KIND, turn, { coalesce: false }).length === 0) return
-      const turned = turn(editing.document).document
-      const field = endFieldOf(turned, target.nodeId, mode)
-      if (field !== null && field.kind !== target.field.kind) editing.startEditing({ ...target, field }, turned)
+      if (editing.commit(TYPST_STRUCTURE_UNDO_KIND, turn, { coalesce: false, caret: historyCaretOf(live, text.store.get()) }).length === 0) return
+      const { before, turned } = outcome
+      const after = turned === null ? undefined : findNode(turned, target.nodeId)?.node
+      const caret = before?.kind === 'block' && after?.kind === 'block' ? turnedCaretOf(before, after, { field: target.field, offset: state.selection.caret.offset }) : null
+      if (caret !== null && turned !== null) {
+         const moved = { ...target, field: caret.field }
+         editing.startEditing(moved, turned)
+         text.store.set({ target: moved, selection: { anchor: caret.offset, caret: { offset: caret.offset, prefersEnd: false, goalX: null } }, page: state.page, serial: state.serial + 1, isStructural: true })
+      }
       text.inputRef.current?.focus({ preventScroll: true })
    }
    // In the lines mode the keys are the mode's: Delete never removes the table under it, and the canvas shortcuts only
