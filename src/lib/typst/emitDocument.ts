@@ -20,7 +20,7 @@ import { collectTableSources } from '../graphTableData'
 import { SourceWriter, type WrittenSource } from './sourceWriter'
 import { DEFAULT_DOC_ACCENT } from '../documentTemplate'
 import { documentPreamble, resolveColors, typstLength, type DocumintColors } from './documintStyle'
-import { writeCachedFlowSequence } from './emitCache'
+import { writeCachedFlowSequence, type EmitCacheKey } from './emitCache'
 import { holdsFlowItem, usesShrinkFit, writeFlowSequence } from './emitNode'
 import { writePageSetup } from './emitPageSetup'
 import { typstExportHeader, typstExportSlug } from './exportHeader'
@@ -205,7 +205,7 @@ function emitCacheKey(
    options:   TypstEmitOptions,
    names:     string | null,
    flowItems: boolean,
-): readonly unknown[] {
+): EmitCacheKey {
    const pageWords = envelope.pageWords ?? DEFAULT_PAGE_WORDS
    return [
       envelope.docTheme, pageWords.page, pageWords.of, envelope.missingImage ?? DEFAULT_MISSING_IMAGE,
@@ -219,8 +219,25 @@ function lastGoodNodes(quarantine: ReadonlyMap<NodeId, QuarantinedNode> | undefi
    return [...quarantine?.values() ?? []].flatMap(quarantined => (quarantined.kind === 'lastGood' ? [quarantined.node] : []))
 }
 
+/** What the main flow was written with, so one of its nodes can be written again alone (bundlePatch.ts): the flow's
+ *  context, the emit cache key parts, and whether the document holds a graph, which reads the text of other nodes
+ *  (every table). */
+export interface FlowEmission {
+   context:  FlowEmitContext
+   parts:    EmitCacheKey
+   hasGraph: boolean
+}
+
 /** The document as Typst source plus its side files and source map. */
 export function emitTypstDocument(document: TypstDocument, envelope: TypstEnvelope, options: TypstEmitOptions = {}): WrittenSource {
+   return emitTypstDocumentWithFlow(document, envelope, options).written
+}
+
+/** emitTypstDocument, with what its main flow was written with; `flow` is null when the flow was written without
+ *  the emit cache. */
+export function emitTypstDocumentWithFlow(
+   document: TypstDocument, envelope: TypstEnvelope, options: TypstEmitOptions = {},
+): { written: WrittenSource; flow: FlowEmission | null } {
    const colors = resolveColors(envelope.docTheme)
    const leaves: BlockNode[] = []
    walkDocument(document, ({ node }) => { if (node.kind === 'block') leaves.push(node) })
@@ -268,10 +285,15 @@ export function emitTypstDocument(document: TypstDocument, envelope: TypstEnvelo
    if (contentStart !== null) writer.owned('template', start => start.syntax(`${contentStart}\n`))
 
    const mainFlow: FlowEmitContext = { ...context, flowItemMarkers: true }
+   let flow: FlowEmission | null = null
    if (options.cache === false) writeFlowSequence(writer, document.flow, mainFlow, '\n')
-   else writeCachedFlowSequence(writer, document.flow, mainFlow, emitCacheKey(document, envelope, options, emission?.names ?? null, flowItems), '\n')
+   else {
+      const parts = emitCacheKey(document, envelope, options, emission?.names ?? null, flowItems)
+      writeCachedFlowSequence(writer, document.flow, mainFlow, parts, '\n')
+      flow = { context: mainFlow, parts, hasGraph: leaves.some(leaf => leaf.type === 'graph') }
+   }
    writer.syntax('\n')
-   return writer.finish()
+   return { written: writer.finish(), flow }
 }
 
 /** The document as one self-contained Typst source, the Single .typ export: the standalone layout under a

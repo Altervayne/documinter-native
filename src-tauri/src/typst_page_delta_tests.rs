@@ -252,6 +252,7 @@ fn a_table_patch_compiles_like_the_full_tables_and_a_stale_one_asks_for_them() {
     held.keep_shown(&last);
   }
   let (whole, whole_held) = cold(&bundle);
+  assert_eq!(last.pages, whole.pages, "the spliced sources print the pages of the full ones");
   assert_eq!(held.laid_out(&last), whole_held.laid_out(&whole), "the patched tables box and walk like the full ones");
 
   let before = bundle.clone();

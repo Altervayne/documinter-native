@@ -12,9 +12,9 @@
 import type { FlowNode, NodeId } from './model/types'
 import type { FlowEmitContext } from './emitNode'
 import type { HorizontalSide } from './model/placedAnchors'
-import type { SourceWriter } from './sourceWriter'
 
 // -- Utils Imports --
+import { SourceWriter } from './sourceWriter'
 import { writeFlowNode } from './emitNode'
 import { flowItemSideIn } from './model/placedAnchors'
 import { walkNodes } from './model/nodeIndex'
@@ -145,6 +145,13 @@ function fragmentOf(writer: SourceWriter, node: FlowNode, context: FlowEmitConte
 // ##############
 // # PUBLIC API #
 // ##############
+
+/** The fragment the main flow appends for one node under `parts`, from the cache or written now and kept, as
+ *  writeCachedFlowSequence takes it; null for a node always written afresh. */
+export function cachedFlowFragment(node: FlowNode, context: FlowEmitContext, parts: EmitCacheKey, side: HorizontalSide): SourceWriter | null {
+   if (!isCacheable(node, context)) return null
+   return fragmentOf(new SourceWriter(), node, context, internedKey(parts), side)
+}
 
 /** The main flow, as `writeFlowSequence` writes it, each cacheable node from the cache when `parts` match the key it
  *  was written under. */

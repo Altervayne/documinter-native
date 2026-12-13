@@ -6,8 +6,9 @@
  * hash from the `typstpage` URI scheme, so a page an edit did not touch is never transferred again; the one
  * exception is the priority page (priorityPage.ts), whose image comes after the result in the same response and
  * starts decoding as soon as it lands. A compile for a document tab runs in a preview session: a file sent before
- * goes as a splice of the text sent last (sourceSplice.ts), the node and leaf tables as a patch of the ones sent
- * last (tablePatch.ts), the boxes of the pages and the fields already held are not sent again (previewPageStore.ts),
+ * goes as a splice of the text sent last (sourceSplice.ts), typed text patches the bundle emitted last instead of
+ * emitting it whole and sends the patch's own edit as that splice (bundlePatch.ts), the node and leaf tables go as a
+ * patch of the ones sent last (tablePatch.ts), the boxes of the pages and the fields already held are not sent again (previewPageStore.ts),
  * and the fields are walked only on the pages near the view and the caret's (fieldPages.ts), so a keystroke costs
  * what it changed. Native-only:
  * the browser PWA has no compiler, so the call resolves to a sentinel result the preview panel maps to a
@@ -29,7 +30,8 @@ import { reportError } from '../errors'
 
 // -- Emitter Imports --
 import { emitTypstDocument, previewEmitOptions, type TypstEnvelope } from './emitDocument'
-import { bundleFiles } from './sourceWriter'
+import { MAIN_FILE, bundleFiles } from './sourceWriter'
+import { emitPreviewBundle, isSameBundle, isSameEnvelope, patchPreviewBundle, type EmittedBundle, type MainEdit } from './bundlePatch'
 import { locateInSourceMap, nodeTable, type SourceMap } from './sourceMap'
 import { atomTable, rangeAtomTable, type AtomBox, type RangeBox } from './atomBoxes'
 import {
@@ -39,7 +41,7 @@ import { collectImageDataUrls, isMissingAssetMessage, type AssetPathResolver } f
 import { nativeAssetTable, reregisterNativeAssets } from './nativeAssetTable'
 import { textLeafTable } from './textLeafTable'
 import { prefetchPageImage, shownRasterGeneration, type NativePageImage } from './pageImage'
-import { checkedSplice, type CheckedSplice } from './sourceSplice'
+import { checkedSplice, spliceCheck, type CheckedSplice } from './sourceSplice'
 import {
    createPreviewPageStore, holdKeys, mergePreviewPages, pagesWithFields, placeInContainers, releaseHeldKeys,
    type HeldKeys, type MergedPages, type NativeFieldData, type NativePageData, type PreviewPageStore,
@@ -315,15 +317,23 @@ interface FileUpdates {
 }
 
 /** The files of a request, each as a splice of the text the session sent last, or in full when the session never
- *  sent it, the native side asked for it in `fullPaths`, or there is no session. The session then counts them as
- *  sent: should the request never reach the native side, the next splice names a version it does not hold, and it
- *  asks for the full text. */
-function fileUpdates(session: PreviewSession | null, files: readonly SourceFile[], fullPaths: ReadonlySet<string>): FileUpdates {
+ *  sent it, the native side asked for it in `fullPaths`, or there is no session. The main source takes `mainEdit`,
+ *  the edit a patched bundle made, as its splice when the session sent the text it was made on. The session then
+ *  counts them as sent: should the request never reach the native side, the next splice names a version it does not
+ *  hold, and it asks for the full text. */
+function fileUpdates(session: PreviewSession | null, files: readonly SourceFile[], fullPaths: ReadonlySet<string>, mainEdit?: MainEdit): FileUpdates {
    const edits = new Map<string, ByteEdit>()
    if (session === null) return { updates: files.map(file => ({ path: file.path, version: 0, text: file.text })), edits, hasFullText: true }
    let hasFullText = false
    const updates = files.map((file): FileUpdate => {
       const sent = session.sent.get(file.path)
+      if (mainEdit !== undefined && file.path === MAIN_FILE && sent !== undefined && !fullPaths.has(file.path) && sent.text === mainEdit.baseText) {
+         const version = nextVersion()
+         session.sent.set(file.path, { text: file.text, version })
+         const { splice } = mainEdit
+         edits.set(file.path, mainEdit.byteEdit)
+         return { path: file.path, version, splice: { ...splice, base: sent.version, length: file.text.length, check: spliceCheck(file.text, splice.start, splice.insert.length) } }
+      }
       if (sent !== undefined && sent.text === file.text && !fullPaths.has(file.path)) {
          return { path: file.path, version: sent.version, splice: checkedSplice(sent.text, file.text, sent.version) }
       }
@@ -393,6 +403,34 @@ let lastPrepared: { dataUrls: readonly string[]; assetPathFor: AssetPathResolver
 // that same document object takes it as its first pass instead of emitting the whole document again.
 let lastAheadEmit: { document: TypstDocument; envelope: TypstEnvelope; dataUrls: readonly string[]; bundle: WrittenSource } | null = null
 
+// The preview bundle emitted or patched last, which the next one is patched from, and the edit each patched bundle
+// made to the main source of the one before.
+let lastPreviewBundle: EmittedBundle | null = null
+const mainEdits = new WeakMap<WrittenSource, MainEdit>()
+
+// Development builds hold every patched bundle to the whole emit of its document, and take the whole emit when they
+// differ.
+const CHECKS_PATCHES = import.meta.env.DEV
+
+/** The preview bundle of a document without quarantine, its images `dataUrls` named by `assetPathFor`: the bundle
+ *  emitted last patched when the edit allows it (bundlePatch.ts), else emitted whole. Either way it becomes the bundle
+ *  the next one is patched from. */
+function previewBundle(document: TypstDocument, envelope: TypstEnvelope, assetPathFor: AssetPathResolver, dataUrls: readonly string[]): WrittenSource {
+   const base = lastPreviewBundle
+   if (base !== null && base.document === document && base.assetPathFor === assetPathFor && isSameEnvelope(base.envelope, envelope)) return base.bundle
+   const patched = base === null ? null : patchPreviewBundle(base, document, envelope, assetPathFor, dataUrls)
+   let emitted: EmittedBundle
+   if (patched !== null && (!CHECKS_PATCHES || isSameBundle(patched.emitted.bundle, emitTypstDocument(document, envelope, previewEmitOptions(assetPathFor, new Map()))))) {
+      emitted = patched.emitted
+      mainEdits.set(emitted.bundle, patched.edit)
+   } else {
+      if (patched !== null) reportError('typst.compile.preview', new Error('a patched preview bundle differs from the whole emit'))
+      emitted = emitPreviewBundle(document, envelope, assetPathFor, dataUrls)
+   }
+   lastPreviewBundle = emitted
+   return emitted.bundle
+}
+
 // The first invoke of a compile and the retries it may need: once with full texts after a splice that did not apply,
 // or with full tables after a table patch that did not, and once holding no key after a page or field key that was
 // gone.
@@ -459,7 +497,7 @@ async function runPreviewCompile(
    const emit = (quarantine: ReadonlyMap<NodeId, QuarantinedNode>): WrittenSource => {
       if (ahead !== null && quarantine.size === 0) return ahead.bundle
       const startedAtMs = onEmit === undefined ? 0 : performance.now()
-      const written = emitTypstDocument(document, envelope, previewEmitOptions(assetPathFor, quarantine))
+      const written = quarantine.size === 0 ? previewBundle(document, envelope, assetPathFor, dataUrls) : emitTypstDocument(document, envelope, previewEmitOptions(assetPathFor, quarantine))
       onEmit?.(startedAtMs, performance.now())
       return written
    }
@@ -490,7 +528,7 @@ export function compileTypstPreviewAhead(
    let bundle: WrittenSource
    const emitStartedAtMs = performance.now()
    try {
-      bundle = emitTypstDocument(document, envelope, previewEmitOptions(prepared.assetPathFor, new Map()))
+      bundle = previewBundle(document, envelope, prepared.assetPathFor, dataUrls)
    } catch {
       // The preview compile emits the same document and reports the failure.
       return false
@@ -506,10 +544,7 @@ export function compileTypstPreviewAhead(
 function aheadEmitOf(document: TypstDocument, envelope: TypstEnvelope): typeof lastAheadEmit {
    const ahead = lastAheadEmit
    if (ahead === null || ahead.document !== document) return null
-   const before = ahead.envelope
-   const isSameEnvelope = before.title === envelope.title && before.docTheme === envelope.docTheme && before.docAccent === envelope.docAccent
-      && before.missingImage === envelope.missingImage && before.pageWords?.page === envelope.pageWords?.page && before.pageWords?.of === envelope.pageWords?.of
-   return isSameEnvelope ? ahead : null
+   return isSameEnvelope(ahead.envelope, envelope) ? ahead : null
 }
 
 /** True when two bundles hold the same files. The node table is derived from the files, so the files alone
@@ -592,7 +627,7 @@ function startNativeCompile(
       try {
          for (let invokes = 1; ; invokes += 1) {
             const held: HeldKeys = holdsPages ? holdKeys(pages) : { pages: [], fields: [] }
-            const updates = fileUpdates(session, files, fullPaths)
+            const updates = fileUpdates(session, files, fullPaths, mainEdits.get(bundle))
             const request = {
                session: session?.id ?? '', files: updates.updates, ...tablesUpdate(session, tables, updates, isFullTablesForced), ...requestParts,
                held: held.pages, heldFields: held.fields,

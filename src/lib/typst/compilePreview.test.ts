@@ -4,7 +4,8 @@ import { placeDiagnostics, readPreviewResponse, type InvokeStamp } from './compi
 import { emitTypstDocument } from './emitDocument'
 import { flowDocument, leaf, TEST_ENVELOPE } from './emitTestDocuments'
 import { EMPTY_QUARANTINE_HISTORY } from './quarantineCompile'
-import { applySplice, spliceCheck, type CheckedSplice } from './sourceSplice'
+import { applySplice, checkedSplice, spliceCheck, type CheckedSplice } from './sourceSplice'
+import { editText } from './model/textEdits'
 
 const PAGE_BYTES = [137, 80, 78, 71]
 
@@ -345,6 +346,21 @@ describe('a preview session', () => {
       expect(edited.clickMap).toEqual(cold.clickMap)
       expect(edited.pages).toEqual(cold.pages)
       expect(edited.transfer?.responseBytes).toBeLessThan(cold.transfer?.responseBytes ?? 0)
+   })
+
+   it('sends a keystroke patched into the last bundle as the splice the two sources differ by', async () => {
+      const module = await freshModule()
+      const before = typed('Intro')
+      const after = editText(before, { nodeId: 'intro', field: { kind: 'richText' }, splice: { offset: 5, deleteLength: 0, insert: ' #typed*' } }).document
+      await module.compileTypstPreview(before, envelope('Doc'), undefined, EMPTY_QUARANTINE_HISTORY, WORDING, undefined, null, 'tab-a')
+      await module.compileTypstPreview(after, envelope('Doc'), undefined, EMPTY_QUARANTINE_HISTORY, WORDING, undefined, null, 'tab-a')
+      expect(nativeCalls.requests).toHaveLength(2)
+      const [first, second] = nativeCalls.requests
+      const sentBefore = first.files.find(file => file.path === '/main.typ')?.text ?? ''
+      const main = second.files.find(file => file.path === '/main.typ')
+      const whole = emitTypstDocument(after, envelope('Doc'), { layout: 'project', assetMode: 'table', assetPathFor: () => null, lineProbes: true, copyLabels: true }).main
+      expect(main?.splice).toEqual(checkedSplice(sentBefore, whole, main?.splice?.base ?? -1))
+      expect(nativeCalls.sessions.get(second.session)?.get('/main.typ')?.text).toBe(whole)
    })
 
    it('starts afresh on a tab switch', async () => {
