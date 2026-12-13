@@ -53,7 +53,7 @@ function logSummary(): void {
       for (const name of classes) byClass.set(name, [...(byClass.get(name) ?? []), sample])
    }
    const latencies = samples.flatMap(sample => (sample.latencyMs === null ? [] : [sample.latencyMs]))
-   console.log(`${PREFIX} summary of ${samples.length}: key to echo p50 ${percentile(latencies, 0.5)?.toFixed(1) ?? 'n/a'} p95 ${percentile(latencies, 0.95)?.toFixed(1) ?? 'n/a'} ms`)
+   console.log(`${PREFIX} summary of ${samples.length}: key to echo p50 ${percentile(latencies, 50)?.toFixed(1) ?? 'n/a'} p95 ${percentile(latencies, 95)?.toFixed(1) ?? 'n/a'} ms`)
    for (const [name, list] of byClass) {
       const worst = Math.max(...list.map(sample => sample.landing.maxShiftPt))
       const changed = Math.max(0, ...list.flatMap(sample => (sample.changedShare === null ? [] : [sample.changedShare])))

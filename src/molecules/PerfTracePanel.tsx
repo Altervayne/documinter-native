@@ -1,7 +1,8 @@
 /*
  * The perf trace's panel, shown only while the trace is on: its log (lib/typst/perfTraceLog.ts), copyable, for a
  * webview whose devtools will not open. A developer tool, English only. It shows the newest SHOWN_LINES lines and
- * copies all of them: a long log laid out on every update would cost the frames it measures.
+ * copies all of them: a long log laid out on every update would cost the frames it measures. The typing bench row
+ * (lib/typst/typingBench.ts) turns the bench on and runs it.
  */
 
 // -- React Imports --
@@ -11,6 +12,7 @@ import { createPortal } from 'react-dom'
 // -- Lib Imports --
 import { clearPerfTraceLog, perfTraceLogLines, subscribePerfTraceLog } from '../lib/typst/perfTraceLog'
 import { echoSpikeMode, nextEchoSpikeMode, setEchoSpikeMode } from '../lib/typst/echoSpike/echoSwitch'
+import { isTypingBenchEnabled, runTypingBench, saveBenchFixture, setTypingBenchEnabled, stopTypingBench } from '../lib/typst/typingBench'
 
 // -- Component Imports --
 import { Button } from '../atoms/Button'
@@ -30,6 +32,14 @@ export function PerfTracePanel() {
    const [isCollapsed, setIsCollapsed] = useState(false)
    const [copyNote, setCopyNote] = useState('')
    const [echoMode] = useState(echoSpikeMode)
+   const [isBenchOn, setIsBenchOn] = useState(isTypingBenchEnabled)
+   const [isBenchRunning, setIsBenchRunning] = useState(false)
+
+   async function runBench(): Promise<void> {
+      setIsBenchRunning(true)
+      await runTypingBench()
+      setIsBenchRunning(false)
+   }
 
    async function switchEcho(): Promise<void> {
       await setEchoSpikeMode(nextEchoSpikeMode(echoMode))
@@ -60,6 +70,16 @@ export function PerfTracePanel() {
          <div className="flex items-center gap-1">
             <Button size="sm" {...keepFocus} onClick={() => void switchEcho()}>Echo spike: {echoMode}</Button>
             <span className="text-muted">off, all (every insert), gated (only where the gate shows it); reloads</span>
+         </div>
+         <div className="flex flex-wrap items-center gap-1">
+            <Button size="sm" {...keepFocus} onClick={() => setIsBenchOn(setTypingBenchEnabled(!isBenchOn) ? !isBenchOn : isBenchOn)}>Typing bench: {isBenchOn ? 'on' : 'off'}</Button>
+            {isBenchOn && (
+               <>
+                  <Button size="sm" {...keepFocus} onClick={() => (isBenchRunning ? stopTypingBench() : void runBench())}>{isBenchRunning ? 'Stop' : 'Run 30 s'}</Button>
+                  <Button size="sm" {...keepFocus} onClick={() => void saveBenchFixture('memoir-20')}>Save memoir 20</Button>
+                  <Button size="sm" {...keepFocus} onClick={() => void saveBenchFixture('memoir-100')}>Save memoir 100</Button>
+               </>
+            )}
          </div>
          {!isCollapsed && (
             <pre className="h-64 overflow-auto [contain:strict] whitespace-pre-wrap break-words rounded border border-border bg-canvas p-1.5 font-mono text-[11px] leading-snug">
