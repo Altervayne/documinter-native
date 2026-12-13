@@ -10,9 +10,9 @@ import { createTextCaretStore, type EditedField, type TextCaretStore } from '../
 import { createPageHostStore, type PageHostStore } from '../lib/typst/pageHosts'
 import { TypstPendingChip } from './TypstPendingChip'
 import type { FieldGeometry } from '../lib/typst/compilePreview'
-import type { EchoCaret } from '../lib/typst/echoSpike/echoPlan'
+import type { EchoCaret } from '../lib/typst/echo/echoPlan'
 import type { TypstDocument } from '../lib/typst/model/types'
-import type { EchoLayer } from '../organisms/EchoSpike/echoLayer'
+import type { EchoLayer } from '../organisms/TypstEcho/echoLayer'
 
 // The pending chip over a paragraph printed on one line of page 0: it shows once the oldest pending key is 120 ms
 // old, stays 200 ms, says nothing for text the echo draws, and carries an open composition's preedit at once.

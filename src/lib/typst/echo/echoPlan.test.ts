@@ -128,6 +128,29 @@ describe('echoGate', () => {
       expect(echoGate({ ...plan, printings: 2 }, ADVANCE, 'start', null).reason).toBe('printed more than once')
    })
 
+   it('stops one em of the run short of the measure', () => {
+      // The last line ends at 30 and the measure at 60; the run is 10 pt, so 20 pt of the 30 left are room.
+      const plan = planned(SHOWN + 'e')
+      expect(echoGate(plan, 20, 'start', null).shows).toBe(true)
+      expect(echoGate(plan, 21, 'start', null).reason).toBe('no room on the line')
+   })
+
+   it('holds an edit after which the last line\'s first word could pull up onto the line above', () => {
+      // "abcdefghij" over "kl mn": the line above ends at 60 against a box ending at 200, so a short first word fits there.
+      const shown = 'abcdefghij' + 'kl mn'
+      const short = [fieldOf([lineOf(0, 10, 10, 20), lineOf(10, 5, 10, 32)])]
+      const plan = (modelText: string): EchoPlan => {
+         const result = planEcho(short, 1, shown, modelText)
+         if (typeof result === 'string') throw new Error(result)
+         return result
+      }
+      expect(echoGate(plan('abcdefghij' + 'k mn'), 0, 'start', 200).reason).toBe('the first word could pull up onto the line above')
+      expect(echoGate(plan('abcdefghij' + 'k l mn'), ADVANCE, 'start', 200).reason).toBe('the first word could pull up onto the line above')
+      expect(echoGate(plan('abcdefghij' + 'klx mn'), ADVANCE, 'start', 200).shows).toBe(true)
+      expect(echoGate(plan('abcdefghij' + 'kl m'), 0, 'start', 200).shows).toBe(true)
+      expect(echoGate(plan('abcdefghij' + 'k mn'), 0, 'start', null).shows).toBe(true)
+   })
+
    it('holds a line set to the measure, and a single line until its setting is seen or its box is known', () => {
       expect(echoGate(planned(SHOWN.slice(0, 5) + 'e' + SHOWN.slice(5)), ADVANCE, 'start', null).reason).toBe('justified line')
       const single = [fieldOf([lineOf(0, 14, 10, 20)])]

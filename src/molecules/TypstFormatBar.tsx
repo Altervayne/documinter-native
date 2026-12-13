@@ -60,7 +60,9 @@ export function TypstFormatBar({ store, field, hosts, hasFields, onToggleMark, o
    const view = textCaretView(field, caretState)
    const first = view.selection[0]
    const host = first === undefined ? undefined : pageHosts.get(first.page)
-   if (first === undefined || host === undefined || view.isChip || caretState?.picker !== undefined) return null
+   // The title carries no marks, so it has the field picker alone.
+   const hasMarks = field.target.field.kind !== 'title'
+   if (first === undefined || host === undefined || view.isChip || caretState?.picker !== undefined || (!hasMarks && !hasFields)) return null
 
    const live = liveFieldOf(field, caretState)
    const { anchor, caret } = resolvedCaretState(live, caretState).selection
@@ -84,11 +86,15 @@ export function TypstFormatBar({ store, field, hosts, hasFields, onToggleMark, o
          className="absolute z-[31] flex -translate-x-1/2 items-center gap-0.5 rounded-lg border border-border bg-raised px-1 py-1 shadow-xl"
          style={{ left: ((left + right) / 2) * scale, top: first.top * scale - BAR_OFFSET_PX }}
       >
-         <ToolbarButton icon={<Bold size={14} />} label={t.formatBold} title={`${t.formatBold} (${shortcutText('bold', t)})`} active={isOn('bold')} onClick={() => onToggleMark('bold')} />
-         <ToolbarButton icon={<Italic size={14} />} label={t.formatItalic} title={`${t.formatItalic} (${shortcutText('italic', t)})`} active={isOn('italic')} onClick={() => onToggleMark('italic')} />
+         {hasMarks && (
+            <>
+               <ToolbarButton icon={<Bold size={14} />} label={t.formatBold} title={`${t.formatBold} (${shortcutText('bold', t)})`} active={isOn('bold')} onClick={() => onToggleMark('bold')} />
+               <ToolbarButton icon={<Italic size={14} />} label={t.formatItalic} title={`${t.formatItalic} (${shortcutText('italic', t)})`} active={isOn('italic')} onClick={() => onToggleMark('italic')} />
+            </>
+         )}
          {hasFields && (
             <>
-               <span className="mx-0.5 h-4 w-px bg-border" />
+               {hasMarks && <span className="mx-0.5 h-4 w-px bg-border" />}
                <ToolbarButton icon={<Braces size={14} />} label={t.typstFieldInsertTitle} onClick={onInsertField} />
             </>
          )}

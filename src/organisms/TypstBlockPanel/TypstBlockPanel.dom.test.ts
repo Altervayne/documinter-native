@@ -494,10 +494,8 @@ describe('every field of the panel before its reorganization', () => {
       })
    }
 
-   it('keeps the content of text typed in a window, a title and filled template content', () => {
+   it('keeps the content of text typed in a window and filled template content', () => {
       show(withData(flowDocument([frame(paragraph()), leaf('anchor', 'p')])), 'box')
-      expect(section('content').querySelector('[data-rich="true"]')).not.toBeNull()
-      show(flowDocument([{ kind: 'title', id: 'title', richText: [{ text: 'Invoice' }] }]), 'title')
       expect(section('content').querySelector('[data-rich="true"]')).not.toBeNull()
       show(pageItemDocument(paragraph()), 'box')
       expect(sections()).toEqual(['content'])
@@ -505,13 +503,15 @@ describe('every field of the panel before its reorganization', () => {
       expect(container.querySelector('button[title="Rename"]')).toBeNull()
    })
 
-   it('leaves out the Content field of text typed on the page, a callout keeping its color', () => {
+   it('leaves out the Content field of text typed on the page, a title\'s included, a callout keeping its color', () => {
       show(pageItemDocument(paragraph({ slot: { label: 'Recipient', placeholder: '' } })), 'box')
       expect(sections()).toEqual([])
       show(flowDocument([leaf('note', 'callout', { style: 'info', richText: [{ text: 'Info' }] })]), 'note')
       expect(section('content').querySelector('[data-rich="true"]')).toBeNull()
       expect(section('content').textContent).not.toBe('')
       show(flowDocument([leaf('quote', 'quote', { richText: [{ text: 'Mot' }], richAttribution: [{ text: 'Auteur' }] })]), 'quote')
+      expect(sections()).not.toContain('content')
+      show(flowDocument([{ kind: 'title', id: 'title', richText: [{ text: 'Invoice' }] }]), 'title')
       expect(sections()).not.toContain('content')
       show(flowDocument([paragraph()]), 'text', 'master')
       expect(section('content').querySelector('[data-rich="true"]')).not.toBeNull()

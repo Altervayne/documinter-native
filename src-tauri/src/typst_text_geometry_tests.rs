@@ -266,6 +266,50 @@ fn walks_each_tree_line_in_its_own_copy() {
 }
 
 #[test]
+fn walks_the_title_and_every_cell_of_a_table_of_plain_text() {
+  let (pages, fields) = walked(&bundle("cells"));
+  assert_eq!(pages.len(), 1, "the quote prints on one page");
+  for (node, key) in [
+    ("title", "body"),
+    ("quote-lines", "header:0:0"),
+    ("quote-lines", "header:0:1"),
+    ("quote-lines", "cell:0:0"),
+    ("quote-lines", "cell:0:1"),
+    ("quote-lines", "cell:1:0"),
+    ("quote-lines", "cell:1:1"),
+    ("closing", "body"),
+  ] {
+    let printed = fields.iter().find(|field| field.node == node && field.field == key);
+    assert!(printed.is_some_and(|field| !field.lines.is_empty() && field.lines.iter().all(|line| !line.clusters.is_empty())), "{node} {key} is walked");
+  }
+  let field = |key: &str| fields.iter().find(|field| field.node == "quote-lines" && field.field == key).expect("a cell is walked");
+  assert_eq!(field("cell:0:0").lines.len(), 2, "a line break in a cell is a second line of it");
+  let tops = |first: &str, second: &str| (field(first).lines[0].top - field(second).lines[0].top).abs();
+  assert!(tops("header:0:0", "header:0:1") < 0.6, "the header cells of a row share their top");
+  assert!(tops("cell:0:0", "cell:0:1") < 0.6, "the cells of a row share their top");
+  let left = |key: &str| field(key).lines[0].clusters[0].2;
+  assert!(left("header:0:1") > left("header:0:0") + 50.0 && (left("cell:0:1") - left("header:0:1")).abs() < 0.6, "a column keeps its left edge");
+}
+
+#[test]
+fn round_trips_every_boundary_of_a_title_and_a_table_of_plain_text() {
+  assert_round_trips("cells");
+}
+
+#[test]
+fn walks_a_cell_again_once_a_character_is_typed_in_it() {
+  let mut edited = bundle("cells");
+  insert_text(&mut edited, "quote-lines", 4, "xx");
+  let (_pages, fields) = walked(&edited);
+  let header = fields.iter().find(|field| field.node == "quote-lines" && field.field == "header:0:0").expect("the header cell is walked");
+  let width = |line: &GeometryLine| line.clusters.iter().map(|cluster| cluster.3).sum::<f64>();
+  let before = walked(&bundle("cells")).1;
+  let plain = before.iter().find(|field| field.node == "quote-lines" && field.field == "header:0:0").expect("the header cell is walked");
+  assert!(width(&header.lines[0]) > width(&plain.lines[0]) + 1.0, "the typed characters print in the cell");
+  assert!(round_trip(&edited, &fields).mismatched.is_empty());
+}
+
+#[test]
 fn walks_a_chip_as_one_unit_inside_running_text() {
   let bundle = bundle("letter");
   let (_pages, fields) = walked(&bundle);

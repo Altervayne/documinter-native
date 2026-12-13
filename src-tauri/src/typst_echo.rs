@@ -1,8 +1,8 @@
-// The echo spike's native side: a switch that makes the text geometry walk add, per line, the runs of glyphs it
-// printed with the font instance, size and fill Typst used, and the fonts behind those runs for the webview to load
-// as the same faces. Off by default and off in every test that does not ask for it, so the geometry, its digest and
-// the response stay what they were. A font instance is named by its place in a registry kept for the process: the
-// same face at the same variation coordinates keeps one id across compiles.
+// The echo's native side: a switch that makes the text geometry walk add, per line, the runs of glyphs it printed
+// with the font instance, size and fill Typst used, and the fonts behind those runs for the webview to load as the
+// same faces. Off until the webview turns it on, and off in every test that does not ask for it, so the geometry, its
+// digest and the response stay what they are without it. A font instance is named by its place in a registry kept for
+// the process: the same face at the same variation coordinates keeps one id across compiles.
 
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::Mutex;
@@ -67,12 +67,12 @@ pub struct EchoFont {
 }
 
 #[tauri::command]
-pub fn typst_echo_spike_set(enabled: bool) {
+pub fn typst_echo_set(enabled: bool) {
   IS_ENABLED.store(enabled, Ordering::Relaxed);
 }
 
 #[tauri::command]
-pub fn typst_echo_spike_fonts() -> Vec<EchoFont> {
+pub fn typst_echo_fonts() -> Vec<EchoFont> {
   let fonts = FONTS.lock().unwrap_or_else(|poisoned| poisoned.into_inner());
   fonts
     .instances
@@ -95,11 +95,11 @@ pub fn typst_echo_spike_fonts() -> Vec<EchoFont> {
 
 /// The bytes of one font file runs were printed with, as a raw body the webview gives to a `FontFace`.
 #[tauri::command]
-pub fn typst_echo_spike_font_file(file: u32) -> Result<Response, String> {
+pub fn typst_echo_font_file(file: u32) -> Result<Response, String> {
   let fonts = FONTS.lock().unwrap_or_else(|poisoned| poisoned.into_inner());
   fonts.files.get(file as usize).map(|font| Response::new(font.data().to_vec())).ok_or_else(|| format!("no echo font file {file}"))
 }
 
 #[cfg(test)]
-#[path = "typst_echo_spike_tests.rs"]
+#[path = "typst_echo_tests.rs"]
 mod tests;

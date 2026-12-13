@@ -291,3 +291,48 @@ describe('Backspace at the start of a quote\'s source', () => {
       expect(caret()).toMatchObject({ nodeId: 'quote', offset: 3 })
    })
 })
+
+describe('a table cell and the title', () => {
+   const tableDocument = (): TypstDocument => flowDocument([
+      { kind: 'title', id: 'doc-title', richText: [{ text: 'Bilan' }] },
+      leaf('prices', 'table', { richHeaders: [[{ text: 'Item' }], [{ text: 'Prix' }]], richRows: [[[{ text: 'Stylo' }], [{ text: '2' }]]] }),
+      leaf('note', 'p', { richText: [{ text: 'Fin' }] }),
+   ])
+   const cell = (row: number, column: number): TypstTextEditing => ({ nodeId: 'prices', field: { kind: 'tableCell', row, column }, copy: null })
+
+   it('breaks the line in a cell and a header cell on Enter, as one step of its own', () => {
+      renderWith(tableDocument())
+      startTyping(cell(0, 0), 2)
+      expect(keyDown(input(), { key: 'Enter' })).toBe(true)
+      expect(textOf(block('prices')?.richRows?.[0][0])).toBe('St\nylo')
+      expect(caret()).toMatchObject({ nodeId: 'prices', offset: 3 })
+      expect(stage.commits).toEqual([{ undoKind: 'typst-structure', coalesce: false }])
+      startTyping({ nodeId: 'prices', field: { kind: 'tableHeader', column: 1 }, copy: null }, 4)
+      keyDown(input(), { key: 'Enter' })
+      expect(textOf(block('prices')?.richHeaders?.[1])).toBe('Prix\n')
+      expect(stage.document?.flow.map(node => node.id)).toEqual(['doc-title', 'prices', 'note'])
+   })
+
+   it('does nothing at a cell edge for Backspace and Delete, the caret staying in the cell', () => {
+      renderWith(tableDocument())
+      startTyping(cell(0, 1), 0)
+      expect(keyDown(input(), { key: 'Backspace' })).toBe(true)
+      startTyping(cell(0, 0), 5)
+      expect(keyDown(input(), { key: 'Delete' })).toBe(true)
+      expect(stage.commits).toEqual([])
+      expect(stage.editing?.textEditing).toEqual(cell(0, 0))
+      expect(textOf(block('prices')?.richRows?.[0][0])).toBe('Stylo')
+   })
+
+   it('does nothing on Enter, Backspace or Delete at the title\'s edge', () => {
+      renderWith(tableDocument())
+      const title: TypstTextEditing = { nodeId: 'doc-title', field: { kind: 'title' }, copy: null }
+      startTyping(title, 5)
+      keyDown(input(), { key: 'Enter' })
+      keyDown(input(), { key: 'Delete' })
+      startTyping(title, 0)
+      keyDown(input(), { key: 'Backspace' })
+      expect(stage.commits).toEqual([])
+      expect(stage.editing?.textEditing).toEqual(title)
+   })
+})

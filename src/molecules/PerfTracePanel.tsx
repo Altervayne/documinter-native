@@ -1,8 +1,9 @@
 /*
  * The perf trace's panel, shown only while the trace is on: its log (lib/typst/perfTraceLog.ts), copyable, for a
  * webview whose devtools will not open. A developer tool, English only. It shows the newest SHOWN_LINES lines and
- * copies all of them: a long log laid out on every update would cost the frames it measures. The typing bench row
- * (lib/typst/typingBench.ts) turns the bench on and runs it.
+ * copies all of them: a long log laid out on every update would cost the frames it measures. The echo row switches
+ * the echo between off, all and gated as a debug control; the typing bench row (lib/typst/typingBench.ts) turns the
+ * bench on and runs it.
  */
 
 // -- React Imports --
@@ -11,7 +12,7 @@ import { createPortal } from 'react-dom'
 
 // -- Lib Imports --
 import { clearPerfTraceLog, perfTraceLogLines, subscribePerfTraceLog } from '../lib/typst/perfTraceLog'
-import { echoSpikeMode, nextEchoSpikeMode, setEchoSpikeMode } from '../lib/typst/echoSpike/echoSwitch'
+import { echoMode, nextEchoMode, setEchoMode } from '../lib/typst/echo/echoSwitch'
 import { isTypingBenchEnabled, runTypingBench, saveBenchFixture, setTypingBenchEnabled, stopTypingBench } from '../lib/typst/typingBench'
 
 // -- Component Imports --
@@ -31,7 +32,7 @@ export function PerfTracePanel() {
    const lines = useSyncExternalStore(subscribePerfTraceLog, perfTraceLogLines)
    const [isCollapsed, setIsCollapsed] = useState(false)
    const [copyNote, setCopyNote] = useState('')
-   const [echoMode] = useState(echoSpikeMode)
+   const [currentEchoMode] = useState(echoMode)
    const [isBenchOn, setIsBenchOn] = useState(isTypingBenchEnabled)
    const [isBenchRunning, setIsBenchRunning] = useState(false)
 
@@ -42,7 +43,7 @@ export function PerfTracePanel() {
    }
 
    async function switchEcho(): Promise<void> {
-      await setEchoSpikeMode(nextEchoSpikeMode(echoMode))
+      await setEchoMode(nextEchoMode(currentEchoMode))
       window.location.reload()
    }
 
@@ -68,8 +69,8 @@ export function PerfTracePanel() {
             <span className="text-muted">{copyNote}</span>
          </div>
          <div className="flex items-center gap-1">
-            <Button size="sm" {...keepFocus} onClick={() => void switchEcho()}>Echo spike: {echoMode}</Button>
-            <span className="text-muted">off, all (every insert), gated (only where the gate shows it); reloads</span>
+            <Button size="sm" {...keepFocus} onClick={() => void switchEcho()}>Echo: {currentEchoMode}</Button>
+            <span className="text-muted">off, all (every edit), gated (only where the gate shows it, the default); reloads</span>
          </div>
          <div className="flex flex-wrap items-center gap-1">
             <Button size="sm" {...keepFocus} onClick={() => setIsBenchOn(setTypingBenchEnabled(!isBenchOn) ? !isBenchOn : isBenchOn)}>Typing bench: {isBenchOn ? 'on' : 'off'}</Button>

@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 
-import { endFieldOf, isTypableField, isTypableNode, readingOrder, tabLanding, tabOrder, tabTarget, typableFieldsOf, type ReadingStop } from './typableFields'
+import { endFieldOf, isTypableField, startFieldOf, isTypableNode, readingOrder, tabLanding, tabOrder, tabTarget, typableFieldsOf, type ReadingStop } from './typableFields'
 import { buildCvDocument, CV_FILL_ORDER } from './gateB/cvTemplate'
 import { buildLetterDocument, LETTER_FILL_ORDER } from './gateB/letterTemplate'
 import { buildTypstFixture } from './model/fixtures'
@@ -69,7 +69,7 @@ describe('typableFieldsOf', () => {
 
    it('keeps the window for text in a grid cell, a placed item, a Repeat or the page template, and for other leaves', () => {
       const document = typingDocument()
-      for (const nodeId of ['cell-text', 'placed-text', 'repeat-text', 'header-text', 'footer-text', 'stamp-text', 'title', 'table', 'code', 'raw', 'cell-image', 'grid', 'missing']) {
+      for (const nodeId of ['cell-text', 'placed-text', 'repeat-text', 'header-text', 'footer-text', 'stamp-text', 'code', 'raw', 'cell-image', 'grid', 'missing']) {
          expect(typableFieldsOf(document, nodeId, 'content'), nodeId).toEqual([])
       }
    })
@@ -77,6 +77,102 @@ describe('typableFieldsOf', () => {
    it('types nothing in template mode', () => {
       const document = typingDocument()
       for (const nodeId of ['paragraph', 'slot', 'footer-slot', 'locked-slot']) expect(isTypableNode(document, nodeId, 'template'), nodeId).toBe(false)
+   })
+})
+
+// ##########
+// # TABLES #
+// ##########
+
+function cellStop(nodeId: string, row: number, column: number): { nodeId: string; field: { kind: 'tableCell'; row: number; column: number } } {
+   return { nodeId, field: { kind: 'tableCell', row, column } }
+}
+
+/** The typing document with a 2 x 2 table of its own: a header row, two body rows, the second a repeated range. */
+function tableDocument(options: { headerRow?: false; repeated?: boolean; flowAfter?: FlowNode[] } = {}): TypstDocument {
+   const base = typingDocument()
+   const table: FlowNode = {
+      kind: 'block', id: 'grid-table', type: 'table',
+      richHeaders: [[{ text: 'Item' }], [{ text: 'Price' }]],
+      richRows: [[[{ text: 'Pen' }], [{ text: '2' }]], [[{ text: 'Ink' }], [{ text: '5' }]]],
+      ...(options.headerRow === false ? { headerRow: false } : {}),
+      ...(options.repeated === true ? { rowBindings: [{ row: 1, repeat: 'items' }] } : {}),
+   }
+   return {
+      ...base,
+      press:  options.repeated === true ? { fields: [], samples: [] } : base.press,
+      flow:   [...base.flow.filter(node => node.id === 'paragraph'), table, ...(options.flowAfter ?? [])],
+      masters: [{ ...base.masters[0], footer: [], items: [] }, ...base.masters.slice(1)],
+   }
+}
+
+describe('a table and the title', () => {
+   it('types the title as its one field', () => {
+      expect(typableFieldsOf(typingDocument(), 'title', 'content')).toEqual([{ kind: 'title' }])
+      expect(isTypableNode(typingDocument(), 'title', 'template')).toBe(false)
+   })
+
+   it('types the header cells, then the body cells row by row', () => {
+      expect(typableFieldsOf(tableDocument(), 'grid-table', 'content')).toEqual([
+         { kind: 'tableHeader', column: 0 }, { kind: 'tableHeader', column: 1 },
+         { kind: 'tableCell', row: 0, column: 0 }, { kind: 'tableCell', row: 0, column: 1 },
+         { kind: 'tableCell', row: 1, column: 0 }, { kind: 'tableCell', row: 1, column: 1 },
+      ])
+   })
+
+   it('leaves out the header cells when the header row is turned off, and the cells of a repeated row range', () => {
+      expect(typableFieldsOf(tableDocument({ headerRow: false }), 'grid-table', 'content')[0]).toEqual({ kind: 'tableCell', row: 0, column: 0 })
+      const repeated = typableFieldsOf(tableDocument({ repeated: true }), 'grid-table', 'content')
+      expect(repeated.filter(field => field.kind === 'tableCell')).toEqual([{ kind: 'tableCell', row: 0, column: 0 }, { kind: 'tableCell', row: 0, column: 1 }])
+   })
+
+   it('knows a cell by its row and column', () => {
+      const document = tableDocument()
+      expect(isTypableField(document, 'grid-table', { kind: 'tableCell', row: 1, column: 1 }, 'content')).toBe(true)
+      expect(isTypableField(document, 'grid-table', { kind: 'tableCell', row: 2, column: 0 }, 'content')).toBe(false)
+      expect(isTypableField(document, 'grid-table', { kind: 'tableHeader', column: 1 }, 'content')).toBe(true)
+   })
+
+   it('ends a table on its last cell', () => {
+      expect(endFieldOf(tableDocument(), 'grid-table', 'content')).toEqual({ kind: 'tableCell', row: 1, column: 1 })
+   })
+
+   it('starts a table on its first cell, and no other node', () => {
+      expect(startFieldOf(tableDocument(), 'grid-table', 'content')).toEqual(typableFieldsOf(tableDocument(), 'grid-table', 'content')[0])
+      expect(startFieldOf(typingDocument(), 'paragraph', 'content')).toBeNull()
+      expect(startFieldOf(tableDocument(), 'grid-table', 'template')).toBeNull()
+   })
+
+   it('reads a row left to right whatever the height of its cells', () => {
+      const document = tableDocument()
+      const cell = (row: number, column: number, top: number): FieldGeometry => {
+         const key = geometryKeyOf(document, 'grid-table', { kind: 'tableCell', row, column })
+         if (key === null) throw new Error('no key')
+         return { page: 0, node: 'grid-table', field: key, lines: [{ top, baseline: top + 8, height: 10, clusters: [[0, 1, 20 + column * 100, 5]] }] }
+      }
+      // The right cell of the row starts a little higher than the left one.
+      const order = labels(readingOrder(document, [cell(0, 0, 100.4), cell(0, 1, 100), cell(1, 0, 130), cell(1, 1, 130.2)]))
+      expect(order.filter(label => label.startsWith('grid-table/cell'))).toEqual(['grid-table/cell-0-0', 'grid-table/cell-0-1', 'grid-table/cell-1-0', 'grid-table/cell-1-1'])
+   })
+
+   it('tabs to the next cell and back, row by row, and lands with the cell text selected', () => {
+      const document = tableDocument()
+      for (const level of ['focused', 'standard', 'pro'] as const) {
+         expect(tabTarget(document, level, [], cellStop('grid-table', 0, 1), 1), level).toMatchObject({ nodeId: 'grid-table', field: { kind: 'tableCell', row: 1, column: 0 } })
+         expect(tabTarget(document, level, [], cellStop('grid-table', 1, 0), -1), level).toMatchObject({ field: { kind: 'tableCell', row: 0, column: 1 } })
+         expect(tabTarget(document, level, [], { nodeId: 'grid-table', field: { kind: 'tableHeader', column: 1 } }, 1), level).toMatchObject({ field: { kind: 'tableCell', row: 0, column: 0 } })
+      }
+      const landing = tabTarget(document, 'standard', [], cellStop('grid-table', 0, 0), 1)
+      expect(landing === null ? null : tabLanding(landing)).toBe('select')
+   })
+
+   it('leaves the table from its last and first cell: to the next field in Focused, the next slot in Standard', () => {
+      const slot: FlowNode = { kind: 'block', id: 'after-slot', type: 'p', richText: [], slot: { label: 'After', placeholder: '' } }
+      const document = tableDocument({ flowAfter: [slot] })
+      expect(tabTarget(document, 'focused', [], cellStop('grid-table', 1, 1), 1)).toMatchObject({ nodeId: 'after-slot' })
+      expect(tabTarget(document, 'standard', [], cellStop('grid-table', 1, 1), 1)).toMatchObject({ nodeId: 'after-slot' })
+      expect(tabTarget(document, 'standard', [], { nodeId: 'grid-table', field: { kind: 'tableHeader', column: 0 } }, -1)).toMatchObject({ nodeId: 'after-slot' })
+      expect(tabTarget(document, 'focused', [], { nodeId: 'grid-table', field: { kind: 'tableHeader', column: 0 } }, -1)).toMatchObject({ nodeId: 'paragraph' })
    })
 })
 
@@ -125,8 +221,19 @@ function walkedDocument(): TypstDocument {
 }
 
 function labels(stops: readonly ReadingStop[]): string[] {
-   return stops.map(stop => stop.kind === 'image' ? stop.nodeId : stop.field.kind === 'listItem' ? stop.field.itemId : stop.field.kind === 'attribution' ? `${stop.nodeId}/source` : stop.nodeId)
+   return stops.map(stop => {
+      if (stop.kind === 'image') return stop.nodeId
+      switch (stop.field.kind) {
+         case 'listItem':    return stop.field.itemId
+         case 'attribution': return `${stop.nodeId}/source`
+         case 'tableHeader': return `${stop.nodeId}/head-${stop.field.column}`
+         case 'tableCell':   return `${stop.nodeId}/cell-${stop.field.row}-${stop.field.column}`
+         default:            return stop.nodeId
+      }
+   })
 }
+
+const TABLE_STOPS = ['table/head-0', 'table/head-1', 'table/cell-0-0', 'table/cell-0-1']
 
 function bodyGeometry(document: TypstDocument, nodeId: string, page: number, top: number): FieldGeometry {
    const key = geometryKeyOf(document, nodeId, { kind: 'richText' })
@@ -137,7 +244,7 @@ function bodyGeometry(document: TypstDocument, nodeId: string, page: number, top
 describe('readingOrder', () => {
    it('reads the template slots by place, then the flow as it stands, an image of the flow where it sits', () => {
       expect(labels(readingOrder(walkedDocument(), []))).toEqual([
-         'locked-slot', 'footer-slot', 'heading', 'paragraph', 'flow-image', 'list-a', 'list-a-1', 'slot', 'quote', 'quote/source', 'bare-quote', 'bare-quote/source',
+         'locked-slot', 'footer-slot', 'title', 'heading', 'paragraph', 'flow-image', 'list-a', 'list-a-1', ...TABLE_STOPS, 'slot', 'quote', 'quote/source', 'bare-quote', 'bare-quote/source',
          'callout', 'check-a', 'skill-a', 'skill-b',
       ])
    })
@@ -181,7 +288,7 @@ describe('readingOrder', () => {
 describe('tabOrder', () => {
    it('walks every typable field in Focused, images skipped', () => {
       expect(labels(tabOrder(walkedDocument(), 'focused', []))).toEqual([
-         'locked-slot', 'footer-slot', 'heading', 'paragraph', 'list-a', 'list-a-1', 'slot', 'quote', 'quote/source', 'bare-quote', 'bare-quote/source',
+         'locked-slot', 'footer-slot', 'title', 'heading', 'paragraph', 'list-a', 'list-a-1', ...TABLE_STOPS, 'slot', 'quote', 'quote/source', 'bare-quote', 'bare-quote/source',
          'callout', 'check-a', 'skill-a', 'skill-b',
       ])
    })

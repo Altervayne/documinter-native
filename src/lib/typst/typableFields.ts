@@ -1,15 +1,17 @@
 /*
  * Which text of a Typst document is typed on the page itself: a paragraph, a heading, a callout, a quote's passage
- * and source, and the items of a list or a checklist, in the main flow outside a grid cell, a placed item or a
- * Repeat; and a slot wherever it sits, in content mode. The rest keeps its editor window: a click selects it, Enter
- * opens the window. Framework free.
+ * and source, the items of a list or a checklist, the title, and the header and body cells of a table (its repeated
+ * rows aside), in the main flow outside a grid cell, a placed item or a Repeat; and a slot wherever it sits, in
+ * content mode. The rest keeps its editor window: a click selects it, Enter opens the window. Framework free.
  */
 
 // -- Utils Imports --
 import { canEditContent } from './editPermissions'
 import { findNode, walkDocument } from './model/nodeIndex'
+import { rowBindingAt } from './model/pressScope'
 import { isSlot } from './model/slotSetting'
 import { geometryKeyOf } from './pageTextField'
+import { leafFieldOf } from './textLeafTable'
 
 // -- Type Imports --
 import type { ListItem } from '../../types'
@@ -18,7 +20,7 @@ import type { FieldGeometry } from './compilePreview'
 import type { CopyTrail } from './copyRegions'
 import type { CanvasMode } from './editPermissions'
 import type { TextFieldRef } from './model/textEdits'
-import type { BlockNode, LeafType, NodeId, TypstDocument } from './model/types'
+import type { BlockNode, FlowNode, LeafType, NodeId, TypstDocument } from './model/types'
 
 // #########
 // # TYPES #
@@ -45,11 +47,16 @@ export type ReadingStop = FieldStop | ImageStop
 /** What a Tab leaves selected in the field it lands in. */
 export type TabLanding = 'start' | 'select'
 
+/** A header or body cell of a table. */
+export function isCellField(field: TextFieldRef): boolean {
+   return field.kind === 'tableHeader' || field.kind === 'tableCell'
+}
+
 // #############
 // # CONSTANTS #
 // #############
 
-const TYPABLE_LEAF_TYPES: ReadonlySet<LeafType> = new Set<LeafType>(['p', 'h2', 'h3', 'h4', 'callout', 'quote', 'list', 'checklist'])
+const TYPABLE_LEAF_TYPES: ReadonlySet<LeafType> = new Set<LeafType>(['p', 'h2', 'h3', 'h4', 'callout', 'quote', 'list', 'checklist', 'table'])
 
 // Text inside one of these is typed in its window: a grid cell, a placed item and a Repeat's template.
 const WINDOW_HOLDER_KINDS: ReadonlySet<string> = new Set(['grid', 'placed', 'repeat'])
@@ -62,13 +69,14 @@ function itemIdsOf(items: readonly ListItem[]): string[] {
    return items.flatMap(item => [item.id, ...itemIdsOf(item.children)])
 }
 
-/** The text leaf at `nodeId` when it is typed on the page in `mode`, else null. */
-function typableLeaf(document: TypstDocument, nodeId: NodeId, mode: CanvasMode): BlockNode | null {
+/** The text node (a leaf or the title) at `nodeId` when it is typed on the page in `mode`, else null. */
+function typableLeaf(document: TypstDocument, nodeId: NodeId, mode: CanvasMode): FlowNode | null {
    if (mode !== 'content') return null
    const location = findNode(document, nodeId)
    if (location === null) return null
    const { node } = location
-   if (node.kind !== 'block' || !TYPABLE_LEAF_TYPES.has(node.type) || !canEditContent(document, nodeId, mode)) return null
+   const isText = node.kind === 'title' || (node.kind === 'block' && TYPABLE_LEAF_TYPES.has(node.type))
+   if (!isText || !canEditContent(document, nodeId, mode)) return null
    if (isSlot(node)) return node
    if (location.region !== 'flow') return null
    const isHeld = location.ancestors.some(id => WINDOW_HOLDER_KINDS.has(findNode(document, id)?.node.kind ?? ''))
@@ -86,7 +94,26 @@ interface PrintingKey {
 const REGION_RANK: Readonly<Record<string, number>> = { header: 0, items: 1, footer: 2 }
 
 function sameField(first: TextFieldRef, second: TextFieldRef): boolean {
-   return first.kind === second.kind && (first.kind !== 'listItem' || (second.kind === 'listItem' && first.itemId === second.itemId))
+   if (first.kind !== second.kind) return false
+   switch (first.kind) {
+      case 'listItem':    return second.kind === 'listItem' && first.itemId === second.itemId
+      case 'tableHeader': return second.kind === 'tableHeader' && first.column === second.column
+      case 'tableCell':   return second.kind === 'tableCell' && first.row === second.row && first.column === second.column
+      default:            return true
+   }
+}
+
+/** A table's printed cells in reading order: the header row unless it is turned off, then the body rows, a row range
+ *  repeated over the data aside (its cells are the template of every copy). */
+function tableFieldsOf(document: TypstDocument, table: BlockNode): TextFieldRef[] {
+   const fields: TextFieldRef[] = []
+   if (table.headerRow !== false) (table.richHeaders ?? []).forEach((_header, column) => fields.push({ kind: 'tableHeader', column }))
+   const bindings = document.press === undefined ? undefined : table.rowBindings
+   ;(table.richRows ?? []).forEach((row, rowIndex) => {
+      if (rowBindingAt(bindings, rowIndex)?.repeat !== undefined) return
+      row.forEach((_cell, column) => fields.push({ kind: 'tableCell', row: rowIndex, column }))
+   })
+   return fields
 }
 
 // ##############
@@ -98,6 +125,9 @@ function sameField(first: TextFieldRef, second: TextFieldRef): boolean {
 export function typableFieldsOf(document: TypstDocument, nodeId: NodeId, mode: CanvasMode): TextFieldRef[] {
    const leaf = typableLeaf(document, nodeId, mode)
    if (leaf === null) return []
+   if (leaf.kind === 'title') return [{ kind: 'title' }]
+   if (leaf.kind !== 'block') return []
+   if (leaf.type === 'table') return tableFieldsOf(document, leaf)
    if (leaf.type === 'list' || leaf.type === 'checklist') return itemIdsOf(leaf.items ?? []).map(itemId => ({ kind: 'listItem', itemId }))
    if (leaf.type === 'quote') return [{ kind: 'richText' }, { kind: 'attribution' }]
    return [{ kind: 'richText' }]
@@ -121,11 +151,19 @@ export function endFieldOf(document: TypstDocument, nodeId: NodeId, mode: Canvas
    return fields.at(-1) ?? null
 }
 
+/** The field Enter starts typing in when it lands at the field's start: a table's first cell. Null for any other node,
+ *  where Enter types at the end of `endFieldOf`. */
+export function startFieldOf(document: TypstDocument, nodeId: NodeId, mode: CanvasMode): TextFieldRef | null {
+   const node = findNode(document, nodeId)?.node
+   if (node?.kind !== 'block' || node.type !== 'table') return null
+   return typableFieldsOf(document, nodeId, mode)[0] ?? null
+}
+
 // ##################
 // # READING ORDER #
 // ##################
 
-function fieldStop(node: BlockNode, field: TextFieldRef): FieldStop {
+function fieldStop(node: FlowNode, field: TextFieldRef): FieldStop {
    return { kind: 'field', nodeId: node.id, field, copy: null, isSlot: isSlot(node), isInList: field.kind === 'listItem' }
 }
 
@@ -144,7 +182,27 @@ function firstPrintings(pages: readonly FieldGeometry[]): Map<string, PrintingKe
       const current = first.get(identity)
       if (current === undefined || comparePrintings(candidate, current) < 0) first.set(identity, candidate)
    }
+   levelCellRows(first)
    return first
+}
+
+/** A table's cells of one row on one page take the row's topmost first line, so the cells of a row read left to right
+ *  whatever their own line heights. */
+function levelCellRows(first: Map<string, PrintingKey>): void {
+   const tops = new Map<string, number>()
+   const rowOf = (identity: string, key: PrintingKey): string | null => {
+      const [node, field] = identity.split('\u0000')
+      const leaf = leafFieldOf(field)
+      return leaf?.kind === 'cell' ? `${node}\u0000${leaf.header}\u0000${leaf.row}\u0000${key.page}` : null
+   }
+   for (const [identity, key] of first) {
+      const row = rowOf(identity, key)
+      if (row !== null) tops.set(row, Math.min(tops.get(row) ?? key.top, key.top))
+   }
+   for (const [identity, key] of first) {
+      const row = rowOf(identity, key)
+      if (row !== null) first.set(identity, { ...key, top: tops.get(row) ?? key.top })
+   }
 }
 
 function comparePrintings(first: PrintingKey, second: PrintingKey): number {
@@ -156,7 +214,7 @@ function modelOrder(document: TypstDocument): ReadingStop[] {
    const template: { stops: FieldStop[]; rank: number; dy: number; dx: number }[] = []
    const flow: ReadingStop[] = []
    walkDocument(document, ({ node, region, ancestors }) => {
-      if (node.kind !== 'block') return
+      if (node.kind !== 'block' && node.kind !== 'title') return
       const stops = typableFieldsOf(document, node.id, 'content').map(field => fieldStop(node, field))
       if (region !== 'flow') {
          if (stops.length === 0) return
@@ -169,7 +227,7 @@ function modelOrder(document: TypstDocument): ReadingStop[] {
          return
       }
       const isHeld = ancestors.some(id => WINDOW_HOLDER_KINDS.has(findNode(document, id)?.node.kind ?? ''))
-      if (node.type === 'image' && !isHeld) flow.push({ kind: 'image', nodeId: node.id })
+      if (node.kind === 'block' && node.type === 'image' && !isHeld) flow.push({ kind: 'image', nodeId: node.id })
    })
    const placed = template
       .map((entry, index) => ({ entry, index }))
@@ -210,31 +268,33 @@ function isFieldStop(stop: ReadingStop): stop is FieldStop {
 }
 
 /** The fields a Tab visits at a level, in order. Focused: every typable field, images skipped. Standard and Pro: the
- *  slots only, a list slot at its first item. */
-export function tabOrder(document: TypstDocument, level: CatalogDensity, pages: readonly FieldGeometry[]): FieldStop[] {
+ *  slots only, a list slot at its first item, and every cell of the table `within` (the one the caret is in). */
+export function tabOrder(document: TypstDocument, level: CatalogDensity, pages: readonly FieldGeometry[], within?: NodeId): FieldStop[] {
    const fields = readingOrder(document, pages).filter(isFieldStop)
    if (level === 'focused') return fields
-   return fields.filter((stop, index) => stop.isSlot && !(stop.isInList && fields[index - 1]?.nodeId === stop.nodeId))
+   return fields.filter((stop, index) => (stop.isSlot && !(stop.isInList && fields[index - 1]?.nodeId === stop.nodeId)) || (within !== undefined && stop.nodeId === within && isCellField(stop.field)))
 }
 
 /**
  * Where Tab (or Shift+Tab, `step` -1) goes from a field, wrapping at the ends; null when Tab does nothing there. In
  * Standard and Pro that is a paragraph, a heading, a callout, a quote that is no slot and any list item: Tab keeps
- * its own meaning in a list, which 5b gives (an indent), and nothing until then.
+ * its own meaning in a list, which 5b gives (an indent), and nothing until then. A cell always has a Tab: the next cell
+ * in row order, then the field after the table.
  */
 export function tabTarget(
    document: TypstDocument, level: CatalogDensity, pages: readonly FieldGeometry[], from: { nodeId: NodeId; field: TextFieldRef }, step: 1 | -1,
 ): FieldStop | null {
    const node = findNode(document, from.nodeId)?.node
    if (node === undefined || node.kind !== 'block') return null
-   if (level !== 'focused' && (!isSlot(node) || from.field.kind === 'listItem')) return null
-   const order = tabOrder(document, level, pages)
+   const isCell = isCellField(from.field)
+   if (level !== 'focused' && !isCell && (!isSlot(node) || from.field.kind === 'listItem')) return null
+   const order = tabOrder(document, level, pages, isCell ? from.nodeId : undefined)
    const index = order.findIndex(stop => stop.nodeId === from.nodeId && sameField(stop.field, from.field))
    if (index === -1) return null
    return order[(index + step + order.length) % order.length]
 }
 
-/** A slot lands with its text selected, any other field with the caret at its start. */
+/** A slot or a cell lands with its text selected, any other field with the caret at its start. */
 export function tabLanding(stop: FieldStop): TabLanding {
-   return stop.isSlot ? 'select' : 'start'
+   return stop.isSlot || isCellField(stop.field) ? 'select' : 'start'
 }

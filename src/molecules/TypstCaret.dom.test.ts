@@ -10,7 +10,7 @@ import { createPageHostStore, type PageHostStore } from '../lib/typst/pageHosts'
 import { TypstCaret } from './TypstCaret'
 import { TypstTextSelection } from './TypstTextSelection'
 import type { FieldGeometry } from '../lib/typst/compilePreview'
-import type { EchoCaret, EchoCaretSource } from '../lib/typst/echoSpike/echoPlan'
+import type { EchoCaret, EchoCaretSource } from '../lib/typst/echo/echoPlan'
 import type { TypstDocument } from '../lib/typst/model/types'
 
 // The caret and the selection of text typed on the page, over a paragraph printed on two lines of page 0: "Bonjour "

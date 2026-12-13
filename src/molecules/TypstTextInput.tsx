@@ -12,7 +12,7 @@ import type { RefObject } from 'react'
 // -- Hook Imports --
 import { HAS_EDIT_CONTEXT, useTypstTextInput } from '../hooks/useTypstTextInput'
 import type { EditedField, TextCaretStore } from '../hooks/useTypstTextEditing'
-import type { EchoLayer } from '../organisms/EchoSpike/echoLayer'
+import type { EchoLayer } from '../organisms/TypstEcho/echoLayer'
 
 // -- Utils Imports --
 import { PAGE_TEXT_INPUT_ATTRIBUTE } from '../lib/typst/canvasShortcuts'
@@ -29,7 +29,7 @@ interface TypstTextInputProps {
    canvasRef:   RefObject<HTMLDivElement | null>
    /** The open tab's key. */
    documentKey: string
-   /** The echo spike's layer, null with the spike off. */
+   /** The echo's layer, null with the echo off. */
    echo?:       EchoLayer | null
    /** Typed text the field picker takes instead of the field. */
    takeText?:   (text: string) => boolean

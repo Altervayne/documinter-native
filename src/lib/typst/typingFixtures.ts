@@ -223,6 +223,36 @@ export function buildLetterDocument(): TypstDocument {
    }
 }
 
+// #########
+// # CELLS #
+// #########
+
+/** A title over a table of plain text (two header cells, two body rows, one cell holding a line break and accents) and
+ *  a closing paragraph: the title and the cells as typed fields without data. */
+export function buildCellsDocument(): TypstDocument {
+   const cell = (text: string): InlineContent => [{ text }]
+   return {
+      styles:   { base: 'plain', text: { lang: 'fr', sizePt: 10.5 } },
+      masters:  [{ id: 'cells-page', name: 'Page', paper: 'a4', margins: { top: 20, right: 25, bottom: 20, left: 25 }, items: [] }],
+      flow:     [
+         { kind: 'title', id: 'title', richText: [{ text: 'Devis de l\'atelier' }] },
+         {
+            kind: 'block', id: 'quote-lines', type: 'table',
+            richHeaders: [cell('Désignation'), cell('Quantité')],
+            richRows: [[cell('Coffret en noyer\nfinition huilée'), cell('2')], [cell('Boîte à thé'), cell('12')]],
+         },
+         paragraph('closing', [{ text: 'Règlement à trente jours.' }]),
+      ],
+      assets:   {},
+      preamble: JUSTIFIED_PREAMBLE,
+   }
+}
+
+/** The envelope the cells fixture is emitted with. */
+export function cellsEnvelope(): TypstEnvelope {
+   return frenchEnvelope('Devis')
+}
+
 // ##############
 // # PUBLIC API #
 // ##############

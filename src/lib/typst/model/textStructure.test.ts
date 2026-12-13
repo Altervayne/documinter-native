@@ -288,3 +288,43 @@ describe('joinWithPrevious and joinWithNext', () => {
       expect(joinWithNext(document, { nodeId: 'first', field: BODY }, newId)).toEqual({ kind: 'none' })
    })
 })
+
+describe('table cells and the title', () => {
+   const table = (): TypstDocument => flowDocument([
+      { kind: 'title', id: 'title', richText: [{ text: 'Bilan' }] },
+      leaf('table', 'table', { richHeaders: [[{ text: 'Item' }], [{ text: 'Prix' }]], richRows: [[[{ text: 'Stylo' }], [{ text: '2' }]]] }),
+      leaf('after', 'p', { richText: [{ text: 'Fin' }] }),
+   ])
+
+   it('takes a line break in a cell and a header cell, the caret after it', () => {
+      const cell = split(table(), 'table', { kind: 'tableCell', row: 0, column: 0 }, 2)
+      expect(text(block(cell.result.document, 'table').richRows?.[0][0])).toBe('St\nylo')
+      expect(cell.caret).toEqual({ nodeId: 'table', field: { kind: 'tableCell', row: 0, column: 0 }, offset: 3 })
+      expect(flowIds(cell.result.document)).toEqual(['title', 'table', 'after'])
+      const header = split(table(), 'table', { kind: 'tableHeader', column: 1 }, 4)
+      expect(text(block(header.result.document, 'table').richHeaders?.[1])).toBe('Prix\n')
+   })
+
+   it('replaces a selection in a cell with the line break', () => {
+      const edit = split(table(), 'table', { kind: 'tableCell', row: 0, column: 0 }, 1, 3)
+      expect(text(block(edit.result.document, 'table').richRows?.[0][0])).toBe('S\nlo')
+   })
+
+   it('does nothing on Enter in the title, one line of its own', () => {
+      expect(splitTextField(table(), { nodeId: 'title', field: { kind: 'title' }, start: 2, end: 2 }, IDS, false)).toBeNull()
+   })
+
+   it('does nothing at a cell edge, whatever sits beside it', () => {
+      const document = table()
+      for (const field of [{ kind: 'tableHeader', column: 0 }, { kind: 'tableCell', row: 0, column: 1 }] as const) {
+         expect(joinWithPrevious(document, { nodeId: 'table', field }, newId), field.kind).toEqual({ kind: 'none' })
+         expect(joinWithNext(document, { nodeId: 'table', field }, newId), field.kind).toEqual({ kind: 'none' })
+      }
+   })
+
+   it('does nothing at the title\'s edge, and selects the table from the paragraph after it', () => {
+      const document = table()
+      expect(joinWithNext(document, { nodeId: 'title', field: { kind: 'title' } }, newId)).toEqual({ kind: 'none' })
+      expect(joinWithPrevious(document, { nodeId: 'after', field: BODY }, newId)).toEqual({ kind: 'neighbour', nodeId: 'table' })
+   })
+})

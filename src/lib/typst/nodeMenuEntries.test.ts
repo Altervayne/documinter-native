@@ -743,9 +743,9 @@ describe('the shortcuts shown on the rows', () => {
 
    it('shows the canvas keys beside Edit in window, Duplicate, Move up, Move down and Delete', () => {
       const keys = shortcuts(menu('para').entries)
-      // Enter types into text typed on the page, so its Edit in window shows no key; a table's does.
+      // Enter types into text typed on the page, so its Edit in window shows no key; a raw block's does.
       expect(keys.edit).toBeUndefined()
-      expect(shortcuts(menu('table').entries).edit).toBe('Enter')
+      expect(shortcuts(menu('raw').entries).edit).toBe('Enter')
       expect(keys.duplicate).toBe('Ctrl+D')
       expect(keys.moveUp).toBe(`Alt+${String.fromCodePoint(0x2191)}`)
       expect(keys.moveDown).toBe(`Alt+${String.fromCodePoint(0x2193)}`)
@@ -764,7 +764,7 @@ describe('the shortcuts shown on the rows', () => {
 
    it('names the keys in French', () => {
       const keys = shortcuts(menu('para', { lang: french }).entries)
-      expect(shortcuts(menu('table', { lang: french }).entries).edit).toBe('Entrée')
+      expect(shortcuts(menu('raw', { lang: french }).entries).edit).toBe('Entrée')
       expect(keys.duplicate).toBe('Ctrl+D')
       expect(keys.delete).toBe('Suppr')
    })

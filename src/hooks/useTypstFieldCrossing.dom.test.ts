@@ -15,6 +15,7 @@ import { textCaretView, useTypstTextEditing, type TypstTextEditingControls } fro
 import { useTypstTextKeys } from './useTypstTextKeys'
 import type { CatalogDensity } from '../lib/typst/blockKinds'
 import type { FieldGeometry, TypstPreviewResult } from '../lib/typst/compilePreview'
+import type { TextFieldRef } from '../lib/typst/model/textEdits'
 import type { FlowNode, OperationResult, TypstDocument } from '../lib/typst/model/types'
 
 // The arrows at a field's edge, Tab by density level and the arrows off a selected image, over the real typing hooks:
@@ -333,5 +334,130 @@ describe('crossing to a field on a page the shown compile did not walk', () => {
       expect(typedIn()).toBe('third')
       expect(scrollTo).not.toHaveBeenCalled()
       expect(fieldPagesWanted('tab', null)).not.toContain(1)
+   })
+})
+
+// #########
+// # TABLE #
+// #########
+
+describe('the cells of a table', () => {
+   const SLOT: FlowNode = { kind: 'block', id: 'after-slot', type: 'p', richText: [{ text: 'Done' }], slot: { label: 'Done', placeholder: '' } }
+
+   function tableDocumentAt(density: CatalogDensity): TypstDocument {
+      return {
+         ...buildTypstFixture(),
+         ...(density === 'standard' ? {} : { density }),
+         flow: [
+            paragraph('lead', 'Lead'),
+            {
+               kind: 'block', id: 'grid', type: 'table',
+               richHeaders: [[{ text: 'Item' }], [{ text: 'Price' }]],
+               richRows: [[[{ text: 'Pen' }], [{ text: 'Two euros' }]]],
+            },
+            paragraph('tail', 'Tail'),
+            SLOT,
+         ],
+      }
+   }
+
+   /** A one line field of the table at `left`, one cluster per character, 5 points wide. */
+   function cellLine(document: TypstDocument, field: TextFieldRef, text: string, top: number, left: number): FieldGeometry {
+      const key = geometryKeyOf(document, 'grid', field)
+      if (key === null) throw new Error('no key')
+      return {
+         page: 0, node: 'grid', field: key,
+         lines: [{ top, baseline: top + 8, height: 10, clusters: [...text].map((_, at) => [at, at + 1, left + at * 5, 5] as [number, number, number, number]) }],
+      }
+   }
+
+   function tableResultOf(document: TypstDocument): TypstPreviewResult {
+      return {
+         ok: true, pages: NONE, errors: NONE, warnings: NONE, clickMap: NONE,
+         textGeometry: [
+            printed(document, 'lead', 0, 10, [[0, 4]]),
+            cellLine(document, { kind: 'tableHeader', column: 0 }, 'Item', 40, 10),
+            cellLine(document, { kind: 'tableHeader', column: 1 }, 'Price', 40.3, 110),
+            cellLine(document, { kind: 'tableCell', row: 0, column: 0 }, 'Pen', 60, 10),
+            cellLine(document, { kind: 'tableCell', row: 0, column: 1 }, 'Two euros', 60, 110),
+            printed(document, 'tail', 0, 90, [[0, 4]]),
+         ],
+      }
+   }
+
+   function mountTable(density: CatalogDensity): void {
+      const shown = tableDocumentAt(density)
+      act(() => root.render(createElement(Harness, { document: shown, shownResult: tableResultOf(shown) })))
+   }
+
+   function startInCell(field: TextFieldRef, offset: number): void {
+      const target = { nodeId: 'grid', field, copy: null }
+      act(() => editing().startEditing(target))
+      act(() => stage.text?.store.set({ target, selection: { anchor: offset, caret: { offset, prefersEnd: false, goalX: null } }, page: 0, serial: 1 }))
+   }
+
+   function inField(): { nodeId: string; field: TextFieldRef } | null {
+      const target = editing().textEditing
+      return target === null ? null : { nodeId: target.nodeId, field: target.field }
+   }
+
+   it('tabs through the header cells then the body cells row by row, each landing with its text selected, then out of the table', () => {
+      mountTable('focused')
+      startTyping('lead', 1)
+      press({ key: 'Tab' })
+      expect([inField(), caret().anchor, caret().offset]).toEqual([{ nodeId: 'grid', field: { kind: 'tableHeader', column: 0 } }, 0, 4])
+      press({ key: 'Tab' })
+      expect(inField()?.field).toEqual({ kind: 'tableHeader', column: 1 })
+      press({ key: 'Tab' })
+      expect(inField()?.field).toEqual({ kind: 'tableCell', row: 0, column: 0 })
+      press({ key: 'Tab' })
+      expect([inField()?.field, caret().anchor, caret().offset]).toEqual([{ kind: 'tableCell', row: 0, column: 1 }, 0, 9])
+      press({ key: 'Tab' })
+      expect([typedIn(), caret().offset]).toEqual(['tail', 0])
+      press({ key: 'Tab', shiftKey: true })
+      expect(inField()?.field).toEqual({ kind: 'tableCell', row: 0, column: 1 })
+      press({ key: 'Tab', shiftKey: true })
+      press({ key: 'Tab', shiftKey: true })
+      expect(inField()?.field).toEqual({ kind: 'tableHeader', column: 1 })
+   })
+
+   it('tabs from cell to cell in Standard and Pro, and on to the next slot after the last cell', () => {
+      for (const level of ['standard', 'pro'] as const) {
+         mountTable(level)
+         startInCell({ kind: 'tableHeader', column: 1 }, 2)
+         press({ key: 'Tab' })
+         expect(inField()?.field, level).toEqual({ kind: 'tableCell', row: 0, column: 0 })
+         startInCell({ kind: 'tableCell', row: 0, column: 1 }, 2)
+         press({ key: 'Tab' })
+         expect(typedIn(), level).toBe('after-slot')
+         // Back from a slot goes slot to slot: the cells are in the Tab order only while the caret is in their table.
+         press({ key: 'Tab', shiftKey: true })
+         expect(typedIn(), level).toBe('after-slot')
+         act(() => root.render(null))
+      }
+   })
+
+   it('crosses to the neighbouring cell with an arrow at the cell edge, in reading order, and out of the table at its ends', () => {
+      mountTable('standard')
+      startInCell({ kind: 'tableHeader', column: 0 }, 4)
+      press({ key: 'ArrowRight' })
+      expect([inField()?.field, caret().offset]).toEqual([{ kind: 'tableHeader', column: 1 }, 0])
+      press({ key: 'ArrowLeft' })
+      expect([inField()?.field, caret().offset]).toEqual([{ kind: 'tableHeader', column: 0 }, 4])
+      startInCell({ kind: 'tableCell', row: 0, column: 1 }, 9)
+      press({ key: 'ArrowRight' })
+      expect([typedIn(), caret().offset]).toEqual(['tail', 0])
+      press({ key: 'ArrowLeft' })
+      expect([inField()?.field, caret().offset]).toEqual([{ kind: 'tableCell', row: 0, column: 1 }, 9])
+      startInCell({ kind: 'tableHeader', column: 0 }, 0)
+      press({ key: 'ArrowLeft' })
+      expect([typedIn(), caret().offset]).toEqual(['lead', 4])
+   })
+
+   it('moves inside a cell first', () => {
+      mountTable('standard')
+      startInCell({ kind: 'tableCell', row: 0, column: 0 }, 1)
+      press({ key: 'ArrowRight' })
+      expect([inField()?.field, caret().offset]).toEqual([{ kind: 'tableCell', row: 0, column: 0 }, 2])
    })
 })

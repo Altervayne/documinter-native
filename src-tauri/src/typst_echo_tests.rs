@@ -45,9 +45,9 @@ fn lines_carry_runs_only_when_asked_and_every_cluster_lies_in_one() {
       }
     }
   }
-  let fonts = typst_echo_spike_fonts();
+  let fonts = typst_echo_fonts();
   assert!(fonts.iter().any(|font| font.family == "Inter" && font.variations.iter().any(|(tag, _)| tag == "wght")), "{fonts:?}");
-  assert!(typst_echo_spike_font_file(0).is_ok() && typst_echo_spike_font_file(u32::MAX).is_err());
+  assert!(typst_echo_font_file(0).is_ok() && typst_echo_font_file(u32::MAX).is_err());
 }
 
 // ####################

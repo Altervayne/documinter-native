@@ -32,7 +32,7 @@ import { spliceBetween, type TextRange } from '../lib/typst/textGeometry'
 import { closesWord, opensTypingStep, plainTypedText, typingResultOf, urlEndingAt, type TypedUrl } from '../lib/typst/typingInput'
 
 // -- Type Imports --
-import type { EchoLayer } from '../organisms/EchoSpike/echoLayer'
+import type { EchoLayer } from '../organisms/TypstEcho/echoLayer'
 import type { CaretSelection } from '../lib/typst/caretNavigation'
 import type { OperationResult } from '../lib/typst/model/types'
 
@@ -71,7 +71,7 @@ interface TextInputOptions {
    canvasRef:   RefObject<HTMLElement | null>
    /** The open tab's key: a link is never committed into another tab's document. */
    documentKey: string
-   /** The echo spike's layer, drawn in the key's task; null with the spike off. */
+   /** The echo's layer, drawn in the key's task; null with the echo off. */
    echo?:       EchoLayer | null
    /** Typed text the field picker takes instead of the field ("{" on a document with data, and what follows it while
     *  the picker is open); true when it took it. */

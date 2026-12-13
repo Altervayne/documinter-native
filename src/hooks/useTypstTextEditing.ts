@@ -26,7 +26,7 @@ import { endFieldOf, isTypableField, isTypableNode } from '../lib/typst/typableF
 
 // -- Type Imports --
 import type { FieldGeometry, TypstPreviewResult } from '../lib/typst/compilePreview'
-import type { EchoCaret } from '../lib/typst/echoSpike/echoPlan'
+import type { EchoCaret } from '../lib/typst/echo/echoPlan'
 import type { CopyTrail } from '../lib/typst/copyRegions'
 import type { CanvasMode } from '../lib/typst/editPermissions'
 import type { NodeId, TypstDocument } from '../lib/typst/model/types'
@@ -276,6 +276,12 @@ export function useTypstTextEditing({ scrollRef, mode, shownResult, shownDocumen
       if (!isTyping && store.get() !== null) store.set(null)
    }, [isTyping, store])
 
+   /** Whether a node's text is typed on the page: not while its table's lines are being edited, when every press on it
+    *  is about lines. */
+   function isTypedOnPage(nodeId: string): boolean {
+      return editing.linesMode !== nodeId && isTypableNode(document, nodeId, mode)
+   }
+
    /** Moves the caret; text typed in the same field and not rendered yet stays with it. */
    function write(target: TypstTextEditing, selection: CaretSelection, page: number): void {
       const previous = store.get()
@@ -323,7 +329,7 @@ export function useTypstTextEditing({ scrollRef, mode, shownResult, shownDocumen
       pressText: (regionId, copy, event) => {
          if (event.button !== 0 || shownDocument === null) return false
          const nodeId = regionNodeId(document, regionId)
-         if (!isTypableNode(document, nodeId, mode)) return false
+         if (!isTypedOnPage(nodeId)) return false
          const point = pagePointOf(event.currentTarget.closest('[data-page-index]'), event.clientX, event.clientY)
          if (point === null) return false
          const textOf = (node: string, key: string): string | null => modelFieldOf(shownDocument, node, key)?.text ?? null
@@ -349,6 +355,8 @@ export function useTypstTextEditing({ scrollRef, mode, shownResult, shownDocumen
                : offset
             selection = { anchor, caret: { offset: range?.end ?? offset, prefersEnd: false, goalX: null } }
          } else {
+            // A press on text that is no typed field (a repeated table row) stays a press on the node.
+            if (hit !== null && model !== null && shownText !== null) return false
             // Text the shown compile does not print yet (an empty field): the caret goes to its end.
             const ref = endFieldOf(document, nodeId, mode)
             const key = ref === null ? null : geometryKeyOf(document, nodeId, ref)
@@ -368,12 +376,12 @@ export function useTypstTextEditing({ scrollRef, mode, shownResult, shownDocumen
          }
          return true
       },
-      isTextRegion: regionId => isTypableNode(document, regionNodeId(document, regionId), mode),
+      isTextRegion: regionId => isTypedOnPage(regionNodeId(document, regionId)),
       takeClick: () => {
          const isTaken = isClickTakenRef.current
          isClickTakenRef.current = false
          return isTaken
       },
-      takesDoubleClick: nodeId => isTypableNode(document, nodeId, mode),
+      takesDoubleClick: nodeId => isTypedOnPage(nodeId),
    }
 }

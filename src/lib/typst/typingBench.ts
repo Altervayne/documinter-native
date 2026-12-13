@@ -21,7 +21,7 @@
 // -- Utils Imports --
 import { saveTextFile } from '../platform/fileTransfer'
 import { buildMintFile, serializeMint } from '../filesystem/mintFile'
-import { echoSpikeMode } from './echoSpike/echoSwitch'
+import { echoMode } from './echo/echoSwitch'
 import { isPerfTraceEnabled, nowMs, percentile } from './perfTrace'
 
 // -- Type Imports --
@@ -178,7 +178,7 @@ function logResult(samples: BenchSamples): void {
    const rows = benchRows(samples)
    const stall = stallMaxKeys(samples)
    const echoP95 = rows[0].p95
-   console.log(`${PREFIX} ${KEYS_PER_SECOND} keys per second for ${BURST_SECONDS} s | echo ${echoSpikeMode()} | keys sent ${samples.sent}, unhandled ${samples.unhandled}`)
+   console.log(`${PREFIX} ${KEYS_PER_SECOND} keys per second for ${BURST_SECONDS} s | echo ${echoMode()} | keys sent ${samples.sent}, unhandled ${samples.unhandled}`)
    console.table(rows.map(row => ({ metric: row.metric, n: row.count, p50: formatMs(row.p50), p95: formatMs(row.p95), max: formatMs(row.max) })))
    const echoVerdict = echoP95 === null ? 'no echo samples' : echoP95 <= FRAME_BUDGET_MS ? 'pass' : 'FAIL'
    const stallVerdict = stall <= STALL_LIMIT_KEYS ? 'pass' : 'FAIL'

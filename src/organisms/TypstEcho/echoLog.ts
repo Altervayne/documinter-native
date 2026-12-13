@@ -1,14 +1,14 @@
 /*
- * The echo spike's trace lines, written to the console under the perf trace's prefix so the trace panel keeps them:
- * one per echo drawn or held back, one per landing, and every tenth landing a summary of the largest shift per
- * class. Points are given with their CSS pixels at 100% zoom, where one point is 96/72 px.
+ * The echo's trace lines, written to the console under the perf trace's prefix so the trace panel keeps them, and
+ * only while the trace is on: one per echo drawn or held back, one per landing, and every tenth landing a summary of
+ * the largest shift per class. Points are given with their CSS pixels at 100% zoom, where one point is 96/72 px.
  */
 
 // -- Utils Imports --
-import { percentile } from '../../lib/typst/perfTrace'
+import { isPerfTraceEnabled, percentile } from '../../lib/typst/perfTrace'
 
 // -- Type Imports --
-import type { EchoLanding } from '../../lib/typst/echoSpike/echoPlan'
+import type { EchoLanding } from '../../lib/typst/echo/echoPlan'
 
 // #########
 // # TYPES #
@@ -66,10 +66,12 @@ function logSummary(): void {
 // ##############
 
 export function logEchoLine(text: string): void {
+   if (!isPerfTraceEnabled()) return
    console.log(`${PREFIX} ${text}`)
 }
 
 export function logLanding(sample: LandedSample): void {
+   if (!isPerfTraceEnabled()) return
    const { landing } = sample
    const changed = sample.changedShare === null ? 'pixels unreadable' : `${(sample.changedShare * 100).toFixed(2)}% of the band changed`
    logEchoLine(

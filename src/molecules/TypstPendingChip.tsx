@@ -18,8 +18,8 @@ import type { CompileProgressStore } from '../hooks/useTypstCompile'
 import { advancePending, chipTextOf, IDLE_PENDING_CLOCK, pendingTextOf } from '../lib/typst/pendingText'
 
 // -- Type Imports --
-import type { EchoLayer } from '../organisms/EchoSpike/echoLayer'
-import type { EchoCaret, EchoCaretSource } from '../lib/typst/echoSpike/echoPlan'
+import type { EchoLayer } from '../organisms/TypstEcho/echoLayer'
+import type { EchoCaret, EchoCaretSource } from '../lib/typst/echo/echoPlan'
 import type { PageHostStore } from '../lib/typst/pageHosts'
 
 // #########

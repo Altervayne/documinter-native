@@ -250,10 +250,12 @@ function applyNodeEdit(document: TypstDocument, nodeId: NodeId, edit: (node: Flo
 /** Applies one positional text edit. Refused (input returned, nothing touched) when the node or field does
  *  not exist or the range falls outside the text. */
 export function editText(document: TypstDocument, edit: TextEdit): OperationResult {
+   // The title is one line: a line end typed or pasted into it becomes a space, so offsets stay as typed.
+   const splice = edit.field.kind === 'title' ? { ...edit.splice, insert: edit.splice.insert.replace(/\r\n|[\r\n]/g, ' ') } : edit.splice
    return applyNodeEdit(document, edit.nodeId, node => editNodeField(
       node, edit.field,
-      content => spliceInlineContent(content, edit.splice),
-      text => spliceString(text, edit.splice),
+      content => spliceInlineContent(content, splice),
+      text => spliceString(text, splice),
    ))
 }
 
@@ -266,9 +268,10 @@ export function insertFieldChip(document: TypstDocument, nodeId: NodeId, field: 
    return applyNodeEdit(document, nodeId, node => editNodeField(node, field, content => insertChipInContent(content, offset, path), null))
 }
 
-/** Applies `editContent` to a rich text field. Refused on a plain-text field (a caption), a missing field, or an edit
- *  that returns null; an edit returning the content itself changes nothing. */
+/** Applies `editContent` to a rich text field. Refused on a plain-text field (a caption), the title (it carries no
+ *  marks), a missing field, or an edit that returns null; an edit returning the content itself changes nothing. */
 export function editRichText(document: TypstDocument, nodeId: NodeId, field: TextFieldRef, editContent: ContentEdit): OperationResult {
+   if (field.kind === 'title') return { document, touched: [] }
    return applyNodeEdit(document, nodeId, node => editNodeField(node, field, editContent, null))
 }
 
@@ -284,9 +287,10 @@ export function richTextOf(document: TypstDocument, nodeId: NodeId, field: TextF
    return found
 }
 
-/** Links [start, end) of a rich text field to `href`. Refused on a plain-text field (a caption) and on a range outside
- *  the text; a range already linked changes nothing. */
+/** Links [start, end) of a rich text field to `href`. Refused on a plain-text field (a caption), the title and a
+ *  range outside the text; a range already linked changes nothing. */
 export function linkText(document: TypstDocument, nodeId: NodeId, field: TextFieldRef, start: number, end: number, href: string): OperationResult {
+   if (field.kind === 'title') return { document, touched: [] }
    return applyNodeEdit(document, nodeId, node => editNodeField(node, field, content => linkInlineContent(content, start, end, href), null))
 }
 

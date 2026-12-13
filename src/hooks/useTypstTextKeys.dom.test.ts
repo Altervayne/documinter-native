@@ -284,12 +284,16 @@ describe('the three states of text on the page', () => {
       expect(paragraphText()).toBe(`${before}ap`)
    })
 
-   it('opens the window with Enter on a table and on text not typed on the page; a letter there does nothing', () => {
+   it('starts typing at the start of a table\'s first cell with Enter', () => {
       render()
       clickRegion('table')
       keyDown(canvas(), { key: 'Enter', code: 'Enter' })
-      expect([editing().editor?.nodeId, editing().textEditing]).toEqual(['table', null])
-      act(() => editing().closeEditor())
+      expect([editing().editor, editing().textEditing]).toEqual([null, { nodeId: 'table', field: { kind: 'tableHeader', column: 0 }, copy: null }])
+      expect(editing().textCaret?.get()?.selection).toEqual({ anchor: 0, caret: { offset: 0, prefersEnd: false, goalX: null } })
+   })
+
+   it('opens the window with Enter on text not typed on the page; a letter there does nothing', () => {
+      render()
       clickRegion('cell-text')
       expect(keyDown(canvas(), { key: 'a', code: 'KeyA' }).defaultPrevented).toBe(false)
       keyDown(canvas(), { key: 'Enter', code: 'Enter' })

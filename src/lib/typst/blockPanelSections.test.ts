@@ -130,6 +130,12 @@ describe('the section order', () => {
       expect(ids(document, 'box')).toEqual(['shape', 'placement', 'template'])
    })
 
+   it('gives a title no text field where it is typed on the page, and its text where it is not', () => {
+      const document = flowDocument([{ kind: 'title', id: 'title', richText: [{ text: 'Invoice' }] }])
+      expect(ids(document, 'title', { ...plain, mode: 'content' })).not.toContain('content')
+      expect(ids(document, 'title', { ...plain, mode: 'template' })).toContain('content')
+   })
+
    it('gives a title its text and a grid its columns', () => {
       const grid: GridNode = { kind: 'grid', id: 'grid', columns: [{ kind: 'fr', value: 1 }], cells: [{ id: 'cell', body: [leaf('in-cell', 'p')] }] }
       const document = flowDocument([{ kind: 'title', id: 'title', richText: [{ text: 'Invoice' }] }, grid])

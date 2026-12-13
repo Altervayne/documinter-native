@@ -1,9 +1,9 @@
 /*
  * The Content section: what the node says. A text block's text where it is not typed on the page (a slot's
  * placeholder shows while it is empty, in a repeat's template a hint at the item's fields; it takes the focus when a
- * Repeat's array was just chosen), the title's single line, a quote's text and source, a callout's style and color,
- * an image's picture with Replace and its caption, an image frame's picture (both can read the picture from the
- * data), a page number's style. A title has a look of its own and a document without data stores it as a plain
+ * Repeat's array was just chosen), the title's single line where it is not typed on the page, a quote's text and
+ * source, a callout's style and color, an image's picture with Replace and its caption, an image frame's picture (both
+ * can read the picture from the data), a page number's style. A title has a look of its own and a document without data stores it as a plain
  * string, so a mark typed with a shortcut is dropped from it before it is stored.
  */
 
@@ -88,6 +88,8 @@ export function ContentFields({ node, leaf, onOpenEditor }: ContentFieldsProps) 
    if (operations === null) return null
 
    if (node.kind === 'title') {
+      // A title typed on the page is typed there alone.
+      if (isTypableNode(editing.document, node.id, canvasModeOf(editing.templateMode))) return null
       return (
          <TypstContentField
             key={node.id}

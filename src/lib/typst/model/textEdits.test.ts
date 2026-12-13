@@ -2,6 +2,7 @@ import { describe, it, expect } from 'vitest'
 import { FIELD_CHIP_TEXT, fieldChipRun } from '../../inline'
 import { buildPressFixture, buildTypstFixture, shownWhenPresent } from './fixtures'
 import { findNode } from './nodeIndex'
+import { toggleTextMark } from './textMarks'
 import { editText, insertChipInContent, insertFieldChip, linkInlineContent, linkText, rebaseOffset, spliceInlineContent, spliceString } from './textEdits'
 import type { InlineContent } from '../../../types'
 import type { BlockNode, TypstDocument } from './types'
@@ -77,6 +78,17 @@ describe('editText', () => {
       expect(list.items?.[0].children[0].richText).toEqual([{ text: 'A1.' }])
    })
 
+   it('keeps the title on one line, a line end typed or pasted into it becoming a space', () => {
+      const document = buildTypstFixture()
+      const result = editText(document, { nodeId: 'title', field: { kind: 'title' }, splice: { offset: 0, deleteLength: 0, insert: 'a\r\nb\nc' } })
+      expect(findNode(result.document, 'title')?.node).toMatchObject({ richText: [{ text: expect.stringMatching(/^a b c/) }] })
+   })
+
+   it('puts a line break typed in a table cell in its text', () => {
+      const result = editText(buildTypstFixture(), { nodeId: 'table', field: { kind: 'tableCell', row: 0, column: 0 }, splice: { offset: 1, deleteLength: 0, insert: '\n' } })
+      expect((findNode(result.document, 'table')?.node as BlockNode).richRows?.[0][0]).toEqual([{ text: 'a\n' }])
+   })
+
    it('returns the same document for a no-op, a wrong field, a missing target or a bad range', () => {
       const document = buildTypstFixture()
       const noOp = { offset: 0, deleteLength: 0, insert: '' }
@@ -103,6 +115,12 @@ describe('links', () => {
       expect(linkInlineContent(linked, 0, 1, 'https://c.fr')).toBe(linked)
       expect(linkInlineContent(content, 3, 3, 'https://a.fr')).toBeNull()
       expect(linkInlineContent(content, 0, 99, 'https://a.fr')).toBeNull()
+   })
+
+   it('refuses a link or a mark on the title, which carries none', () => {
+      const document = buildTypstFixture()
+      expect(linkText(document, 'title', { kind: 'title' }, 0, 3, 'https://a.fr').touched).toEqual([])
+      expect(toggleTextMark(document, 'title', { kind: 'title' }, 0, 3, 'bold').touched).toEqual([])
    })
 
    it('links a paragraph body and refuses a caption', () => {

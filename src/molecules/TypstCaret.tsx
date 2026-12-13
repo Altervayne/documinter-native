@@ -18,7 +18,7 @@ import { textCaretView, useTextCaretState, type EditedField, type TextCaretStore
 import { priorityPageOf, setPriorityPage } from '../lib/typst/priorityPage'
 
 // -- Type Imports --
-import type { EchoCaret, EchoCaretSource } from '../lib/typst/echoSpike/echoPlan'
+import type { EchoCaret, EchoCaretSource } from '../lib/typst/echo/echoPlan'
 import type { PageHostStore } from '../lib/typst/pageHosts'
 
 // #########

@@ -7,14 +7,14 @@ import { expectGolden, GATE_FOLDER } from './pressGate/goldenFolder'
 import { nodeTable } from './sourceMap'
 import { bundleFiles } from './sourceWriter'
 import { textLeafTable } from './textLeafTable'
-import { buildMemoirDocument, typingFixture, type TypingFixtureName } from './typingFixtures'
+import { buildCellsDocument, buildMemoirDocument, cellsEnvelope, typingFixture, type TypingFixtureName } from './typingFixtures'
 import type { TypstDocument } from './model/types'
 
 // The typing fixtures as the preview compiles them: each one's bundle (its files, its node table, and its leaf table
 // with every leaf's model text beside it, but for the 100-page memoir, which is only timed) written to a checked-in
-// folder, before and after its recorded edit. The native suite (typst_text_geometry_tests.rs) compiles them, walks
-// their text geometry, round-trips every character boundary and writes what it walked to typing-geometry/captured/,
-// which caretGeometry.test.ts reads back. Images are embedded, so the native suite registers none. Run with
+// folder, before and after its recorded edit, and the cells fixture (a title over a table of plain text). The native
+// suite (typst_text_geometry_tests.rs) compiles them, walks their text geometry, round-trips every character boundary
+// and writes what it walked to typing-geometry/captured/, which caretGeometry.test.ts reads back. Images are embedded, so the native suite registers none. Run with
 // UPDATE_PRESS_GATE=1 to write the folder again after a deliberate change.
 
 const BUNDLE_FOLDER = new URL('../typing-geometry/bundles/', GATE_FOLDER)
@@ -68,6 +68,7 @@ describe('the typing fixtures', () => {
          files.set(`${name}.json`, encoder.encode(bundleJson(document, envelope, isRoundTripped)))
          if (isRoundTripped) files.set(`${name}-edited.json`, encoder.encode(bundleJson(editText(document, edit).document, envelope, true)))
       }
+      files.set('cells.json', encoder.encode(bundleJson(buildCellsDocument(), cellsEnvelope(), true)))
       expectGolden(BUNDLE_FOLDER, files)
    })
 })

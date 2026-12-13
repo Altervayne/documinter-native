@@ -91,7 +91,7 @@ import { useTypstTextFormat } from '../hooks/useTypstTextFormat'
 import { turnedCaretOf, turnLeafInto, type TurnIntoKind } from '../lib/typst/model/turnInto'
 import { TYPST_STRUCTURE_UNDO_KIND } from '../lib/typst/model/undoKinds'
 import { endFieldOf } from '../lib/typst/typableFields'
-import { useEchoSpike } from './EchoSpike/EchoSpike'
+import { useTypstEcho } from './TypstEcho/useTypstEcho'
 import { useTypstSelectionPicker } from '../hooks/useTypstSelectionPicker'
 import { candidatesAtClient } from '../lib/typst/candidatesAtClient'
 import { useTypstCanvasReadoutPublisher } from '../hooks/useTypstCanvasReadoutPublisher'
@@ -273,8 +273,8 @@ export function TypstCanvasEditor({ documentKey, meta }: TypstCanvasEditorProps)
    // The caret and the selection of text typed on the page: view state of their own, out of the canvas's renders.
    const text = useTypstTextEditing({ scrollRef, mode, shownResult: lastGoodResult, shownDocument: lastGoodDocument })
    const refusal = template.refusal.refusal
-   // The echo spike, drawn by the text input in each key's task.
-   const echo = useEchoSpike(scrollRef, lastGoodResult?.clickMap ?? NO_REGIONS)
+   // The echo of typed text, drawn by the text input in each key's task.
+   const echo = useTypstEcho(scrollRef, lastGoodResult?.clickMap ?? NO_REGIONS)
 
    // The page templates' guides: dragged out of the rulers and moved on the page, their keys, and their menu.
    const showRefusedGuides = (page: number, point: { x: number; y: number }): void => template.refusal.show({ kind: 'guides' }, page, point)

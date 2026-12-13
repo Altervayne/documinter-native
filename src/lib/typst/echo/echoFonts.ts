@@ -46,7 +46,7 @@ let listing: Promise<void> | null = null
 function bytesOf(file: number): Promise<ArrayBuffer> {
    const known = fileBytes.get(file)
    if (known !== undefined) return known
-   const loading = invoke<ArrayBuffer>('typst_echo_spike_font_file', { file })
+   const loading = invoke<ArrayBuffer>('typst_echo_font_file', { file })
    fileBytes.set(file, loading)
    return loading
 }
@@ -61,7 +61,7 @@ async function load(native: NativeEchoFont): Promise<void> {
 }
 
 async function list(): Promise<void> {
-   const natives = await invoke<NativeEchoFont[]>('typst_echo_spike_fonts')
+   const natives = await invoke<NativeEchoFont[]>('typst_echo_fonts')
    await Promise.all(natives.filter(native => !fonts.has(native.id)).map(load))
 }
 

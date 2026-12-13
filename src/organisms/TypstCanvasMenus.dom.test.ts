@@ -964,9 +964,9 @@ describe('the menu from the keyboard', () => {
 describe('the shortcuts on the page', () => {
    it('opens the selection\'s window with Enter, no undo step, where its text is not typed on the page', () => {
       render(invoice())
-      clickRegion('items-table')
+      clickRegion('sticker')
       expect(keyDown(canvas(), { key: 'Enter', code: 'Enter' }).defaultPrevented).toBe(true)
-      expect(editing().editor?.nodeId).toBe('items-table')
+      expect(editing().editor?.nodeId).toBe('stickerText')
       expect(stage.commits).toEqual([])
    })
 
@@ -1049,7 +1049,7 @@ describe('the shortcuts on the page', () => {
       expect(editing().pen).toBe('armed')
       expect(stage.commits).toEqual([])
       act(() => { editing().disarmPen() })
-      clickRegion('items-table')
+      clickRegion('sticker')
       keyDown(canvas(), { key: String.fromCodePoint(0x437), code: 'KeyP' })
       expect(editing().pen).toBe('armed')
    })

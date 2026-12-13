@@ -8,8 +8,8 @@
  */
 
 // -- Type Imports --
-import type { EchoFont } from '../../lib/typst/echoSpike/echoFonts'
-import type { EchoPlan } from '../../lib/typst/echoSpike/echoPlan'
+import type { EchoFont } from '../../lib/typst/echo/echoFonts'
+import type { EchoPlan } from '../../lib/typst/echo/echoPlan'
 import type { PageSurface } from '../../lib/typst/pageImage'
 
 // #########

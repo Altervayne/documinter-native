@@ -26,7 +26,7 @@ import { nodeElementOf } from '../lib/typst/keyboardMenuAnchor'
 import { nodeMenuEntries } from '../lib/typst/nodeMenuEntries'
 import { isOverlayOpen } from '../lib/typst/surfaceKeys'
 import { canvasModeOf } from '../lib/typst/templateMode'
-import { endFieldOf } from '../lib/typst/typableFields'
+import { endFieldOf, startFieldOf } from '../lib/typst/typableFields'
 import { editText } from '../lib/typst/model/textEdits'
 import { typstTextUndoKind } from '../lib/typst/model/undoKinds'
 import { geometryKeyOf, modelFieldOf } from '../lib/typst/pageTextField'
@@ -120,13 +120,21 @@ export function useTypstCanvasKeys({ scrollRef, canvasMenu, isBusy }: CanvasKeys
       return true
    }
 
-   /** Starts typing at the end of the selected node, with `typed` added there when a key typed it; false where the
-    *  node is not typed on the page. */
+   /** Starts typing at the end of the selected node, with `typed` added there when a key typed it, or, from Enter on a
+    *  table, at the start of its first cell; false where the node is not typed on the page. */
    function startTyping(typed: string | null = null): boolean {
       const nodeId = editing.selectedId
-      const field = nodeId === null ? null : endFieldOf(editing.document, nodeId, canvasModeOf(editing.templateMode))
+      const mode = canvasModeOf(editing.templateMode)
+      const start = nodeId === null || typed !== null ? null : startFieldOf(editing.document, nodeId, mode)
+      const field = start ?? (nodeId === null ? null : endFieldOf(editing.document, nodeId, mode))
       if (nodeId === null || field === null) return false
-      editing.startEditing({ nodeId, field, copy: editing.selectedCopy })
+      const target = { nodeId, field, copy: editing.selectedCopy }
+      editing.startEditing(target)
+      const store = editing.textCaret
+      if (start !== null && store !== undefined) {
+         const selection = { anchor: 0, caret: { offset: 0, prefersEnd: false, goalX: null } }
+         store.set({ target, selection, page: editing.selectedPage ?? 0, serial: (store.get()?.serial ?? 0) + 1 })
+      }
       if (typed === null) return true
       editing.commit(typstTextUndoKind(nodeId, field), document => {
          const key = geometryKeyOf(document, nodeId, field)

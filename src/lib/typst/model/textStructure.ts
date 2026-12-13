@@ -2,10 +2,11 @@
  * Enter, Backspace and Delete across the text fields typed on the page: a field split in two at the caret, and a
  * field joined with the one before or after it in the same container. A split keeps the block's kind and settings
  * on both halves, except where Enter leaves the block (the end of a heading, an empty list item, the empty last line
- * of a callout or a quote, a quote's source); a slot and a callout or quote passage take a line break instead. A join
- * keeps the earlier field's block and kind, the later field's runs (marks, chips, text ranges) carried after the
- * seam, a range whose id the earlier block already holds under a fresh one; the placed items anchored to a block that
- * goes move to the block it joined. A join does nothing at a slot's edge, and selects the block that would go instead
+ * of a callout or a quote, a quote's source); a slot, a table cell and a callout or quote passage take a line break
+ * instead. A join keeps the earlier field's block and kind, the later field's runs (marks, chips, text ranges)
+ * carried after the seam, a range whose id the earlier block already holds under a fresh one; the placed items
+ * anchored to a block that goes move to the block it joined. A join does nothing at a slot's or a cell's edge, and
+ * selects the block that would go instead
  * when it carries rules, a data binding or a quote's source. A quote's source never joins its passage: the caret steps
  * across, and an empty source goes. Ids come from the caller, so an operation that runs again mints the same nodes.
  * Framework free.
@@ -14,7 +15,7 @@
 // -- Utils Imports --
 import { mergeRuns, splitInlineContent } from '../../inline'
 import { insertListItemAfter, mutateListItem, unindentListItem } from '../../listItemTree'
-import { isTypableNode } from '../typableFields'
+import { isCellField, isTypableNode } from '../typableFields'
 import { withAttribution } from './inlineFields'
 import { findNode, isIdInUse } from './nodeIndex'
 import { anchoredIndicesIn, canAnchor } from './placedAnchors'
@@ -124,6 +125,8 @@ function contentOf(node: BlockNode, field: TextFieldRef): InlineContent | null {
          const item = isList(node) ? itemOf(node, field.itemId) : null
          return item === null ? null : item.richText ?? []
       }
+      case 'tableHeader': return node.richHeaders?.[field.column] ?? null
+      case 'tableCell':   return node.richRows?.[field.row]?.[field.column] ?? null
       default:            return null
    }
 }
@@ -318,7 +321,7 @@ export function splitTextField(document: TypstDocument, range: SplitRange, ids: 
    const { node, parent, index } = place
    const original = contentOf(node, range.field)
    if (original === null || range.end > lengthOf(original)) return null
-   if (isLineBreak || isSlot(node)) return lineBreak(document, range)
+   if (isLineBreak || isSlot(node) || isCellField(range.field)) return lineBreak(document, range)
    if ([ids.node, ids.list, ids.item].some(id => isIdInUse(document, id))) return null
    const content = spliceInlineContent(original, { offset: range.start, deleteLength: range.end - range.start, insert: '' }) ?? original
    const at: SplitRange = { ...range, end: range.start }
@@ -344,6 +347,7 @@ export function splitTextField(document: TypstDocument, range: SplitRange, ids: 
 // ########
 
 function firstFieldOf(node: BlockNode): TextFieldRef | null {
+   if (node.type === 'table') return null
    if (!isList(node)) return { kind: 'richText' }
    const first = node.items?.[0]
    return first === undefined ? null : { kind: 'listItem', itemId: first.id }
@@ -351,6 +355,7 @@ function firstFieldOf(node: BlockNode): TextFieldRef | null {
 
 /** The field a join into the block lands in: a list's last item, a quote's source when it has one, else its text. */
 function lastFieldOf(node: BlockNode): TextFieldRef | null {
+   if (node.type === 'table') return null
    if (isList(node)) {
       const last = itemsInOrder(node.items ?? []).at(-1)
       return last === undefined ? null : { kind: 'listItem', itemId: last.id }
@@ -475,7 +480,7 @@ function joinAcross(document: TypstDocument, at: FieldAt, step: -1 | 1, newId: (
 
 function joinBeside(document: TypstDocument, at: FieldAt, step: -1 | 1, newId: () => string): JoinOutcome {
    const place = blockAt(document, at.nodeId)
-   if (place === null || isSlot(place.node) || contentOf(place.node, at.field) === null) return NOTHING
+   if (place === null || isSlot(place.node) || isCellField(at.field) || contentOf(place.node, at.field) === null) return NOTHING
    const quote = quoteStep(document, place.node, at.field, step)
    if (quote !== null) return quote
    const inBlock = fieldBeside(place.node, at.field, step)

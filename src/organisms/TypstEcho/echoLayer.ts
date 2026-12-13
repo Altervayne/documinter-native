@@ -1,5 +1,5 @@
 /*
- * The echo spike's layer: while its switch is on, each typed edit (an insert, a deletion, or both) is drawn on a
+ * The echo's layer: while its switch is on, each typed edit (an insert, a deletion, or both) is drawn on a
  * canvas over its page, called by the page's text input in the task of the key itself, right after the field's text
  * and the caret moved, from the shown page image and the shown geometry. While an echo stands, the caret it puts
  * after the edit is published for the page's caret, which draws there in the same frame. A landing counts once both
@@ -7,14 +7,15 @@
  * caret away in the next frame; an older one, while keys are still pending, gets the rest of the edit echoed over it
  * at once, so neither the letters nor the caret step back. Keys typed on after a standing echo that cannot be echoed
  * themselves leave it standing, the caret after it, until a landing draws the rest. Each echo and each landing is
- * traced (echoLog.ts). A developer tool, English only, off by default.
+ * traced while the perf trace is on (echoLog.ts).
  */
 
 // -- Utils Imports --
-import { echoFont, nativeAdvanceEm } from '../../lib/typst/echoSpike/echoFonts'
+import { echoFont, nativeAdvanceEm } from '../../lib/typst/echo/echoFonts'
 import {
    bandDifference, echoCaretOf, echoClasses, echoGate, echoLanding, planEcho, type EchoCaret, type EchoCaretSource, type EchoPlan, type LearnedSetting,
-} from '../../lib/typst/echoSpike/echoPlan'
+} from '../../lib/typst/echo/echoPlan'
+import { isCellFieldKey } from '../../lib/typst/textLeafTable'
 import { printingOfCaret, printingsOf, spliceBetween } from '../../lib/typst/textGeometry'
 import { bandPixels, drawEcho, groundOf, measureInsert, type EchoMeasure, type ImageBand } from './echoCanvas'
 import { logEchoLine, logLanding, points } from './echoLog'
@@ -23,7 +24,7 @@ import { isPerfTraceEnabled, noteTraceSpan } from '../../lib/typst/perfTrace'
 
 // -- Type Imports --
 import type { ClickRegion, FieldGeometry } from '../../lib/typst/compilePreview'
-import type { EchoSpikeMode } from '../../lib/typst/echoSpike/echoSwitch'
+import type { EchoMode } from '../../lib/typst/echo/echoSwitch'
 import type { EditedField } from '../../hooks/useTypstTextEditing'
 
 // #########
@@ -98,7 +99,7 @@ function removeSession(session: EchoSession | null): void {
 // ###########
 
 /** The echo layer of a canvas in `mode`, or null when the switch is off. */
-export function createEchoLayer(mode: EchoSpikeMode): EchoLayer | null {
+export function createEchoLayer(mode: EchoMode): EchoLayer | null {
    if (mode === 'off') return null
    let canvasElement: HTMLElement | null = null
    const canvasOf = (): HTMLElement | null => canvasElement
@@ -239,7 +240,8 @@ export function createEchoLayer(mode: EchoSpikeMode): EchoLayer | null {
       const measure = measureInsert(context, plan, font)
       const nativeEm = nativeAdvanceEm(font, plan.insert)
       const boxes = regions.filter(region => region.id === nodeId && region.page === plan.page)
-      const boxRight = boxes.length === 0 ? null : Math.max(...boxes.map(region => region.x + region.width))
+      // A cell's room ends at its column, which no region of the node tells: its own lines are the only measure.
+      const boxRight = boxes.length === 0 || isCellFieldKey(edited.key) ? null : Math.max(...boxes.map(region => region.x + region.width))
       const gate = echoGate(plan, measure.canvasAdvance, learned.get(key), boxRight)
       const isKerned = plan.insert !== '' && (Math.abs(measure.canvasAdvance - measure.bareAdvance) > 0.01 || Math.abs(measure.glyphX - plan.caretX) > 0.01)
       const classes = echoClasses(plan, shownText, isAccent, isKerned)
@@ -267,7 +269,8 @@ export function createEchoLayer(mode: EchoSpikeMode): EchoLayer | null {
          Object.assign(kept, { plan, measure, band, modelText: edited.modelText, classes, shows: gate.shows })
       }
       setCaret(echoCaretOf(plan, measure.canvasAdvance, key, edited.modelText))
-      if (isPerfTraceEnabled()) noteTraceSpan('key echo', drawMs)
+      if (!isPerfTraceEnabled()) return
+      noteTraceSpan('key echo', drawMs)
       const drawn = session
       const verdict = isCarriedOn && !gate.shows && mode !== 'all' ? `carried on past: ${gate.reason}` : `${gate.shows ? 'shows' : 'holds'}: ${gate.reason}`
       // The frame that shows the echo: from the key to its first animation frame.

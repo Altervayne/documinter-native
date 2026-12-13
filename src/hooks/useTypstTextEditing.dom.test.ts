@@ -21,7 +21,7 @@ import type { OperationResult, TypstDocument } from '../lib/typst/model/types'
 
 // The press gestures of text typed on the page, over a stand-in canvas wired as TypstCanvasEditor wires them: the
 // fixture's paragraph "Bonjour monde" printed on two lines of a page shown at 1 px per pt, "Bonjour " from x 60 in
-// steps of 10 pt at the top 60, "monde" below it at the top 74, with a table beside that is not typed on the page.
+// steps of 10 pt at the top 60, "monde" below it at the top 74, with a raw block beside that is not typed on the page.
 
 declare global {
    var IS_REACT_ACT_ENVIRONMENT: boolean
@@ -31,7 +31,7 @@ const PAGE: TypstPageDescriptor = { hash: 'page-0', widthPt: 600, heightPt: 800 
 
 const REGIONS: ClickRegion[] = [
    { id: 'paragraph', page: 0, x: 60, y: 60, width: 480, height: 30 },
-   { id: 'table', page: 0, x: 60, y: 130, width: 480, height: 80 },
+   { id: 'raw', page: 0, x: 60, y: 130, width: 480, height: 80 },
 ]
 
 const GEOMETRY: FieldGeometry[] = [{
@@ -251,11 +251,11 @@ describe('pressing text typed on the page', () => {
 
    it('leaves a press on text not typed on the page to the page, which selects', () => {
       render()
-      const down = press('table', 100, 150)
+      const down = press('raw', 100, 150)
       expect(down.defaultPrevented).toBe(false)
       expect(stage.editing?.textEditing).toBeNull()
-      expect(stage.editing?.selectedId).toBe('table')
-      expect(find('[data-region-id="table"]').className).not.toContain('cursor-text')
+      expect(stage.editing?.selectedId).toBe('raw')
+      expect(find('[data-region-id="raw"]').className).not.toContain('cursor-text')
    })
 
    it('gives the focus back to the canvas when typing ends', () => {

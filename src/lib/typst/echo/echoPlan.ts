@@ -44,6 +44,11 @@ export interface EchoPlan {
     *  lines, null for a single line. */
    widestRight: number | null
    othersLeft:  number | null
+   /** The right edge of the ink of the line above on the page, null on the page's first line of the field. */
+   aboveRight:  number | null
+   /** Where the line's first word ends: its model offset and its right edge. */
+   firstWordEnd:   number
+   firstWordRight: number
    isLastLine: boolean
    /** The line ends with the widest of its printing while another line follows it: set to the measure. */
    isJustified: boolean
@@ -152,12 +157,16 @@ export function planEcho(printing: FieldPrinting, printings: number, shownText: 
    const widestRight = others.length === 0 ? null : Math.max(...others.map(rightOf))
    const othersLeft = others.length === 0 ? null : Math.min(...others.map(clusters => clusters[0][2]))
    const lineRight = rightOf(ink)
+   const above = place.line === 0 ? [] : inkOf(field.lines[place.line - 1], shownText)
+   const firstSpace = line.clusters.findIndex(([start, end]) => end > start && /^\s$/u.test(shownText.slice(start, end)))
+   const firstWord = (firstSpace === -1 ? line.clusters : line.clusters.slice(0, firstSpace)).filter(([start, end]) => end > start)
    const isLastLine = place.entry === printing.length - 1 && place.line === field.lines.length - 1
    const isJustified = !isLastLine && widestRight !== null && (Math.abs(widestRight - lineRight) < SAME_EDGE_PT || lineRight >= widestRight - HANGING_PT)
    return {
       offset, deleteLength, deletedWidth: deletedEnd.x - place.x, insert, page: field.page, entry: place.entry, lineIndex: place.line, line,
       caretX: place.x, run, before, after: characterAfter(shownText, offset + deleteLength),
-      lineLeft: ink[0]?.[2] ?? place.x, lineRight, widestRight, othersLeft, isLastLine, isJustified,
+      lineLeft: ink[0]?.[2] ?? place.x, lineRight, widestRight, othersLeft, aboveRight: above.length === 0 ? null : rightOf(above),
+      firstWordEnd: firstWord.at(-1)?.[1] ?? offset, firstWordRight: firstWord.length === 0 ? place.x : rightOf(firstWord), isLastLine, isJustified,
       printings, lineCount: printing.reduce((count, entry) => count + entry.lines.length, 0),
    }
 }
@@ -174,11 +183,25 @@ export function echoClasses(plan: EchoPlan, shownText: string, isAccent: boolean
    ]
 }
 
+/** Whether the first word of the line as edited could fit on the line above before `roomRight`, so the compile could
+ *  pull it up: a deletion in it, or a space typed into it, makes it shorter. The space between the two words is left
+ *  out, so a pull up is assumed whenever it might happen. */
+function couldPullUp(plan: EchoPlan, advancePt: number, roomRight: number): boolean {
+   if (plan.aboveRight === null || plan.offset >= plan.firstWordEnd) return false
+   const splitsWord = /\s/u.test(plan.insert)
+   if (plan.deleteLength === 0 && !splitsWord) return false
+   const wordWidth = splitsWord ? plan.caretX - plan.lineLeft : plan.firstWordRight - plan.lineLeft + advancePt - plan.deletedWidth
+   return plan.aboveRight + wordWidth <= roomRight + 1e-6
+}
+
 /**
  * Whether the echo's swap stays invisible, from what is known before the key: the caret's line is the last of the
  * field's only printing, it is not set to the measure, it was seen keeping the glyphs before an edit (or, never
- * seen, it starts where the other lines start), and the line as edited (the insert's advance in, the deleted width
- * out) fits in the room left before the widest other line, else before `boxRight`, the right edge of the node's box.
+ * seen, it starts where the other lines start), its first word cannot pull up onto the line above (whose room runs
+ * to the widest other line or the box, whichever is wider), and the line as edited (the insert's advance in, the
+ * deleted width out) stops one em of the run short of the widest other line, else of `boxRight`, the right edge of
+ * the node's box. The em covers a mark hanging past the measure, which makes the widest line wider than the measure,
+ * and the width the canvas measures the insert at against Typst's own.
  */
 export function echoGate(plan: EchoPlan, advancePt: number, learned: LearnedSetting | undefined, boxRight: number | null): EchoGate {
    if (plan.printings > 1) return { shows: false, reason: 'printed more than once' }
@@ -189,7 +212,8 @@ export function echoGate(plan: EchoPlan, advancePt: number, learned: LearnedSett
    }
    const measureRight = plan.widestRight ?? boxRight
    if (measureRight === null) return { shows: false, reason: 'no measure known' }
-   if (plan.lineRight + advancePt - plan.deletedWidth > measureRight + 1e-6) return { shows: false, reason: 'no room on the line' }
+   if (couldPullUp(plan, advancePt, Math.max(measureRight, boxRight ?? measureRight))) return { shows: false, reason: 'the first word could pull up onto the line above' }
+   if (plan.lineRight + advancePt - plan.deletedWidth > measureRight - plan.run.size + 1e-6) return { shows: false, reason: 'no room on the line' }
    return { shows: true, reason: 'last line with room' }
 }
 

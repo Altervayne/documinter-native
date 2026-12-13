@@ -44,6 +44,11 @@ export function leafFieldOf(key: string): LeafField | null {
    return null
 }
 
+/** Whether a field key names a table cell, whose room is the cell's own and not its node's box. */
+export function isCellFieldKey(key: string): boolean {
+   return leafFieldOf(key)?.kind === 'cell'
+}
+
 /** Every leaf of the map holding source, in map order. */
 export function textLeafTable(map: SourceMap): LeafTableEntry[] {
    return map.leaves

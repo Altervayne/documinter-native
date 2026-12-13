@@ -120,7 +120,7 @@ export interface TypstCompileTimings {
 export type GeometryCluster = [number, number, number, number]
 
 /** One line of a field on a page, in page points: the tallest ascender's top, the baseline, the height down to the
- *  deepest descender, and the clusters from left to right. While the echo spike is on, the runs it was printed
+ *  deepest descender, and the clusters from left to right. While the echo is on, the runs it was printed
  *  with: each one's x and width, font instance id, size in points and fill. */
 export interface GeometryLine {
    top:      number

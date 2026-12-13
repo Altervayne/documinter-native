@@ -3,6 +3,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
 import { createEchoLayer, type EchoLayer } from './echoLayer'
+import { setPerfTraceEnabled } from '../../lib/typst/perfTrace'
 import { textCaretView, type EditedField, type TextCaretState } from '../../hooks/useTypstTextEditing'
 import type { FieldGeometry } from '../../lib/typst/compilePreview'
 import type { TypstDocument } from '../../lib/typst/model/types'
@@ -11,7 +12,7 @@ import type { TypstDocument } from '../../lib/typst/model/types'
 // drawing calls recorded (jsdom has no 2D context) and every glyph 5 pt wide in the echo's font. A landing is the page
 // surface replaced and the field's shown geometry moved, in either order.
 
-vi.mock('../../lib/typst/echoSpike/echoFonts', () => ({
+vi.mock('../../lib/typst/echo/echoFonts', () => ({
    echoFont:        () => ({ weight: 400, cssFamily: 'Echo test' }),
    nativeAdvanceEm: () => null,
 }))
@@ -94,6 +95,7 @@ beforeEach(() => {
 })
 
 afterEach(() => {
+   setPerfTraceEnabled(false)
    layer.dispose()
    document.body.innerHTML = ''
    vi.unstubAllGlobals()
@@ -103,6 +105,20 @@ afterEach(() => {
 // #########
 // # TESTS #
 // #########
+
+describe('the trace lines', () => {
+   it('are written only while the perf trace is on', async () => {
+      const log = vi.spyOn(console, 'log').mockImplementation(() => {})
+      layer.draw(fieldOf('Hello', 'HelloX'), 1)
+      layer.follow(fieldOf('HelloX', 'HelloX'))
+      await settleFrames()
+      expect(log).not.toHaveBeenCalled()
+      setPerfTraceEnabled(true)
+      layer.draw(fieldOf('HelloX', 'HelloXY'), 2)
+      await settleFrames()
+      expect(log).toHaveBeenCalled()
+   })
+})
 
 describe('the caret over the echo', () => {
    it('stands after one echoed key, and after three', () => {
@@ -200,6 +216,7 @@ describe('a burst of keys with compiles landing late', () => {
       layer = gated
       layer.attach(document.body.firstElementChild as HTMLElement)
 
+      setPerfTraceEnabled(true)
       const log = vi.spyOn(console, 'log').mockImplementation(() => {})
       let model = BURST_START
       // What the page shows: its geometry (the shown compile React renders) and the text its pixels print.

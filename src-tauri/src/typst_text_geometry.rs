@@ -11,7 +11,7 @@
 // is kept by the page's visual hash and label signature, with the shape of every leaf it holds (its segments relative
 // to its own start): a page that looks the same but holds a leaf whose text changed elsewhere (a paragraph running on
 // from an earlier page) is walked again, since its offsets moved. With no leaf table nothing is walked or cached.
-// While the echo spike is on (typst_echo_spike.rs), each line also carries the runs it was printed with.
+// While the echo is on (typst_echo.rs), each line also carries the runs it was printed with.
 //
 // Typst gives the spaces that end a line no width: before a soft break it keeps their glyphs with no advance, at the
 // end of a paragraph or before a hard break it prints none. Each one is given the width of a space in the font and
@@ -34,7 +34,7 @@ use typst_layout::PagedDocument;
 
 #[cfg(test)]
 use crate::typst_regions::label_signature;
-use crate::typst_echo_spike;
+use crate::typst_echo;
 use crate::typst_regions::{content_digest, file_id_of, NodeTable};
 use crate::typst_span_index::SpanIndex;
 
@@ -265,8 +265,7 @@ fn serialize_rounded<S: Serializer>(value: &f64, serializer: S) -> Result<S::Ok,
 }
 
 /// One line of a field on a page, in page points: its top (the tallest ascender), its baseline and its height down to
-/// the deepest descender, then its clusters from left to right, and with the echo spike on its runs from left to
-/// right.
+/// the deepest descender, then its clusters from left to right, and with the echo on its runs from left to right.
 #[derive(Debug, Clone, PartialEq, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct GeometryLine {
@@ -355,10 +354,10 @@ pub struct GeometryCache {
 }
 
 impl GeometryCache {
-  /// Readies the cache for the pages of a compile read through `nodes`: a table of another shape, or the echo spike
+  /// Readies the cache for the pages of a compile read through `nodes`: a table of another shape, or the echo
   /// switched since the last walk, drops every page.
   pub(crate) fn prepare(&mut self, nodes: &NodeTable) {
-    let with_runs = typst_echo_spike::is_enabled();
+    let with_runs = typst_echo::is_enabled();
     if self.fingerprint != nodes.fingerprint() || self.with_runs != with_runs {
       self.pages.clear();
       self.fingerprint = nodes.fingerprint();
@@ -394,7 +393,7 @@ pub struct GeometryWalker<'a> {
 
 impl<'a> GeometryWalker<'a> {
   pub fn new(sources: &'a HashMap<FileId, Source>, nodes: &'a NodeTable, leaves: &'a LeafTable) -> Self {
-    Self::with_runs(sources, nodes, leaves, typst_echo_spike::is_enabled())
+    Self::with_runs(sources, nodes, leaves, typst_echo::is_enabled())
   }
 
   pub(crate) fn with_runs(sources: &'a HashMap<FileId, Source>, nodes: &'a NodeTable, leaves: &'a LeafTable, with_runs: bool) -> Self {
@@ -613,7 +612,7 @@ impl<'a> GeometryWalk<'a> {
         Paint::Solid(color) => Some(color.to_hex().to_string()),
         _ => None,
       };
-      self.run = Some(EchoRun { x: 0.0, width: 0.0, font: typst_echo_spike::font_id(&text.font), size: text.size.to_pt(), fill, item: self.items });
+      self.run = Some(EchoRun { x: 0.0, width: 0.0, font: typst_echo::font_id(&text.font), size: text.size.to_pt(), fill, item: self.items });
     }
     let mut pen = Abs::zero();
     // The cluster being built: its field, its model range, its page x and its right edge.
