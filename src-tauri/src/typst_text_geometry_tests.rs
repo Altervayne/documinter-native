@@ -279,6 +279,117 @@ fn walks_a_chip_as_one_unit_inside_running_text() {
 }
 
 // ####################
+// # UNPRINTED SPACES
+// ####################
+// Typst prints no glyph for the spaces ending a line or a paragraph. Each gets a cluster as wide as a space of the
+// line's last glyph, so the caret after it stands after it.
+
+/// Appends spaces to the end of a leaf's last text segment, moving every byte range and segment after it.
+fn append_spaces(bundle: &mut Bundle, node: &str, count: usize) {
+  let leaf_index = bundle.leaves.iter().position(|leaf| leaf.node == node).expect("the leaf exists");
+  let leaf = &bundle.leaves[leaf_index];
+  let file_path = leaf.file.clone();
+  let target = leaf.segments.iter().rposition(|segment| segment.4 == "text").expect("the leaf holds text");
+  let (byte, model_end) = (leaf.segments[target].1, leaf.segments[target].3);
+  let file = bundle.files.iter().position(|file| file.path == file_path).expect("the leaf's file is in the bundle");
+  bundle.files[file].text.insert_str(byte, &" ".repeat(count));
+  for entry in bundle.nodes.iter_mut().filter(|entry| entry.file == file_path) {
+    if entry.start > byte {
+      entry.start += count;
+    }
+    if entry.end >= byte {
+      entry.end += count;
+    }
+  }
+  for (index, leaf) in bundle.leaves.iter_mut().enumerate().filter(|(_, leaf)| leaf.file == file_path) {
+    for (position, segment) in leaf.segments.iter_mut().enumerate() {
+      let is_target = index == leaf_index && position == target;
+      if is_target {
+        segment.1 += count;
+        segment.3 += count;
+        continue;
+      }
+      if segment.0 >= byte {
+        segment.0 += count;
+        segment.1 += count;
+      }
+      if index == leaf_index && position > target && segment.2 >= model_end {
+        segment.2 += count;
+        segment.3 += count;
+      }
+    }
+    if index == leaf_index {
+      if let Some(model) = leaf.model_text.as_mut() {
+        model.push_str(&" ".repeat(count));
+      }
+    }
+  }
+}
+
+#[test]
+fn gives_each_space_ending_a_paragraph_a_space_wide_cluster() {
+  let mut bundle = bundle("letter");
+  append_spaces(&mut bundle, "salutation", 2);
+  let (_pages, fields) = walked(&bundle);
+  let lines: Vec<&GeometryLine> = fields_of(&fields, "salutation").iter().flat_map(|field| field.lines.iter()).collect();
+  assert_eq!(lines.len(), 1, "the salutation prints on one line");
+  let clusters = &lines[0].clusters;
+  let ink_end = clusters.iter().find(|cluster| cluster.1 == 17).map(|cluster| cluster.2 + cluster.3).expect("the comma ends at 17");
+  let space = clusters.iter().find(|cluster| cluster.0 == 7).expect("the space between the words prints").3;
+  let trailing: Vec<&Cluster> = clusters.iter().filter(|cluster| cluster.0 >= 17).collect();
+  assert_eq!(trailing.iter().map(|cluster| (cluster.0, cluster.1)).collect::<Vec<_>>(), vec![(17, 18), (18, 19)], "{clusters:?}");
+  assert!((trailing[0].2 - ink_end).abs() < 1e-9, "the first starts at the comma's end");
+  assert!(space > 1.0 && (trailing[0].3 - space).abs() < 0.01 && (trailing[1].3 - space).abs() < 0.01, "a space wide each: {trailing:?} against {space}");
+  assert!((trailing[1].2 - trailing[0].2 - space).abs() < 0.01, "the second after the first");
+  assert!(round_trip(&bundle, &fields).mismatched.is_empty());
+}
+
+#[test]
+fn gives_the_space_ending_a_wrapped_line_a_cluster_on_that_line() {
+  let bundle = bundle("letter");
+  let (_pages, fields) = walked(&bundle);
+  let model_text = bundle.leaves.iter().find(|leaf| leaf.node == "annexe-p1").and_then(|leaf| leaf.model_text.clone()).expect("a model text");
+  let text: Vec<u16> = model_text.encode_utf16().collect();
+  let lines: Vec<&GeometryLine> = fields_of(&fields, "annexe-p1").iter().flat_map(|field| field.lines.iter()).collect();
+  let measure = lines.iter().flat_map(|line| line.clusters.iter()).map(|cluster| cluster.2 + cluster.3).fold(0.0, f64::max);
+  let mut wrapped_at_space = 0;
+  for pair in lines.windows(2) {
+    let ink = pair[0].clusters.iter().rev().find(|cluster| cluster.1 > cluster.0 && text[cluster.0] != u16::from(b' ')).expect("a line holds ink");
+    if text.get(ink.1) != Some(&u16::from(b' ')) {
+      continue;
+    }
+    wrapped_at_space += 1;
+    let space = pair[0].clusters.iter().find(|cluster| cluster.0 == ink.1).expect("the space has a cluster on the line it ends");
+    assert_eq!(space.1, ink.1 + 1);
+    assert!((space.2 - (ink.2 + ink.3)).abs() < 1e-9 && space.3 >= 0.0 && space.2 + space.3 <= measure + 1e-9, "{space:?} after {ink:?}");
+    assert_eq!(pair[1].clusters.first().map(|cluster| cluster.0), Some(ink.1 + 1), "the next line starts after the space");
+  }
+  assert!(wrapped_at_space > 0, "the paragraph wraps at a space");
+}
+
+#[test]
+fn widens_a_kept_space_and_the_unprinted_one_after_it_up_to_the_measure() {
+  let table = LeafTable::new(vec![LeafEntry { node: "p".into(), field: "body".into(), file: "/main.typ".into(), segments: vec![(0, 6, 0, 6, "text".into())] }]);
+  let leaf = &table.leaves[0];
+  let printed: std::collections::HashSet<usize> = [0, 1, 2, 4, 5].into_iter().collect();
+  let line = |clusters: Vec<Cluster>| GeometryLine {
+    top: 0.0,
+    baseline: 8.0,
+    height: 10.0,
+    clusters,
+    runs: None,
+    tail: LineTail { right: 20.0, space: 2.5, edge: 100.0 },
+  };
+  let clusters = vec![Cluster(0, 1, 10.0, 5.0), Cluster(1, 2, 15.0, 5.0), Cluster(2, 3, 20.0, 0.0)];
+  let mut free = line(clusters.clone());
+  widen_trailing_spaces(&mut free, leaf, "ab  cd", &printed, None);
+  assert_eq!(free.clusters[2..], [Cluster(2, 3, 20.0, 2.5), Cluster(3, 4, 22.5, 2.5)]);
+  let mut set = line(clusters);
+  widen_trailing_spaces(&mut set, leaf, "ab  cd", &printed, Some(21.0));
+  assert_eq!(set.clusters[2..], [Cluster(2, 3, 20.0, 1.0), Cluster(3, 4, 21.0, 0.0)], "the caret stops at the measure");
+}
+
+// ####################
 // # A TYPED WEB ADDRESS
 // ####################
 // The emitter escapes the first slash of `//` (a comment opener), which also keeps Typst from reading a typed URL as

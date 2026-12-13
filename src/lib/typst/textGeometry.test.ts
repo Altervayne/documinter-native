@@ -7,7 +7,7 @@ import {
    printingOfCaret, printingsOf, rebaseBetween, selectionRects, spliceBetween, wordAt, wordStartsOf, type FieldPrinting,
 } from './textGeometry'
 import { typingFixture, type TypingFixtureName } from './typingFixtures'
-import type { FieldGeometry } from './compilePreview'
+import type { FieldGeometry, GeometryCluster, GeometryLine } from './compilePreview'
 
 // The caret lookups held to the geometry the native walk gives the typing fixtures (typst_text_geometry_tests.rs
 // writes it to typing-geometry/captured/, beside each bundle's model texts): the letter's justified paragraphs and
@@ -155,6 +155,42 @@ describe('lines, words and the field', () => {
       const text = modelTexts('memoir-20').get('chapter-1-p2|body') ?? ''
       const after = offsetAtPoint(memoir.fields, field.page, { x: hyphen[2] + hyphen[3], y: (line?.top ?? 0) + 2 }, () => text, 'chapter-1-p2')
       expect(after?.offset).toBe(hyphen[0])
+   })
+})
+
+// "yapping" from x 10 in letters 5 pt wide, then the spaces ending the line as the walk gives them: a cluster each, as
+// wide as a space (2.5 pt), up to the measure.
+const SPACE = 2.5
+
+function spacedLine(spaces: number, top = 0): GeometryLine {
+   const letters: GeometryCluster[] = Array.from({ length: 7 }, (_, index) => [index, index + 1, 10 + index * 5, 5])
+   const trailing: GeometryCluster[] = Array.from({ length: spaces }, (_, index) => [7 + index, 8 + index, 45 + index * SPACE, SPACE])
+   return { top, baseline: top + 8, height: 10, clusters: [...letters, ...trailing] }
+}
+
+function spacedPrinting(lines: GeometryLine[]): FieldPrinting {
+   return [{ page: 0, node: 'p', field: 'body', lines }]
+}
+
+describe('the spaces ending a line', () => {
+   it('draws the caret after a trailing space a space past the last letter, and back once it is deleted', () => {
+      expect(caretRectAt(spacedPrinting([spacedLine(1)]), 7)?.x).toBe(45)
+      expect(caretRectAt(spacedPrinting([spacedLine(1)]), 8)?.x).toBe(45 + SPACE)
+      expect(caretRectAt(spacedPrinting([spacedLine(0)]), 7)?.x).toBe(45)
+   })
+
+   it('steps the caret once per space, and selects their width', () => {
+      const printing = spacedPrinting([spacedLine(2)])
+      expect([7, 8, 9].map(offset => caretRectAt(printing, offset)?.x)).toEqual([45, 45 + SPACE, 45 + 2 * SPACE])
+      expect(selectionRects(printing, { start: 7, end: 9 })).toEqual([{ page: 0, x: 45, top: 0, width: 2 * SPACE, height: 10 }])
+   })
+
+   it('draws the offset after a space ending a wrapped line at the next line\'s start, or after the space at the end', () => {
+      const next: GeometryCluster[] = Array.from({ length: 3 }, (_, index) => [8 + index, 9 + index, 10 + index * 5, 5])
+      const printing = spacedPrinting([spacedLine(1), { top: 12, baseline: 20, height: 10, clusters: next }])
+      expect(caretAt(printing, 8)).toEqual({ entry: 0, line: 1, x: 10 })
+      expect(caretAt(printing, 8, true)).toEqual({ entry: 0, line: 0, x: 45 + SPACE })
+      expect(caretAt(printing, 7)).toEqual({ entry: 0, line: 0, x: 45 })
    })
 })
 

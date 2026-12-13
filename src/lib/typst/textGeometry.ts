@@ -146,8 +146,8 @@ export function caretAt(printing: FieldPrinting, offset: number, prefersEnd = fa
    return ending === undefined ? null : { entry: ending.entry, line: ending.line, x: ending.cluster[2] + ending.cluster[3] }
 }
 
-/** Where the caret of an offset stands, else at the nearest offset the printing places (a trailing space or line
- *  break prints no cluster); null only for a printing with no cluster at all. */
+/** Where the caret of an offset stands, else at the nearest offset the printing places (a line break prints no
+ *  cluster); null only for a printing with no cluster at all. */
 export function caretPlace(printing: FieldPrinting, offset: number, prefersEnd = false): CaretPlace | null {
    const exact = caretAt(printing, offset, prefersEnd)
    if (exact !== null) return exact

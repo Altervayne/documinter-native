@@ -81,6 +81,29 @@ describe('a deletion', () => {
    })
 })
 
+describe('a deleted space ending the line', () => {
+   // "yapping" in letters of ADVANCE pt from x 10, then the spaces ending the line as the walk gives them, 2.5 pt each.
+   const spaced = (spaces: number): FieldGeometry[] => {
+      const line = lineOf(0, 7, 10, 20)
+      for (let index = 0; index < spaces; index += 1) line.clusters.push([7 + index, 8 + index, 45 + index * 2.5, 2.5])
+      return [fieldOf([lineOf(100, 4, 10, 8), line])]
+   }
+
+   it('moves the caret back by the space\'s width', () => {
+      const plan = planEcho(spaced(1), 1, 'yapping ', 'yapping')
+      if (typeof plan === 'string') throw new Error(plan)
+      expect(plan).toMatchObject({ offset: 7, deleteLength: 1, deletedWidth: 2.5, caretX: 45 })
+      expect(echoCaretOf(plan, 0, 'p1|body', 'yapping').rect.x).toBe(45)
+   })
+
+   it('takes one space at a time off two', () => {
+      const plan = planEcho(spaced(2), 1, 'yapping  ', 'yapping ')
+      if (typeof plan === 'string') throw new Error(plan)
+      expect(plan).toMatchObject({ offset: 8, deletedWidth: 2.5, caretX: 47.5 })
+      expect(echoCaretOf(plan, 0, 'p1|body', 'yapping ').rect.x).toBe(47.5)
+   })
+})
+
 describe('echoCaretOf', () => {
    it('puts the caret after one echoed key, on the echo line\'s band', () => {
       const plan = planned(SHOWN + 'e')

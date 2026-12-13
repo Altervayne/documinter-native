@@ -114,7 +114,7 @@ export interface TypstCompileTimings {
 
 /** One glyph cluster of a text field: `[modelStart, modelEnd, x, advance]`, offsets in UTF-16 units of the field's
  *  text, x and advance in page points. Start and end are equal for a glyph standing for no text (an inserted
- *  hyphen). */
+ *  hyphen). Each space ending a line has a cluster as wide as a space, up to the measure, printed or not. */
 export type GeometryCluster = [number, number, number, number]
 
 /** One line of a field on a page, in page points: the tallest ascender's top, the baseline, the height down to the

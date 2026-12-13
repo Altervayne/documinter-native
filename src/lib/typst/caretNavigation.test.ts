@@ -225,6 +225,31 @@ describe('the arrows at a field\'s edge', () => {
    })
 })
 
+describe('the spaces ending a line', () => {
+   // "yapping" in letters 5 pt wide from x 10, then two spaces 2.5 pt wide each, as the walk gives them.
+   const text = 'yapping  '
+   const clusters: [number, number, number, number][] = [
+      ...Array.from({ length: 7 }, (_, index): [number, number, number, number] => [index, index + 1, 10 + index * 5, 5]),
+      [7, 8, 45, 2.5], [8, 9, 47.5, 2.5],
+   ]
+   const printing: FieldPrinting = [{ page: 0, node: 'p', field: 'body', lines: [{ top: 0, baseline: 8, height: 10, clusters }] }]
+   const options = { modelText: text, shownText: text, printing }
+   const drawnX = (selection: CaretSelection): number | undefined => caretAt(printing, selection.caret.offset, selection.caret.prefersEnd)?.x
+
+   it('step the drawn caret across each space with the arrows', () => {
+      const left = moved(press('ArrowLeft', caretOf(9), options))
+      const again = moved(press('ArrowLeft', left, options))
+      expect([drawnX(caretOf(9)), drawnX(left), drawnX(again)]).toEqual([50, 47.5, 45])
+      expect(drawnX(moved(press('ArrowRight', again, options)))).toBe(47.5)
+   })
+
+   it('take End past the spaces and Home back to the line\'s start', () => {
+      const end = moved(press('End', caretOf(2), options))
+      expect([end.caret.offset, drawnX(end)]).toEqual([9, 50])
+      expect(drawnX(moved(press('Home', end, options)))).toBe(10)
+   })
+})
+
 describe('the keys that walk the fields', () => {
    const event = (key: string, init: Partial<Parameters<typeof tabStepOf>[0]> = {}): Parameters<typeof tabStepOf>[0] => ({ key, shiftKey: false, ctrlKey: false, altKey: false, metaKey: false, ...init })
 

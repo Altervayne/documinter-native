@@ -12,6 +12,11 @@
 // to its own start): a page that looks the same but holds a leaf whose text changed elsewhere (a paragraph running on
 // from an earlier page) is walked again, since its offsets moved. With no leaf table nothing is walked or cached.
 // While the echo spike is on (typst_echo_spike.rs), each line also carries the runs it was printed with.
+//
+// Typst gives the spaces that end a line no width: before a soft break it keeps their glyphs with no advance, at the
+// end of a paragraph or before a hard break it prints none. Each one is given the width of a space in the font and
+// size of the line's last glyph (a cluster of its own where no glyph was printed), so a caret after it stands where a
+// word processor draws it; the widths stop at the right edge of the box the line is set in.
 
 use std::collections::hash_map::DefaultHasher;
 use std::collections::HashMap;
@@ -69,6 +74,7 @@ struct Segment {
 struct Leaf {
   node: String,
   field: String,
+  file: FileId,
   start: usize,
   end: usize,
   segments: Vec<Segment>,
@@ -134,7 +140,7 @@ impl LeafTable {
       let identity = hash_of((&entry.node, &entry.field, &entry.file));
       let shape = hash_of(&relative);
       by_file.entry(file).or_default().push(leaves.len());
-      leaves.push(Leaf { node: entry.node, field: entry.field, start, end, segments, identity, shape });
+      leaves.push(Leaf { node: entry.node, field: entry.field, file, start, end, segments, identity, shape });
     }
     for rows in by_file.values_mut() {
       rows.sort_by_key(|&row| leaves[row].start);
@@ -183,6 +189,35 @@ impl Leaf {
       }
       _ => Some((segment.model_start, segment.model_end)),
     }
+  }
+
+  /// The model offsets of the spaces and tabs the leaf's text holds from `offset` on, up to the first other character
+  /// or a non-text segment.
+  fn spaces_from(&self, text: &str, offset: usize) -> Vec<usize> {
+    let mut spaces = Vec::new();
+    let mut units = offset;
+    let first = self.segments.partition_point(|segment| segment.model_end <= offset);
+    for segment in &self.segments[first..] {
+      if segment.kind != SegmentKind::Text || segment.model_start > units {
+        break;
+      }
+      let Some(segment_text) = text.get(segment.source_start..segment.source_end) else {
+        break;
+      };
+      let mut position = segment.model_start;
+      for character in segment_text.chars() {
+        let width = character.len_utf16();
+        if position >= units {
+          if character != ' ' && character != '\t' {
+            return spaces;
+          }
+          spaces.push(position);
+          units = position + width;
+        }
+        position += width;
+      }
+    }
+    spaces
   }
 }
 
@@ -244,6 +279,24 @@ pub struct GeometryLine {
   pub clusters: Vec<Cluster>,
   #[serde(skip_serializing_if = "Option::is_none")]
   pub runs: Option<Vec<EchoRun>>,
+  /// What the walk keeps for the line's unprinted spaces.
+  #[serde(skip)]
+  tail: LineTail,
+}
+
+/// The right edge of a line's last glyph, the advance of a space in that glyph's font and size, and the right edge of
+/// the box the line is set in, all in page points.
+#[derive(Debug, Clone, Copy, PartialEq)]
+struct LineTail {
+  right: f64,
+  space: f64,
+  edge: f64,
+}
+
+impl Default for LineTail {
+  fn default() -> Self {
+    Self { right: f64::NEG_INFINITY, space: 0.0, edge: f64::NEG_INFINITY }
+  }
 }
 
 /// The share of a line one text item printed: its x and width in page points, the font instance's id in the echo
@@ -420,6 +473,11 @@ struct GeometryWalk<'a> {
   /// The run of the text item being walked, when lines carry runs.
   run: Option<EchoRun>,
   items: u64,
+  /// The right edges of the groups around the frame being walked, the page's first.
+  edges: Vec<f64>,
+  /// The advance of a space in the font and size of the text item being walked, and the right edge of its group.
+  space: f64,
+  edge: f64,
 }
 
 impl<'a> GeometryWalk<'a> {
@@ -438,10 +496,14 @@ impl<'a> GeometryWalk<'a> {
       order: Vec::new(),
       run: with_runs.then_some(EchoRun { x: 0.0, width: 0.0, font: 0, size: 0.0, fill: None, item: 0 }),
       items: 0,
+      edges: Vec::new(),
+      space: 0.0,
+      edge: 0.0,
     }
   }
 
   fn page(mut self, frame: &Frame) -> CachedPage {
+    self.edges.push(frame.width().to_pt());
     self.frame(frame, Transform::identity());
     let mut held: Vec<(u64, u64)> = Vec::new();
     let mut fields = Vec::new();
@@ -451,8 +513,14 @@ impl<'a> GeometryWalk<'a> {
       };
       let leaf = &self.leaves.leaves[key.0];
       lines.sort_by(|first, second| first.baseline.total_cmp(&second.baseline));
+      let printed: std::collections::HashSet<usize> = lines.iter().flat_map(|line| line.clusters.iter().map(|cluster| cluster.0)).collect();
+      let text = self.sources.get(&leaf.file).map(|source| source.text());
+      let measure = measure_of(&lines);
       for line in &mut lines {
         line.clusters.sort_by(|first, second| first.2.total_cmp(&second.2));
+        if let Some(text) = text {
+          widen_trailing_spaces(line, leaf, text, &printed, measure);
+        }
         if let Some(runs) = &mut line.runs {
           runs.sort_by(|first, second| first.x.total_cmp(&second.x));
         }
@@ -475,7 +543,12 @@ impl<'a> GeometryWalk<'a> {
           if let Some(copy) = copy {
             self.copies.push(copy);
           }
-          self.frame(&group.frame, item_ts.pre_concat(group.transform));
+          let group_ts = item_ts.pre_concat(group.transform);
+          let left = Point::zero().transform(group_ts).x.to_pt();
+          let right = Point::new(group.frame.width(), Abs::zero()).transform(group_ts).x.to_pt();
+          self.edges.push(left.max(right));
+          self.frame(&group.frame, group_ts);
+          self.edges.pop();
           if copy.is_some() {
             self.copies.pop();
           }
@@ -531,6 +604,9 @@ impl<'a> GeometryWalk<'a> {
     let baseline = Point::zero().transform(ts).y.to_pt();
     let top = Point::new(Abs::zero(), -metrics.ascender.at(text.size)).transform(ts).y.to_pt();
     let bottom = Point::new(Abs::zero(), -metrics.descender.at(text.size)).transform(ts).y.to_pt();
+    let space = text.font.ttf().glyph_index(' ').and_then(|glyph| text.font.x_advance(glyph.0)).map_or(Abs::zero(), |advance| advance.at(text.size));
+    self.space = Point::new(space, Abs::zero()).transform(ts).x.to_pt() - Point::zero().transform(ts).x.to_pt();
+    self.edge = self.edges.last().copied().unwrap_or(f64::INFINITY);
     if self.run.is_some() {
       self.items += 1;
       let fill = match &text.fill {
@@ -586,7 +662,14 @@ impl<'a> GeometryWalk<'a> {
     let line = match lines.iter_mut().position(|line| (line.baseline - baseline).abs() < SAME_BASELINE_PT) {
       Some(index) => &mut lines[index],
       None => {
-        lines.push(GeometryLine { top, baseline, height: bottom - top, clusters: Vec::new(), runs: self.run.as_ref().map(|_| Vec::new()) });
+        lines.push(GeometryLine {
+          top,
+          baseline,
+          height: bottom - top,
+          clusters: Vec::new(),
+          runs: self.run.as_ref().map(|_| Vec::new()),
+          tail: LineTail::default(),
+        });
         lines.last_mut().expect("a line was just added")
       }
     };
@@ -594,6 +677,11 @@ impl<'a> GeometryWalk<'a> {
     line.top = line.top.min(top);
     line.height = line_bottom - line.top;
     line.clusters.push(Cluster(start, end, left, right - left));
+    if right >= line.tail.right {
+      line.tail.right = right;
+      line.tail.space = self.space;
+    }
+    line.tail.edge = line.tail.edge.max(self.edge);
     if let (Some(run), Some(runs)) = (&self.run, &mut line.runs) {
       match runs.iter_mut().find(|known| known.item == run.item) {
         Some(known) => {
@@ -604,6 +692,57 @@ impl<'a> GeometryWalk<'a> {
         None => runs.push(EchoRun { x: left, width: right - left, ..run.clone() }),
       }
     }
+  }
+}
+
+/// How far a hanging hyphen or punctuation mark may stick out past the measure, in points.
+const HANGING_PT: f64 = 3.0;
+
+/// The measure a field's lines on a page are set to, when it has several: the right edge of the narrowest of the lines
+/// reaching to within a hanging mark of the widest, so a mark hanging past it does not count. The box a single line is
+/// set in may be wider than its measure.
+fn measure_of(lines: &[GeometryLine]) -> Option<f64> {
+  if lines.len() < 2 {
+    return None;
+  }
+  let rights: Vec<f64> = lines.iter().map(|line| line.clusters.iter().map(|cluster| cluster.2 + cluster.3).fold(f64::NEG_INFINITY, f64::max)).collect();
+  let widest = rights.iter().copied().fold(f64::NEG_INFINITY, f64::max);
+  rights.into_iter().filter(|right| *right >= widest - HANGING_PT).reduce(f64::min)
+}
+
+/// Gives the spaces ending a line a space's width each, the last ones narrowed to nothing at the right edge of the
+/// line's box or at `measure`: the ones Typst kept with no advance (before a soft break), then the ones it printed no
+/// glyph for, which get a cluster each unless another cluster of the field prints them.
+fn widen_trailing_spaces(line: &mut GeometryLine, leaf: &Leaf, text: &str, printed: &std::collections::HashSet<usize>, measure: Option<f64>) {
+  let is_kept_space = |cluster: &Cluster| cluster.3.abs() < 1e-9 && cluster.1 == cluster.0 + 1 && leaf.spaces_from(text, cluster.0).first() == Some(&cluster.0);
+  let mut kept = line.clusters.len();
+  while kept > 1 && is_kept_space(&line.clusters[kept - 1]) {
+    kept -= 1;
+  }
+  let Some(ink) = kept.checked_sub(1).and_then(|index| line.clusters.get(index)).copied() else {
+    return;
+  };
+  let tail = line.tail;
+  let edge = tail.edge.min(measure.unwrap_or(f64::INFINITY));
+  let widened = |x: f64| (x + tail.space).min(edge).max(x);
+  let mut x = ink.2 + ink.3;
+  for cluster in &mut line.clusters[kept..] {
+    let right = widened(x);
+    *cluster = Cluster(cluster.0, cluster.1, x, right - x);
+    x = right;
+  }
+  let end = line.clusters.last().map_or(ink.1, |cluster| cluster.1);
+  for offset in leaf.spaces_from(text, end) {
+    if printed.contains(&offset) {
+      break;
+    }
+    let right = widened(x);
+    line.clusters.push(Cluster(offset, offset + 1, x, right - x));
+    x = right;
+  }
+  // The spaces are set in the run of the line's last glyph.
+  if let Some(run) = line.runs.as_mut().and_then(|runs| runs.iter_mut().max_by(|first, second| (first.x + first.width).total_cmp(&(second.x + second.width)))) {
+    run.width = run.width.max(x - run.x);
   }
 }
 
