@@ -23,7 +23,7 @@ import { liveFieldOf, resolvedCaretState, textCaretView, useTextCaretState, type
 import { editText, linkText, spliceString, type TextSplice } from '../lib/typst/model/textEdits'
 import { typstTextUndoKind } from '../lib/typst/model/undoKinds'
 import { geometryKeyOf, modelFieldOf } from '../lib/typst/pageTextField'
-import { isPerfTraceEnabled, noteEditOrigin, noteTraceSpan, nowMs, setTracePage } from '../lib/typst/perfTrace'
+import { isPerfTraceEnabled, noteEditOrigin, noteTraceDeletion, noteTraceSpan, nowMs, setTracePage } from '../lib/typst/perfTrace'
 import { spliceBetween, type TextRange } from '../lib/typst/textGeometry'
 import { closesWord, plainTypedText, typingResultOf, urlEndingAt, type TypedUrl } from '../lib/typst/typingInput'
 
@@ -39,6 +39,8 @@ import type { OperationResult } from '../lib/typst/model/types'
 /** The part of the EditContext API the input uses; the DOM types of this build do not carry it. */
 interface PageEditContext extends EventTarget {
    readonly text: string
+   readonly selectionStart: number
+   readonly selectionEnd: number
    updateText:            (start: number, end: number, text: string) => void
    updateSelection:       (start: number, end: number) => void
    updateControlBounds:   (bounds: DOMRect) => void
@@ -167,13 +169,12 @@ export function useTypstTextInput({ store, field: shownField, inputRef, canvasRe
       })
    }
 
-   /** Mirrors the field into the input, outside a composition, which owns the input's text until it ends. */
-   function syncInput(): void {
+   /** Writes a field's text and selection into the input, outside a composition, which owns the input's text until
+    *  it ends. Reads no layout, so a key's task runs it. */
+   function mirrorInput(text: string, selection: CaretSelection): void {
       const element = inputRef.current
       if (element === null || isComposingRef.current) return
-      const state = field === null ? null : resolvedCaretState(field, store.get())
-      const text = field?.modelText ?? ''
-      const { anchor, caret } = state?.selection ?? collapsedAt(0)
+      const { anchor, caret } = selection
       mirrorRef.current = text
       if (element instanceof HTMLTextAreaElement) {
          if (element.value !== text) element.value = text
@@ -183,6 +184,32 @@ export function useTypstTextInput({ store, field: shownField, inputRef, canvasRe
          if (editContext.text !== text) editContext.updateText(0, editContext.text.length, text)
          editContext.updateSelection(anchor, caret.offset)
       }
+   }
+
+   /** Mirrors the field as rendered into the input. */
+   function syncInput(): void {
+      const state = field === null ? null : resolvedCaretState(field, store.get())
+      mirrorInput(field?.modelText ?? '', state?.selection ?? collapsedAt(0))
+   }
+
+   /** The selection the input itself holds, for the trace. */
+   function inputSelection(): string {
+      const element = inputRef.current
+      if (editContext !== null) return `${editContext.selectionStart}-${editContext.selectionEnd} of ${editContext.text.length}`
+      return element instanceof HTMLTextAreaElement ? `${element.selectionStart}-${element.selectionEnd} of ${element.value.length}` : 'none'
+   }
+
+   function caretOf(state: TextCaretState | null): string {
+      return state === null ? 'none' : `${state.selection.anchor}-${state.selection.caret.offset}`
+   }
+
+   /** Traces a deletion: what deleted, the range, the stored caret before, after the input's task and one frame
+    *  later, and the input's own selection at each. */
+   function traceDeletion(source: string, splice: TextSplice, before: TextCaretState | null): void {
+      if (!isPerfTraceEnabled() || splice.deleteLength === 0 || splice.insert.length > 0) return
+      const detail = `${source} ${splice.offset}+${splice.deleteLength} | caret before ${caretOf(before)}`
+      const inTask = `after task ${caretOf(store.get())} input ${inputSelection()}`
+      requestAnimationFrame(() => noteTraceDeletion(`${detail} | ${inTask} | next frame ${caretOf(store.get())} input ${inputSelection()}`))
    }
 
    function originOf(timeStamp: number): number {
@@ -223,6 +250,9 @@ export function useTypstTextInput({ store, field: shownField, inputRef, canvasRe
       if (isTraced) noteTraceSpan('key commit', nowMs() - commitStartedAtMs)
       // A refused edit (a tab that takes none) leaves the field as it was.
       if (touched.length === 0 && stored !== null) store.set({ ...stored, serial: stored.serial + 1 })
+      // The input holds the field as typed at once, not from the render the commit defers.
+      const after = liveField()
+      if (after !== null) mirrorInput(after.modelText, resolvedCaretState(after, store.get()).selection)
       typedEndRef.current = splice.insert.length === 0 ? null : { documentKey, target, offset: caret, text }
    }
 
@@ -256,7 +286,11 @@ export function useTypstTextInput({ store, field: shownField, inputRef, canvasRe
       const result = typingResultOf({ inputType, data }, field.modelText, range)
       if (result === null) return
       event.preventDefault()
-      if (result.kind === 'splice') commitSplice(result.splice, result.caret, event.timeStamp)
+      if (result.kind === 'splice') {
+         const before = store.get()
+         commitSplice(result.splice, result.caret, event.timeStamp)
+         traceDeletion(inputType, result.splice, before)
+      }
       // Enter adds nothing to the field itself; it closes a URL as a space does.
       else if (result.kind === 'paragraph') linkBeforeCaret(state)
    }
@@ -297,7 +331,9 @@ export function useTypstTextInput({ store, field: shownField, inputRef, canvasRe
       }
       mirrorRef.current = next
       const insert = plainTypedText(splice.insert)
+      const before = store.get()
       commitSplice({ ...splice, insert }, splice.offset + insert.length, timeStamp)
+      traceDeletion('input text', { ...splice, insert }, before)
    })
 
    const onCompositionEnd = useEffectEvent((event: Event) => {
@@ -321,7 +357,9 @@ export function useTypstTextInput({ store, field: shownField, inputRef, canvasRe
       const update = event as TextUpdateEvent
       const splice = { offset: update.updateRangeStart, deleteLength: update.updateRangeEnd - update.updateRangeStart, insert: plainTypedText(update.text) }
       mirrorRef.current = editContext.text
+      const before = store.get()
       commitSplice(splice, splice.offset + splice.insert.length, event.timeStamp)
+      traceDeletion('textupdate', splice, before)
    })
 
    const onCharacterBounds = useEffectEvent((event: Event) => {

@@ -318,6 +318,11 @@ export function noteTraceResync(what: string): void {
    if (isPerfTraceEnabled()) console.log(`[typst-perf] resync: ${what}`)
 }
 
+/** Logs a deletion typed on the page: its range and the caret around it. */
+export function noteTraceDeletion(detail: string): void {
+   if (isPerfTraceEnabled()) console.log(`[typst-perf] deletion: ${detail}`)
+}
+
 /** Notes one piece of main thread work named `name` that took `durationMs`, for the `spans` of the next line. Callers
  *  check isPerfTraceEnabled before timing anything. */
 export function noteTraceSpan(name: string, durationMs: number): void {
