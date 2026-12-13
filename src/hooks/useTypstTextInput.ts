@@ -2,21 +2,22 @@
  * What the page's text input does with what it receives. Where the webview has an EditContext the input element
  * carries one, else it is the hidden textarea; either mirrors the field's text and selection, so an input method
  * reads them. Text reaches the field through input events alone, never from a keydown: each `beforeinput` is
- * cancelled and turned into one splice (typingInput.ts), committed through the one commit path in the input's own
- * task, and the caret is written after it. A composition's preedit stays off the field until it ends; the selection
- * it replaces goes at its start. Copy and cut take the selection as plain text, paste puts plain text in with the
- * marks of the text before the caret, and a URL takes its link once a typed space or Enter closes it, or the caret
- * leaves its field.
+ * cancelled and turned into one splice (typingInput.ts). In the input's own task the splice goes into the caret
+ * store as the field's text as typed, with the caret after it, the echo is drawn from it, and it is committed
+ * through the one commit path with its render deferred: the commit records the undo step and starts the compile
+ * ahead of React, which renders the keys typed meanwhile after the next paint. A composition's preedit stays off
+ * the field until it ends; the selection it replaces goes at its start. Copy and cut take the selection as plain
+ * text, paste puts plain text in with the marks of the text before the caret, and a URL takes its link once a typed
+ * space or Enter closes it, or the caret leaves its field.
  */
 
 // -- React Imports --
 import { useEffect, useEffectEvent, useLayoutEffect, useRef, useState } from 'react'
-import { flushSync } from 'react-dom'
 import type { RefObject } from 'react'
 
 // -- Context / Hook Imports --
 import { useTypstEditing, type TypstTextEditing } from '../contexts/TypstEditingContext'
-import { resolvedCaretState, textCaretView, useTextCaretState, type EditedField, type TextCaretState, type TextCaretStore } from './useTypstTextEditing'
+import { liveFieldOf, resolvedCaretState, textCaretView, useTextCaretState, type EditedField, type TextCaretState, type TextCaretStore } from './useTypstTextEditing'
 
 // -- Utils Imports --
 import { editText, linkText, spliceString, type TextSplice } from '../lib/typst/model/textEdits'
@@ -27,6 +28,7 @@ import { spliceBetween, type TextRange } from '../lib/typst/textGeometry'
 import { closesWord, plainTypedText, typingResultOf, urlEndingAt, type TypedUrl } from '../lib/typst/typingInput'
 
 // -- Type Imports --
+import type { EchoLayer } from '../organisms/EchoSpike/echoLayer'
 import type { CaretSelection } from '../lib/typst/caretNavigation'
 import type { OperationResult } from '../lib/typst/model/types'
 
@@ -63,6 +65,8 @@ interface TextInputOptions {
    canvasRef:   RefObject<HTMLElement | null>
    /** The open tab's key: a link is never committed into another tab's document. */
    documentKey: string
+   /** The echo spike's layer, drawn in the key's task; null with the spike off. */
+   echo?:       EchoLayer | null
 }
 
 /** Where text was typed last: its field, the caret after it and the field's text then. */
@@ -115,7 +119,7 @@ function withLink(edited: OperationResult, target: TypstTextEditing, url: TypedU
 // # HOOK #
 // ########
 
-export function useTypstTextInput({ store, field, inputRef, canvasRef, documentKey }: TextInputOptions): TypstTextInputControls {
+export function useTypstTextInput({ store, field: shownField, inputRef, canvasRef, documentKey, echo = null }: TextInputOptions): TypstTextInputControls {
    const editing = useTypstEditing()
    const [editContext] = useState(() => (EDIT_CONTEXT === undefined ? null : new EDIT_CONTEXT()))
    // The field's text as the input holds it, which a composition's result is measured against.
@@ -125,9 +129,17 @@ export function useTypstTextInput({ store, field, inputRef, canvasRef, documentK
    // break.
    const keyDownRef = useRef<{ timeStamp: number; isPlainEnter: boolean } | null>(null)
    const typedEndRef = useRef<TypedEnd | null>(null)
-   const targetKey = field === null ? null : JSON.stringify(field.target)
+   const targetKey = shownField === null ? null : JSON.stringify(shownField.target)
    // Renders on every caret move, so the input mirrors the selection and stands on the caret.
-   useTextCaretState(store)
+   const caretState = useTextCaretState(store)
+   // The field with its text as typed: what every splice, the mirror of the input and the echo read.
+   const field = shownField === null ? null : liveFieldOf(shownField, caretState)
+   useLayoutEffect(() => { echo?.follow(field) })
+
+   /** The field as it stands now, keys typed in this task included. */
+   function liveField(): EditedField | null {
+      return shownField === null ? null : liveFieldOf(shownField, store.get())
+   }
 
    function reposition(): void {
       const element = inputRef.current
@@ -165,40 +177,49 @@ export function useTypstTextInput({ store, field, inputRef, canvasRef, documentK
       return origin
    }
 
-   /** Commits one splice of the field, with the link of a URL it closes, and puts the caret at `caret`. Rendered in the
-    *  input's own task: an EditContext update is no discrete event to React, so its render would wait for a task. */
+   /** Commits one splice of the field, with the link of a URL it closes, and puts the caret at `caret`. In this order,
+    *  all in the input's task: the field's text as typed and the caret go into the store, the echo is drawn from them,
+    *  and the commit records the undo step and starts the compile ahead; React renders the edit after the next paint,
+    *  with the keys typed meanwhile, so no render runs in a key's task. */
    function commitSplice(splice: TextSplice, caret: number, timeStamp: number, coalesce = true): void {
-      if (field === null) return
-      const { target, modelText } = field
-      const state = resolvedCaretState(field, store.get())
+      const live = liveField()
+      if (live === null || shownField === null) return
+      const { target, modelText } = live
+      const stored = store.get()
+      const state = resolvedCaretState(live, stored)
+      const text = spliceString(modelText, splice)
+      if (text === null) return
       const url = closesWord(splice.insert) ? urlEndingAt(modelText, splice.offset) : null
       const origin = originOf(timeStamp)
       if (isPerfTraceEnabled()) noteEditOrigin(origin)
+      store.set({ target, selection: collapsedAt(caret), page: state.page, serial: state.serial + 1, typed: { text, over: shownField.document } })
+      const typedField = liveFieldOf(shownField, store.get())
+      echo?.draw(typedField, origin)
       // The page the caret is drawn on: a field that moved pages is traced where it now prints.
-      setTracePage(textCaretView(field, state).caret?.page ?? state.page)
-      flushSync(() => {
-         editing.commit(
-            typstTextUndoKind(target.nodeId, target.field),
-            document => withLink(editText(document, { nodeId: target.nodeId, field: target.field, splice }), target, url),
-            coalesce ? undefined : { coalesce: false },
-         )
-         store.set({ target, selection: collapsedAt(caret), page: state.page, serial: state.serial + 1 })
-      })
-      const text = spliceString(modelText, splice)
-      typedEndRef.current = splice.insert.length === 0 || text === null ? null : { documentKey, target, offset: caret, text }
+      setTracePage(textCaretView(typedField, store.get()).caret?.page ?? state.page)
+      const touched = editing.commit(
+         typstTextUndoKind(target.nodeId, target.field),
+         document => withLink(editText(document, { nodeId: target.nodeId, field: target.field, splice }), target, url),
+         coalesce ? { defersRender: true } : { coalesce: false, defersRender: true },
+      )
+      // A refused edit (a tab that takes none) leaves the field as it was.
+      if (touched.length === 0 && stored !== null) store.set({ ...stored, serial: stored.serial + 1 })
+      typedEndRef.current = splice.insert.length === 0 ? null : { documentKey, target, offset: caret, text }
    }
 
    /** Links the URL just before a collapsed caret, the way a typed space would. */
    function linkBeforeCaret(state: TextCaretState): void {
-      if (field === null) return
+      const live = liveField()
+      if (live === null) return
       const range = selectedRange(state)
-      const url = range.start === range.end ? urlEndingAt(field.modelText, range.start) : null
+      const url = range.start === range.end ? urlEndingAt(live.modelText, range.start) : null
       if (url === null) return
-      const { target } = field
-      editing.commit(typstTextUndoKind(target.nodeId, target.field), document => linkText(document, target.nodeId, target.field, url.range.start, url.range.end, url.href))
+      const { target } = live
+      editing.commit(typstTextUndoKind(target.nodeId, target.field), document => linkText(document, target.nodeId, target.field, url.range.start, url.range.end, url.href), { defersRender: true })
    }
 
    const onBeforeInput = useEffectEvent((event: InputEvent) => {
+      const field = liveField()
       if (field === null) {
          event.preventDefault()
          return
@@ -223,6 +244,7 @@ export function useTypstTextInput({ store, field, inputRef, canvasRef, documentK
    const onCompositionStart = useEffectEvent(() => {
       isComposingRef.current = true
       reposition()
+      const field = liveField()
       if (field === null) return
       const range = selectedRange(resolvedCaretState(field, store.get()))
       if (range.start === range.end) return
@@ -247,6 +269,7 @@ export function useTypstTextInput({ store, field, inputRef, canvasRef, documentK
 
    const onCompositionEnd = useEffectEvent((event: Event) => {
       isComposingRef.current = false
+      echo?.noteComposed()
       const element = inputRef.current
       const next = editContext?.text ?? (element instanceof HTMLTextAreaElement ? element.value : mirrorRef.current)
       commitInputText(next, event.timeStamp)
@@ -261,7 +284,7 @@ export function useTypstTextInput({ store, field, inputRef, canvasRef, documentK
    })
 
    const onTextUpdate = useEffectEvent((event: Event) => {
-      if (isComposingRef.current || editContext === null || field === null) return
+      if (isComposingRef.current || editContext === null || shownField === null) return
       const update = event as TextUpdateEvent
       const splice = { offset: update.updateRangeStart, deleteLength: update.updateRangeEnd - update.updateRangeStart, insert: plainTypedText(update.text) }
       mirrorRef.current = editContext.text
@@ -275,12 +298,17 @@ export function useTypstTextInput({ store, field, inputRef, canvasRef, documentK
    })
 
    const onKey = useEffectEvent((event: KeyboardEvent) => {
-      if (event.type === 'keyup') keyDownRef.current = null
-      else keyDownRef.current = { timeStamp: event.timeStamp, isPlainEnter: isPlainEnter(event) }
+      if (event.type === 'keyup') {
+         keyDownRef.current = null
+         return
+      }
+      keyDownRef.current = { timeStamp: event.timeStamp, isPlainEnter: isPlainEnter(event) }
+      echo?.noteKey(event)
    })
 
    const onClipboard = useEffectEvent((event: ClipboardEvent) => {
       const element = inputRef.current
+      const field = liveField()
       if (field === null || element === null || element.ownerDocument.activeElement !== element) return
       event.preventDefault()
       const range = selectedRange(resolvedCaretState(field, store.get()))

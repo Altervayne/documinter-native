@@ -13,6 +13,7 @@
 use std::collections::{HashMap, HashSet};
 use std::ops::Range;
 use std::path::PathBuf;
+use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::{Arc, Mutex, MutexGuard, OnceLock};
 use std::time::{Instant, SystemTime, UNIX_EPOCH};
 
@@ -27,9 +28,9 @@ use typst_layout::PagedDocument;
 use typst_svg::SvgOptions;
 
 use crate::lock_recovery::lock_or_reset;
-use crate::typst_page_delta::{page_delta, PageData, WalkCaches};
-use crate::typst_pages::{cache_page_png, remember_hashed_pages, visual_hash, PageDescriptor};
-use crate::typst_preview_session::{preview_sessions, FileUpdate, PreviewSessions, SessionRefusal};
+use crate::typst_page_delta::{page_delta, FieldData, HeldKeys, PageData, WalkCaches};
+use crate::typst_pages::{cache_page_png, remember_hashed_pages, visual_hashes, PageDescriptor};
+use crate::typst_preview_session::{preview_sessions, FileUpdate, PreviewSessions, SessionRefusal, TablePatch, Tables};
 use crate::typst_regions::{ClickRegion, NodeEntry, NodeTable};
 use crate::typst_text_geometry::{FieldGeometry, LeafEntry, LeafTable};
 
@@ -52,10 +53,15 @@ pub(crate) const INTER_ITALIC_FONT: &[u8] = include_bytes!("../fonts/Inter-Itali
 pub(crate) const MONO_FONT: &[u8] = include_bytes!("../fonts/JetBrainsMono[wght].ttf");
 pub(crate) const MATH_FONT: &[u8] = include_bytes!("../fonts/NewCMMath-Regular.otf");
 
-/// How many compiles a memoized result survives before comemo evicts it, bounding memory while preserving the
-/// warm world's incremental reuse: a fresh edit reuses the previous compile's memoized work (font loading,
-/// unchanged blocks, per-page layout), so it recompiles only what changed instead of the whole document.
-const COMEMO_EVICT_MAX_AGE: usize = 16;
+/// How many evictions a memoized result survives unused before comemo drops it, bounding memory while preserving
+/// the warm world's incremental reuse: a fresh edit reuses the previous compile's memoized work (font loading,
+/// unchanged blocks, per-page layout), so it recompiles only what changed instead of the whole document. With an
+/// eviction every `COMPILES_PER_EVICTION` compiles, a result survives about 16 compiles.
+const COMEMO_EVICT_MAX_AGE: usize = 4;
+
+/// How many compiles run between two evictions. An eviction walks the whole memo cache (a few ms on a long
+/// document), so it is not paid on every keystroke, and a preview compile pays it after its response has gone.
+const COMPILES_PER_EVICTION: usize = 4;
 
 /// The virtual path of the main source. Every path keeps one stable `FileId` across edits, which is what lets
 /// comemo validate and reuse the previous compile's work.
@@ -264,10 +270,18 @@ pub struct TypstCompileResult<Page> {
   #[serde(skip_serializing_if = "Vec::is_empty")]
   pub page_data: Vec<PageData>,
   #[serde(skip_serializing_if = "Vec::is_empty")]
+  pub field_data: Vec<FieldData>,
+  #[serde(skip_serializing_if = "Vec::is_empty")]
   pub resync: Vec<String>,
+  /// The table patch did not apply: the result compiled nothing, and the next request sends the tables in full.
+  #[serde(skip_serializing_if = "std::ops::Not::not")]
+  pub tables_resync: bool,
   pub timings: CompileTimings,
   #[serde(skip)]
   pub page_png: Option<Arc<Vec<u8>>>,
+  /// The memo cache is due an eviction (see `evict_memo`), which the preview command runs once it has answered.
+  #[serde(skip)]
+  pub evicts_memo: bool,
 }
 
 /// One compiler diagnostic and where it points: the file's virtual path, the UTF-8 byte range in it, the 1-based
@@ -325,21 +339,32 @@ pub struct PriorityPage {
   pub milli: u32,
 }
 
-/// A live preview compile as the frontend sends it: its session, its files as full texts or splices, the node table,
-/// the leaf table when the text fields are wanted, the priority page when one is, and the page keys whose boxes and
-/// fields the frontend holds.
-#[derive(Debug, Deserialize)]
+/// A live preview compile as the frontend sends it: its session, its files as full texts or splices, the node table
+/// and the leaf table (the leaf table when the text fields are wanted) in full or as `table_patch`, a patch of the
+/// tables the session holds (see typst_preview_session.rs), the version the session keeps them under, the priority
+/// page when one is, the page keys and field keys the frontend holds, and the pages whose fields it asks for (every
+/// page when `None`).
+#[derive(Debug, Default, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct PreviewRequest {
   pub session: String,
   pub files: Vec<FileUpdate>,
+  #[serde(default)]
   pub nodes: Vec<NodeEntry>,
   #[serde(default)]
   pub leaves: Option<Vec<LeafEntry>>,
   #[serde(default)]
+  pub tables_version: u64,
+  #[serde(default)]
+  pub table_patch: Option<TablePatch>,
+  #[serde(default)]
   pub priority_page: Option<PriorityPage>,
   #[serde(default)]
   pub held: Vec<String>,
+  #[serde(default)]
+  pub held_fields: Vec<String>,
+  #[serde(default)]
+  pub field_pages: Option<Vec<usize>>,
 }
 
 // ####################
@@ -347,28 +372,51 @@ pub struct PreviewRequest {
 // ####################
 
 /// A compile's outcome with the sources it ran on (cheap shared clones, so the lock is released before spans are
-/// read) and the milliseconds it took, timed after the lock is taken so a wait behind another compile does not
-/// count.
+/// read), the milliseconds it took, timed after the lock is taken so a wait behind another compile does not count,
+/// and whether the memo cache is due an eviction.
 struct Compiled {
   warned: Warned<SourceResult<PagedDocument>>,
   compile_ms: f64,
   sources: HashMap<FileId, Source>,
+  eviction_due: bool,
 }
 
-/// Compiles through the persistent warm world: `set` swaps the sources in, then the compile runs and aged memo
-/// entries are evicted. The one place a compile happens, so the previews and the PDF export share it and keep the
-/// cache warm together. A refused set leaves the world untouched.
+static COMPILES_SINCE_EVICTION: AtomicUsize = AtomicUsize::new(0);
+
+/// Counts a compile, true once every `COMPILES_PER_EVICTION` of them.
+fn count_compile_for_eviction() -> bool {
+  let count = COMPILES_SINCE_EVICTION.fetch_add(1, Ordering::Relaxed) + 1;
+  if count < COMPILES_PER_EVICTION {
+    return false;
+  }
+  COMPILES_SINCE_EVICTION.store(0, Ordering::Relaxed);
+  true
+}
+
+/// Drops the memoized results no recent compile used. comemo guards its caches itself, so this may run beside a
+/// compile; that compile only finds fewer results to reuse.
+pub fn evict_memo() {
+  comemo::evict(COMEMO_EVICT_MAX_AGE);
+}
+
+/// Compiles through the persistent warm world: `set` swaps the sources in, then the compile runs. The one place a
+/// compile happens, so the previews and the PDF export share it and keep the cache warm together. A refused set
+/// leaves the world untouched. The caller evicts when the compile says an eviction is due.
 fn compile_with(set: impl FnOnce(&mut CompileWorld) -> Result<(), String>) -> Result<Compiled, String> {
   let mut world = lock_world(compile_world());
   let started = Instant::now();
   set(&mut world)?;
   let warned = typst::compile::<PagedDocument>(&*world);
-  comemo::evict(COMEMO_EVICT_MAX_AGE);
-  Ok(Compiled { warned, compile_ms: elapsed_ms(started), sources: world.sources.clone() })
+  Ok(Compiled { warned, compile_ms: elapsed_ms(started), sources: world.sources.clone(), eviction_due: count_compile_for_eviction() })
 }
 
+/// A compile of full texts, evicting at once when an eviction is due.
 fn compile_files(files: &[SourceFile]) -> Result<Compiled, String> {
-  compile_with(|world| world.set_files(files))
+  let compiled = compile_with(|world| world.set_files(files))?;
+  if compiled.eviction_due {
+    evict_memo();
+  }
+  Ok(compiled)
 }
 
 fn main_only(source: &str) -> Vec<SourceFile> {
@@ -397,9 +445,12 @@ fn refused<Page>(message: String) -> TypstCompileResult<Page> {
     text_geometry: Vec::new(),
     page_keys: Vec::new(),
     page_data: Vec::new(),
+    field_data: Vec::new(),
     resync: Vec::new(),
+    tables_resync: false,
     timings: CompileTimings::default(),
     page_png: None,
+    evicts_memo: false,
   }
 }
 
@@ -421,6 +472,7 @@ pub fn compile_source_to_svg(source: &str) -> TypstCompileResult<String> {
       text_geometry: Vec::new(),
       page_keys: Vec::new(),
       page_data: Vec::new(),
+      field_data: Vec::new(),
       render_ms: elapsed_ms(started),
       regions_ms: 0.0,
       geometry_ms: None,
@@ -462,15 +514,16 @@ pub fn compile_files_to_preview_with_priority(
   priority: Option<PriorityPage>,
 ) -> TypstCompileResult<PageDescriptor> {
   let files = files.iter().map(|file| FileUpdate { path: file.path.clone(), version: 0, text: Some(file.text.clone()), splice: None }).collect();
-  let request = PreviewRequest { session: TEST_SESSION.to_string(), files, nodes, leaves: Some(leaves), priority_page: priority, held: Vec::new() };
+  let request = PreviewRequest { session: TEST_SESSION.to_string(), files, nodes, leaves: Some(leaves), priority_page: priority, ..PreviewRequest::default() };
   let mut result = compile_preview(request);
   let by_key: HashMap<&str, &PageData> = result.page_data.iter().map(|data| (data.key.as_str(), data)).collect();
+  let fields: HashMap<&str, &FieldGeometry> = result.field_data.iter().map(|data| (data.key.as_str(), &data.geometry)).collect();
   let (mut click_map, mut text_geometry) = (Vec::new(), Vec::new());
   for (index, key) in result.page_keys.iter().enumerate() {
     let data = by_key[key.as_str()];
     click_map.extend(data.regions.iter().cloned().map(|region| ClickRegion { page: index, ..region }));
-    if let Some(geometry) = &data.geometry {
-      text_geometry.extend(geometry.iter().cloned().map(|field| FieldGeometry { page: index, ..field }));
+    for field_key in data.fields.iter().flatten() {
+      text_geometry.push(FieldGeometry { page: index, ..fields[field_key.as_str()].clone() });
     }
   }
   result.click_map = click_map;
@@ -489,7 +542,7 @@ pub fn compile_preview(request: PreviewRequest) -> TypstCompileResult<PageDescri
 
 /// The live preview compile of a request through the sessions of `sessions`.
 pub fn compile_preview_in(sessions: &PreviewSessions, request: PreviewRequest) -> TypstCompileResult<PageDescriptor> {
-  let PreviewRequest { session, files, nodes, leaves, priority_page, held } = request;
+  let PreviewRequest { session, files, nodes, leaves, tables_version, table_patch, priority_page, held, held_fields, field_pages } = request;
   let started = Instant::now();
   let prepared = match sessions.prepare(&session, &files) {
     Ok(prepared) => prepared,
@@ -498,6 +551,13 @@ pub fn compile_preview_in(sessions: &PreviewSessions, request: PreviewRequest) -
       let message = format!("the preview session needs the full text of {}", paths.join(", "));
       return TypstCompileResult { resync: paths, ..refused(message) };
     }
+  };
+  // A file sent in full moved its ranges in a way no splice says, so only a request of splices can patch the tables.
+  let is_patch_placeable = table_patch.is_none() || files.iter().all(|file| file.text.is_none());
+  let tables = if is_patch_placeable { sessions.tables(&session, tables_version, Tables { nodes, leaves }, table_patch, &prepared.edits) } else { None };
+  let Some(Tables { nodes, leaves }) = tables else {
+    let message = "the preview session needs the full node and leaf tables".to_string();
+    return TypstCompileResult { tables_resync: true, ..refused(message) };
   };
   let prepare_ms = elapsed_ms(started);
   let caches = prepared.caches;
@@ -508,10 +568,15 @@ pub fn compile_preview_in(sessions: &PreviewSessions, request: PreviewRequest) -
   compiled.compile_ms += prepare_ms;
   let table = NodeTable::new(nodes);
   let leaf_table = leaves.map(LeafTable::new).filter(|table| !table.is_empty());
-  let held: HashSet<String> = held.into_iter().collect();
-  finish(compiled, &table, |document, sources| {
+  let held = HeldKeys {
+    pages: held.into_iter().collect(),
+    fields: held_fields.into_iter().collect(),
+    field_pages: field_pages.map(|pages| pages.into_iter().collect()),
+  };
+  let eviction_due = compiled.eviction_due;
+  let result = finish(compiled, &table, |document, sources| {
     let render_started = Instant::now();
-    let hashes: Vec<u128> = document.pages().iter().map(visual_hash).collect();
+    let hashes = visual_hashes(document);
     let pages = remember_hashed_pages(document, &hashes);
     let render_ms = elapsed_ms(render_started);
     // A walk cut short by a panic can leave a half-walked page in the caches.
@@ -529,12 +594,14 @@ pub fn compile_preview_in(sessions: &PreviewSessions, request: PreviewRequest) -
       text_geometry: Vec::new(),
       page_keys: delta.keys,
       page_data: delta.data,
+      field_data: delta.fields,
       render_ms,
       regions_ms: delta.regions_ms,
       geometry_ms: delta.geometry_ms,
       image,
     }
-  })
+  });
+  TypstCompileResult { evicts_memo: eviction_due, ..result }
 }
 
 /// What a compiled document gave: its pages, its node boxes and text fields (or their page delta), the priority
@@ -545,6 +612,7 @@ struct LaidOut<Page> {
   text_geometry: Vec<FieldGeometry>,
   page_keys: Vec<String>,
   page_data: Vec<PageData>,
+  field_data: Vec<FieldData>,
   render_ms: f64,
   regions_ms: f64,
   geometry_ms: Option<f64>,
@@ -558,11 +626,11 @@ fn finish<Page>(
   table: &NodeTable,
   pages_of: impl FnOnce(&PagedDocument, &HashMap<FileId, Source>) -> LaidOut<Page>,
 ) -> TypstCompileResult<Page> {
-  let Compiled { warned: Warned { output, warnings: warning_diagnostics }, compile_ms, sources } = compiled;
+  let Compiled { warned: Warned { output, warnings: warning_diagnostics }, compile_ms, sources, .. } = compiled;
   let warnings = diagnostic_messages(&warning_diagnostics);
   match output {
     Ok(document) => {
-      let LaidOut { pages, click_map, text_geometry, page_keys, page_data, render_ms, regions_ms, geometry_ms, image } = pages_of(&document, &sources);
+      let LaidOut { pages, click_map, text_geometry, page_keys, page_data, field_data, render_ms, regions_ms, geometry_ms, image } = pages_of(&document, &sources);
       let diagnostics = locate_diagnostics(&sources, table, &warning_diagnostics);
       let (page_png, image_ms) = match image {
         Some((bytes, image_ms)) => (bytes, Some(image_ms)),
@@ -579,9 +647,12 @@ fn finish<Page>(
         text_geometry,
         page_keys,
         page_data,
+        field_data,
         resync: Vec::new(),
+        tables_resync: false,
         timings,
         page_png,
+        evicts_memo: false,
       }
     }
     Err(error_diagnostics) => {
@@ -789,7 +860,8 @@ pub fn preview_response_body(result: &TypstCompileResult<PageDescriptor>) -> Res
 /// of the text fields' geometry (when `leaves` is sent), diagnostics, and the image of `priority_page` when one is
 /// asked for (see `preview_response_body`). Every other page image is left to the `typstpage` URI scheme. The
 /// request arrives as the raw IPC body, its JSON, which the frontend serializes once and measures. Runs on the
-/// blocking pool, and fails like `compile_typst_to_svg`.
+/// blocking pool, and fails like `compile_typst_to_svg`. A memo eviction the compile made due runs once the response
+/// is on its way.
 #[tauri::command]
 pub async fn compile_typst_preview(request: tauri::ipc::Request<'_>) -> Result<tauri::ipc::Response, String> {
   let entered_at_ms = wall_clock_ms();
@@ -802,10 +874,15 @@ pub async fn compile_typst_preview(request: tauri::ipc::Request<'_>) -> Result<t
     let mut result = compile_preview(request);
     result.timings.entered_at_ms = entered_at_ms;
     result.timings.exited_at_ms = wall_clock_ms();
-    preview_response_body(&result)
+    preview_response_body(&result).map(|body| (body, result.evicts_memo))
   })
     .await
     .map_err(|join_error| join_error.to_string())??;
+  let (body, evicts_memo) = body;
+  // Off the keystroke's path: the eviction runs while the response travels.
+  if evicts_memo {
+    tauri::async_runtime::spawn_blocking(evict_memo);
+  }
   Ok(tauri::ipc::Response::new(body))
 }
 

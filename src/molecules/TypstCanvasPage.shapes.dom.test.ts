@@ -5,7 +5,7 @@ import { act, createElement } from 'react'
 import { createRoot, type Root } from 'react-dom/client'
 
 import { LangProvider } from '../contexts/LangContext'
-import { TypstCanvasPage } from './TypstCanvasPage'
+import { FramedCanvasPage } from './FramedCanvasPage'
 import { flowDocument, leaf, testMaster } from '../lib/typst/emitTestDocuments'
 import { pageGuideLayer } from '../lib/typst/guideView'
 import { PT_PER_MM } from '../lib/typst/pageContentArea'
@@ -80,8 +80,8 @@ afterEach(() => {
    vi.restoreAllMocks()
 })
 
-function renderPage(overrides: Partial<ComponentProps<typeof TypstCanvasPage>> = {}): void {
-   const page = createElement(TypstCanvasPage, {
+function renderPage(overrides: Partial<ComponentProps<typeof FramedCanvasPage>> = {}): void {
+   const page = createElement(FramedCanvasPage, {
       pageIndex:        0,
       masterId:         'master',
       page:             PAGE,
@@ -196,7 +196,7 @@ describe('a guide under a corner the star leaves bare', () => {
    }
    const guideContext: CandidateContext = { ...CONTEXT, document: guideDocument, drawnDocument: guideDocument, showGuides: true }
 
-   function guideProps(): Partial<ComponentProps<typeof TypstCanvasPage>> {
+   function guideProps(): Partial<ComponentProps<typeof FramedCanvasPage>> {
       const layer = pageGuideLayer({
          document: guideDocument, master: guideDocument.masters[0], page: PAGE, isShown: true, drag: null, selectedGuide: null, flashGuide: null, litIds: new Set(), preview: null,
       })

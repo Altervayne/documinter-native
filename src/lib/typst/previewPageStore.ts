@@ -1,10 +1,12 @@
 /*
  * What the live preview keeps of the pages the compiler sent. Each page comes under a key naming its data
- * (typst_page_delta.rs): its node boxes, split here once into node, atom and range boxes, and its text fields. A
- * compile names the keys kept, the compiler sends only the pages under other keys, and the merge lays every page out
- * from what is kept, so the result reads as a full one. A page's arrays are reused while it keeps its key and its
- * index, and so are its boxes placed in their containers while nothing they were placed from changed, so a compile
- * costs what its new pages cost. A key the document no longer shows is dropped once no compile in flight counts on it.
+ * (typst_page_delta.rs): its node boxes, split here once into node, atom and range boxes, and the keys of its text
+ * fields, each field kept once under its own key whatever page it prints on. A compile names the page keys and field
+ * keys kept, the compiler sends only the pages and fields under other keys, and the merge lays every page out from
+ * what is kept, so the result reads as a full one. A page whose fields the compile did not ask for comes without
+ * them. A page's arrays are reused while it keeps its key and its index, and so are its boxes placed in their
+ * containers while nothing they were placed from changed, so a compile costs what its new pages cost. A key the
+ * document no longer shows is dropped once no compile in flight counts on it.
  */
 
 // -- Utils Imports --
@@ -22,19 +24,26 @@ import type { NodeId, TypstDocument } from './model/types'
 // # TYPES #
 // #########
 
-/** One page's node boxes and text fields as the compiler sends them, under the key naming them. */
+/** One page's node boxes and the keys of its text fields as the compiler sends them, under the key naming them.
+ *  `fields` is absent for a page whose fields were not walked. */
 export interface NativePageData {
-   key:       string
-   regions:   ClickRegion[]
-   geometry?: FieldGeometry[]
+   key:     string
+   regions: ClickRegion[]
+   fields?: string[]
 }
 
-/** One page's boxes and fields, every one of them on the page's index. */
+/** One text field as the compiler sends it, on page 0, under the key naming it. */
+export interface NativeFieldData extends FieldGeometry {
+   key: string
+}
+
+/** One page's boxes and fields, every one of them on the page's index, with the keys of its fields. */
 interface PageLayers {
    clickMap:     ClickRegion[]
    atomBoxes:    AtomBox[]
    rangeBoxes:   RangeBox[]
    textGeometry: FieldGeometry[] | undefined
+   fieldKeys:    readonly string[]
 }
 
 /** The boxes and fields of every page of a compile, in page order. */
@@ -53,11 +62,19 @@ interface PlacedPage {
    placed:       ClickRegion[]
 }
 
+/** The page keys and field keys a compile in flight holds. */
+export interface HeldKeys {
+   pages:  readonly string[]
+   fields: readonly string[]
+}
+
 export interface PreviewPageStore {
    /** Per key, the page's layers by the page index they carry. */
    pages:   Map<string, Map<number, PageLayers>>
+   /** Per key, a text field on page 0. */
+   fields:  Map<string, FieldGeometry>
    /** The keys named by each compile still in flight. */
-   pending: Set<readonly string[]>
+   pending: Set<HeldKeys>
    /** The placed boxes of the last result, by page index. */
    placed:  Map<number, PlacedPage>
 }
@@ -66,8 +83,17 @@ export interface PreviewPageStore {
 // # HELPERS #
 // ###########
 
-function layersOf(data: NativePageData): PageLayers {
-   return { ...splitAtomBoxes(data.regions), textGeometry: data.geometry }
+/** A page's layers on its index, its fields read from the kept ones; null when one of them is not kept. */
+function layersOf(store: PreviewPageStore, data: NativePageData, page: number): PageLayers | null {
+   const fieldKeys = data.fields ?? []
+   const fields: FieldGeometry[] = []
+   for (const key of fieldKeys) {
+      const field = store.fields.get(key)
+      if (field === undefined) return null
+      fields.push(field)
+   }
+   const textGeometry = data.fields === undefined ? undefined : onPage(fields, page)
+   return { ...splitAtomBoxes(data.regions), textGeometry, fieldKeys }
 }
 
 function onPage<Item extends { page: number }>(items: readonly Item[], page: number): Item[] {
@@ -80,6 +106,7 @@ function reindexed(layers: PageLayers, page: number): PageLayers {
       atomBoxes:    onPage(layers.atomBoxes, page),
       rangeBoxes:   onPage(layers.rangeBoxes, page),
       textGeometry: layers.textGeometry === undefined ? undefined : onPage(layers.textGeometry, page),
+      fieldKeys:    layers.fieldKeys,
    }
 }
 
@@ -96,11 +123,13 @@ function layersAt(store: PreviewPageStore, key: string, page: number): PageLayer
    return layers
 }
 
-/** Drops every key the result does not show and no compile in flight names, and every index a shown key left. */
+/** Drops every key the result does not show and no compile in flight names, every index a shown key left, and every
+ *  field no kept page and no compile in flight names. */
 function evict(store: PreviewPageStore, keys: readonly string[]): void {
    const shown = new Map<string, Set<number>>()
    keys.forEach((key, page) => shown.set(key, (shown.get(key) ?? new Set()).add(page)))
-   const named = new Set([...store.pending].flat())
+   const named = new Set([...store.pending].flatMap(held => held.pages))
+   const namedFields = new Set([...store.pending].flatMap(held => held.fields))
    for (const [key, byPage] of store.pages) {
       const pages = shown.get(key)
       if (pages === undefined) {
@@ -109,6 +138,10 @@ function evict(store: PreviewPageStore, keys: readonly string[]): void {
       }
       for (const page of byPage.keys()) if (!pages.has(page)) byPage.delete(page)
    }
+   for (const byPage of store.pages.values()) {
+      for (const layers of byPage.values()) layers.fieldKeys.forEach(key => namedFields.add(key))
+   }
+   for (const key of store.fields.keys()) if (!namedFields.has(key)) store.fields.delete(key)
 }
 
 function sameItems(left: readonly unknown[], right: readonly unknown[]): boolean {
@@ -158,27 +191,33 @@ function regionsByPage(clickMap: readonly ClickRegion[], pageCount: number): Cli
 // ##############
 
 export function createPreviewPageStore(): PreviewPageStore {
-   return { pages: new Map(), pending: new Set(), placed: new Map() }
+   return { pages: new Map(), fields: new Map(), pending: new Set(), placed: new Map() }
 }
 
 /** The keys a compile about to start holds. They stay kept until `releaseHeldKeys`, whatever another compile
  *  merges meanwhile. */
-export function holdKeys(store: PreviewPageStore): readonly string[] {
-   const held = [...store.pages.keys()]
+export function holdKeys(store: PreviewPageStore): HeldKeys {
+   const held = { pages: [...store.pages.keys()], fields: [...store.fields.keys()] }
    store.pending.add(held)
    return held
 }
 
-export function releaseHeldKeys(store: PreviewPageStore, held: readonly string[]): void {
+export function releaseHeldKeys(store: PreviewPageStore, held: HeldKeys): void {
    store.pending.delete(held)
 }
 
-/** Keeps a response's new pages and lays every page out from what is kept, in page order. Null when a page names a
- *  key that was never sent or is gone: the compile then has to ask for every page. */
-export function mergePreviewPages(store: PreviewPageStore, keys: readonly string[], pageData: readonly NativePageData[]): MergedPages | null {
+/** Keeps a response's new fields and pages and lays every page out from what is kept, in page order. Null when a
+ *  page names a key that was never sent or is gone: the compile then has to ask for every page. */
+export function mergePreviewPages(
+   store: PreviewPageStore, keys: readonly string[], pageData: readonly NativePageData[], fieldData: readonly NativeFieldData[] = [],
+): MergedPages | null {
+   for (const { key, ...field } of fieldData) store.fields.set(key, field)
    for (const data of pageData) {
       const page = keys.indexOf(data.key)
-      if (page >= 0) store.pages.set(data.key, new Map([[page, layersOf(data)]]))
+      if (page < 0) continue
+      const layers = layersOf(store, data, page)
+      if (layers === null) return null
+      store.pages.set(data.key, new Map([[page, layers]]))
    }
    const merged: MergedPages = { clickMap: [], atomBoxes: [], rangeBoxes: [] }
    const textGeometry: FieldGeometry[] = []
@@ -196,6 +235,15 @@ export function mergePreviewPages(store: PreviewPageStore, keys: readonly string
    }
    evict(store, keys)
    return hasGeometry ? { ...merged, textGeometry } : merged
+}
+
+/** The pages of a merged result whose fields were walked, by index. */
+export function pagesWithFields(store: PreviewPageStore, keys: readonly string[]): Set<number> {
+   const pages = new Set<number>()
+   keys.forEach((key, page) => {
+      if (store.pages.get(key)?.get(page)?.textGeometry !== undefined) pages.add(page)
+   })
+   return pages
 }
 
 /** `regionsInContainers` over a result's boxes, reusing a page's placed boxes while its boxes, its content area and

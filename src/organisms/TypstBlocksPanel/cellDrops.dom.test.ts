@@ -12,7 +12,7 @@ import { ToastProvider } from '../../contexts/ToastContext'
 import { TypstEditingProvider, type TypstEditing } from '../../contexts/TypstEditingContext'
 import { useTypstBlockMove, type TypstBlockMove } from '../../hooks/useTypstBlockMove'
 import { useTypstNodeOperations } from '../../hooks/useTypstNodeOperations'
-import { TypstCanvasPage } from '../../molecules/TypstCanvasPage'
+import { FramedCanvasPage } from '../../molecules/FramedCanvasPage'
 import { TypstEmptyNodeMarks } from '../../molecules/TypstEmptyNodeMarks'
 import { emptyNodeMarks } from '../../lib/typst/emptyNodeMarks'
 import { TypstBlocksPanel } from './index'
@@ -120,7 +120,7 @@ class WidthObserver {
 }
 
 function renderPage(): ReturnType<typeof createElement> {
-   return createElement(TypstCanvasPage, {
+   return createElement(FramedCanvasPage, {
       pageIndex:        0,
       masterId:         drawn.masters[0].id,
       page:             pages[0],

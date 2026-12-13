@@ -5,7 +5,7 @@ import { act, createElement } from 'react'
 import { createRoot, type Root } from 'react-dom/client'
 
 import { LangProvider } from '../contexts/LangContext'
-import { TypstCanvasPage } from './TypstCanvasPage'
+import { FramedCanvasPage } from './FramedCanvasPage'
 import type { ComponentProps } from 'react'
 import type { ClickRegion, TypstPageDescriptor } from '../lib/typst/compilePreview'
 import type { PageLoadScheduler } from '../lib/typst/pageLoadScheduler'
@@ -61,8 +61,8 @@ afterEach(() => {
    container.remove()
 })
 
-function renderPage(overrides: Partial<ComponentProps<typeof TypstCanvasPage>> = {}): void {
-   const page = createElement(TypstCanvasPage, {
+function renderPage(overrides: Partial<ComponentProps<typeof FramedCanvasPage>> = {}): void {
+   const page = createElement(FramedCanvasPage, {
       pageIndex:        0,
       masterId:         'master',
       page:             PAGE,

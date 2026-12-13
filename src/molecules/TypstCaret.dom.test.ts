@@ -10,6 +10,7 @@ import { createPageHostStore, type PageHostStore } from '../lib/typst/pageHosts'
 import { TypstCaret } from './TypstCaret'
 import { TypstTextSelection } from './TypstTextSelection'
 import type { FieldGeometry } from '../lib/typst/compilePreview'
+import type { TypstDocument } from '../lib/typst/model/types'
 
 // The caret and the selection of text typed on the page, over a paragraph printed on two lines of page 0: "Bonjour "
 // from x 60 in steps of 10 pt, then "monde" on the line below.
@@ -30,8 +31,11 @@ const GEOMETRY: FieldGeometry[] = [{
    ],
 }]
 
+// The document the field is read from; the layers only compare it.
+const FIELD_DOCUMENT = {} as TypstDocument
+
 function fieldOf(modelText = TEXT, shownText: string | null = TEXT): EditedField {
-   return { target: { nodeId: 'paragraph', field: { kind: 'richText' }, copy: null }, key: 'body', modelText, shownText, fields: GEOMETRY, defaultPage: 0 }
+   return { target: { nodeId: 'paragraph', field: { kind: 'richText' }, copy: null }, key: 'body', modelText, shownText, fields: GEOMETRY, defaultPage: 0, document: FIELD_DOCUMENT }
 }
 
 let container: HTMLDivElement

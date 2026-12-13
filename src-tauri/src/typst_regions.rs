@@ -44,13 +44,15 @@ use typst::visualize::Geometry;
 #[cfg(test)]
 use typst_layout::PagedDocument;
 
+use crate::typst_span_index::SpanIndex;
+
 // ####################
 // # NODE TABLE
 // ####################
 
 /// One row of the node table: a model node's byte range in one file, and the label anchoring it when it draws
 /// nothing a glyph walk could find. A node spanning a side file has one row per file.
-#[derive(Debug, Clone, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct NodeEntry {
   pub id: String,
@@ -546,6 +548,7 @@ impl<'a> RegionWalk<'a> {
     let walk = Walk {
       sources,
       table,
+      span_index: SpanIndex::default(),
       spans: HashMap::new(),
       atom_spans: HashMap::new(),
       atom_boxes: Vec::new(),
@@ -674,6 +677,8 @@ impl Bounds {
 struct Walk<'a> {
   sources: &'a HashMap<FileId, Source>,
   table: &'a NodeTable,
+  /// Each span's syntax node, resolved once per walk.
+  span_index: SpanIndex,
   /// Each span's innermost node, resolved once per walk.
   spans: HashMap<Span, Option<usize>>,
   /// Each span's atom, resolved once per walk.
@@ -803,10 +808,7 @@ impl Walk<'_> {
     if let Some(known) = self.atom_spans.get(&span) {
       return known.clone();
     }
-    let resolved = span.id().and_then(|file| {
-      let offset = self.sources.get(&file)?.find(span)?.offset();
-      self.table.atom_at(file, offset).map(str::to_string)
-    });
+    let resolved = self.span_index.offset(self.sources, span).and_then(|(file, offset)| self.table.atom_at(file, offset).map(str::to_string));
     self.atom_spans.insert(span, resolved.clone());
     resolved
   }
@@ -852,10 +854,7 @@ impl Walk<'_> {
     if let Some(known) = self.spans.get(&span) {
       return *known;
     }
-    let resolved = span.id().and_then(|file| {
-      let offset = self.sources.get(&file)?.find(span)?.offset();
-      self.table.innermost_node(file, offset)
-    });
+    let resolved = self.span_index.offset(self.sources, span).and_then(|(file, offset)| self.table.innermost_node(file, offset));
     self.spans.insert(span, resolved);
     resolved
   }

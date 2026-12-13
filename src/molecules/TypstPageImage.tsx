@@ -21,6 +21,7 @@ import type { PageLoadScheduler } from '../lib/typst/pageLoadScheduler'
 import { pageImageUrl, pagePixelsPerPt, requestedPixelsPerPt, takePrefetchedPageImage } from '../lib/typst/pageImage'
 import { typstPageFill } from '../lib/typst/documintStyle'
 import { notePageImageRequested, notePageImageShown, noteStalePageImageSkipped } from '../lib/typst/perfTrace'
+import { noteFieldPageNear } from '../lib/typst/fieldPages'
 import { reportError } from '../lib/errors'
 import { useDevicePixelRatio } from '../hooks/useDevicePixelRatio'
 
@@ -86,6 +87,13 @@ export function TypstPageImage({ page, pageIndex, renderedWidthPx, displayWidthP
       if (element === null) return
       return pageLoads.watch(element, setNear)
    }, [pageLoads])
+
+   // A page near the view is one the compile walks the text fields of.
+   useEffect(() => {
+      if (!isNear) return
+      noteFieldPageNear(pageIndex, true)
+      return () => noteFieldPageNear(pageIndex, false)
+   }, [isNear, pageIndex])
 
    const needPixelsPerPt = pagePixelsPerPt(page, renderedWidthPx, devicePixelRatio)
    const standbyPixelsPerPt = standbyWidthPx === undefined || isNear ? null : pagePixelsPerPt(page, standbyWidthPx, devicePixelRatio)

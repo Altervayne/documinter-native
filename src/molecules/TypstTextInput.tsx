@@ -12,6 +12,7 @@ import type { RefObject } from 'react'
 // -- Hook Imports --
 import { HAS_EDIT_CONTEXT, useTypstTextInput } from '../hooks/useTypstTextInput'
 import type { EditedField, TextCaretStore } from '../hooks/useTypstTextEditing'
+import type { EchoLayer } from '../organisms/EchoSpike/echoLayer'
 
 // -- Utils Imports --
 import { PAGE_TEXT_INPUT_ATTRIBUTE } from '../lib/typst/canvasShortcuts'
@@ -28,6 +29,8 @@ interface TypstTextInputProps {
    canvasRef:   RefObject<HTMLDivElement | null>
    /** The open tab's key. */
    documentKey: string
+   /** The echo spike's layer, null with the spike off. */
+   echo?:       EchoLayer | null
 }
 
 // #############
@@ -40,8 +43,8 @@ const INPUT_CLASS = 'pointer-events-none fixed left-0 top-0 h-4 w-px resize-none
 // # COMPONENT #
 // #############
 
-export function TypstTextInput({ store, field, inputRef, canvasRef, documentKey }: TypstTextInputProps) {
-   const { reposition } = useTypstTextInput({ store, field, inputRef, canvasRef, documentKey })
+export function TypstTextInput({ store, field, inputRef, canvasRef, documentKey, echo = null }: TypstTextInputProps) {
+   const { reposition } = useTypstTextInput({ store, field, inputRef, canvasRef, documentKey, echo })
    const isActive = field !== null
 
    const onScroll = useEffectEvent(() => reposition())

@@ -20,7 +20,7 @@ import { PAGE_TEXT_INPUT_ATTRIBUTE } from '../lib/typst/canvasShortcuts'
 import { FIT_WIDTH } from '../lib/typst/canvasZoom'
 import { buildTypstFixture } from '../lib/typst/model/fixtures'
 import { findNode } from '../lib/typst/model/nodeIndex'
-import { TypstCanvasPage } from '../molecules/TypstCanvasPage'
+import { FramedCanvasPage } from '../molecules/FramedCanvasPage'
 import { TypstCanvasMenus } from '../organisms/TypstCanvasMenus'
 import type { TypstShellMenus } from '../contexts/typstShell'
 import type { ClickRegion, TypstPageDescriptor } from '../lib/typst/compilePreview'
@@ -114,7 +114,7 @@ function Canvas() {
       if (textKeys(event)) return
       if (!canvasKeys(event)) handleDeleteKey(event)
    }
-   const page = createElement(TypstCanvasPage, {
+   const page = createElement(FramedCanvasPage, {
       pageIndex:        0,
       masterId:         master.id,
       page:             PAGE,

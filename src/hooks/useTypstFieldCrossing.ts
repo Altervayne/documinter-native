@@ -22,7 +22,7 @@ import { readingOrder, tabLanding, tabTarget, type FieldStop } from '../lib/typs
 import type { FieldGeometry, TypstPreviewResult } from '../lib/typst/compilePreview'
 import type { CanvasMode } from '../lib/typst/editPermissions'
 import type { NodeId, TypstDocument } from '../lib/typst/model/types'
-import { resolvedCaretState, type TypstTextEditingControls } from './useTypstTextEditing'
+import { liveFieldOf, resolvedCaretState, type TypstTextEditingControls } from './useTypstTextEditing'
 
 // #########
 // # TYPES #
@@ -124,9 +124,10 @@ export function useTypstFieldCrossing({ text, mode, shownResult, shownDocument }
          }
          return true
       }
-      const { selection, page } = resolvedCaretState(edited, text.store.get())
-      const printing = printingOfCaret(edited.fields, edited.target.nodeId, edited.key, edited.target.copy ?? undefined, page)
-      const crossing = caretCrossing(event, selection, { modelText: edited.modelText, shownText: edited.shownText, printing })
+      const live = liveFieldOf(edited, text.store.get())
+      const { selection, page } = resolvedCaretState(live, text.store.get())
+      const printing = printingOfCaret(live.fields, live.target.nodeId, live.key, live.target.copy ?? undefined, page)
+      const crossing = caretCrossing(event, selection, { modelText: live.modelText, shownText: live.shownText, printing })
       if (crossing === null || !crossTo(edited.target.nodeId, edited.target.field, crossing, surface)) return false
       event.preventDefault()
       return true

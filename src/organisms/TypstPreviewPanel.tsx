@@ -15,7 +15,7 @@ import { regionKey } from '../lib/typst/copyRegions'
 import { createPageLoadScheduler, type PageLoadScheduler } from '../lib/typst/pageLoadScheduler'
 import { focusBlockSourceLine, scrollAndFlash, scrollToCenterWithin } from '../lib/treeNavigation'
 import { useLang } from '../contexts/LangContext'
-import { useTypstCompile } from '../hooks/useTypstCompile'
+import { useCompileProgress, useTypstCompile } from '../hooks/useTypstCompile'
 import { TypstPageImage } from '../molecules/TypstPageImage'
 import { TypstCompileStatus } from '../molecules/TypstCompileStatus'
 import { TypstDiagnosticsStrip } from '../molecules/TypstDiagnosticsStrip'
@@ -130,7 +130,8 @@ export function TypstPreviewPanel({ documentKey, source }: TypstPreviewPanelProp
    const { t } = useLang()
    const docTheme = source.docTheme
 
-   const { result, lastGoodResult, isCompileSlow, recompile } = useTypstCompile(documentKey, { kind: 'documint', source })
+   const { result, lastGoodResult, progress, recompile } = useTypstCompile(documentKey, { kind: 'documint', source })
+   const { isCompileSlow } = useCompileProgress(progress)
 
    // The rendered region the user last clicked, kept so it holds a selection ring across re-renders.
    const [selectedId, setSelectedId] = useState<string | null>(null)

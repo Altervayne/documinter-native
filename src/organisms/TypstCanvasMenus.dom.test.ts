@@ -34,7 +34,7 @@ import { tickPlan } from '../lib/typst/rulerScale'
 import { catalogDropAt } from './TypstBlocksPanel/useCatalogCardDrag'
 import { DocumentMenu } from '../molecules/DocumentMenu'
 import { TypstMenuTargetMarks } from '../molecules/TypstMenuTargetMarks'
-import { TypstCanvasPage } from '../molecules/TypstCanvasPage'
+import { FramedCanvasPage } from '../molecules/FramedCanvasPage'
 import { TypstDataMarks } from '../molecules/TypstDataMarks'
 import { TypstRuleChrome } from '../molecules/TypstRuleChrome'
 import { TypstCanvasMenus } from './TypstCanvasMenus'
@@ -221,7 +221,7 @@ function Canvas() {
       if (!canvasKeys(event)) handleDeleteKey(event)
    }
    const layer = pageGuideLayer({ document: editing.document, master, page: PAGE, isShown: true, drag: null, selectedGuide: editing.selectedGuide, flashGuide: null, litIds: new Set(), preview: null })
-   const page = createElement(TypstCanvasPage, {
+   const page = createElement(FramedCanvasPage, {
       pageIndex:        0,
       masterId:         master.id,
       page:             PAGE,

@@ -30,6 +30,7 @@ import { SegmentedIconToggle } from '../atoms/SegmentedIconToggle'
 import { ContextMenu } from '../molecules/ContextMenu'
 import { SampleSetSwitcher } from '../molecules/SampleSetSwitcher'
 import { TypstCompileStatus } from '../molecules/TypstCompileStatus'
+import { useCompileProgress, type CompileProgressStore } from '../hooks/useTypstCompile'
 import { TypstModeIndicator } from '../molecules/TypstModeIndicator'
 import { TypstZoomControl } from '../molecules/TypstZoomControl'
 
@@ -69,6 +70,9 @@ interface TypstCanvasBarProps {
    zoom: { zoom: CanvasZoom; shownPercent: number | null; onCommand: (command: ZoomCommand) => void } | null
    /** The compile status's data; null while the page is not shown. */
    status: CompileStatusInput | null
+   /** The compile's progress, read here alone so a compile starting and settling renders the bar, not the page. A
+    *  compile shows as slow when either this or `status` says so. */
+   progress?: CompileProgressStore | null
    /** The document's density level and its change; null where the bar offers no level. */
    density: { value: CatalogDensity; onChange: (density: CatalogDensity) => void } | null
 }
@@ -77,8 +81,10 @@ interface TypstCanvasBarProps {
 // # COMPONENT #
 // #############
 
-export function TypstCanvasBar({ documentKey, isTemplate, onCompile, samples, isSnapping, onToggleSnap, zoom, status, density }: TypstCanvasBarProps) {
+export function TypstCanvasBar({ documentKey, isTemplate, onCompile, samples, isSnapping, onToggleSnap, zoom, status: statusInput, progress = null, density }: TypstCanvasBarProps) {
    const { t, lang } = useLang()
+   const { isCompileSlow } = useCompileProgress(progress)
+   const status = statusInput === null ? null : { ...statusInput, isCompileSlow: statusInput.isCompileSlow || isCompileSlow }
    const statusView = status === null ? null : compileStatusView(status, t)
    const present = presentBarItems({ status: statusView !== null, zoom: zoom !== null, snap: true, samples: samples !== null, density: density !== null })
    const shownSample = samples?.entries.find(sample => sample.id === samples.activeId)

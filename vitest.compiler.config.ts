@@ -10,5 +10,7 @@ export default defineConfig({
    test: {
       environment: 'node',
       include: ['src/App.keystroke.dom.test.ts'],
+      // Tells the typing case its renders are the compiled ones, which its bounds on a landing and a press are for.
+      env:         { DOCUMINTER_REACT_COMPILER: '1' },
    },
 })

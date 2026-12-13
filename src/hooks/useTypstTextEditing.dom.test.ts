@@ -11,7 +11,7 @@ import { useTypstTextKeys } from './useTypstTextKeys'
 import { FIT_WIDTH } from '../lib/typst/canvasZoom'
 import { createPageHostStore } from '../lib/typst/pageHosts'
 import { buildTypstFixture } from '../lib/typst/model/fixtures'
-import { TypstCanvasPage } from '../molecules/TypstCanvasPage'
+import { FramedCanvasPage } from '../molecules/FramedCanvasPage'
 import { TypstCaret } from '../molecules/TypstCaret'
 import { TypstTextInput } from '../molecules/TypstTextInput'
 import { TypstTextSelection } from '../molecules/TypstTextSelection'
@@ -84,7 +84,7 @@ function Canvas() {
       stage.store = text.store
    })
    const field = text.field
-   const page = createElement(TypstCanvasPage, {
+   const page = createElement(FramedCanvasPage, {
       pageIndex:        0,
       masterId:         editing.document.masters[0].id,
       page:             PAGE,

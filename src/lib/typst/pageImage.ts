@@ -146,6 +146,16 @@ export function prefetchPageImage(hash: string, pixelsPerPt: number, bytes: Uint
    while (prefetchedImages.length > MAX_PREFETCHED_IMAGES) prefetchedImages.shift()?.release()
 }
 
+/** The decode of the newest image a compile brought for page `pageIndex` that its page has not taken yet, or null when
+ *  none waits. Settles when the decode does, failed or not. */
+export function prefetchedDecodeOf(pageIndex: number): Promise<void> | null {
+   for (let index = prefetchedImages.length - 1; index >= 0; index -= 1) {
+      const prefetched = prefetchedImages[index]
+      if (prefetched.pageIndex === pageIndex) return prefetched.decoded.catch(() => undefined)
+   }
+   return null
+}
+
 /** The image a compile brought for page `hash` at `pixelsPerPt`, decoding or decoded, or null when none did. It is
  *  handed out once: a second page showing the same image fetches it by URL. `release` revokes its object URL at
  *  once, for a load that is dropped; otherwise it is revoked when the decode settles. */

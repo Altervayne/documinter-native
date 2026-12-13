@@ -25,7 +25,7 @@ fn resynced(outcome: Result<PreparedSources, SessionRefusal>) -> Vec<String> {
 }
 
 fn request(session: &str, files: Vec<FileUpdate>) -> PreviewRequest {
-  PreviewRequest { session: session.to_string(), files, nodes: Vec::new(), leaves: None, priority_page: None, held: Vec::new() }
+  PreviewRequest { session: session.to_string(), files, ..PreviewRequest::default() }
 }
 
 // ####################
@@ -177,4 +177,27 @@ fn refuses_a_bad_path_or_a_file_without_text_before_touching_the_session() {
   let empty = FileUpdate { path: MAIN.to_string(), version: 2, text: None, splice: None };
   assert!(matches!(sessions.prepare("tab", &[empty]), Err(SessionRefusal::Invalid(_))));
   assert_eq!(main_text(&sessions.prepare("tab", &[splice_between(MAIN, 1, 2, "Kept.", "Kept!")]).expect("the text was kept")), "Kept!");
+}
+
+// ####################
+// # TABLES
+// ####################
+
+#[test]
+fn moves_a_range_by_where_it_sits_against_the_edit() {
+  let insertion = ByteEdit { start: 10, end: 10, inserted: 3 };
+  assert_eq!((insertion.move_start(9), insertion.move_start(10), insertion.move_start(11)), (Some(9), Some(10), Some(14)));
+  assert_eq!((insertion.move_end(9), insertion.move_end(10), insertion.move_end(11)), (Some(9), Some(13), Some(14)));
+  let replacement = ByteEdit { start: 10, end: 14, inserted: 1 };
+  assert_eq!((replacement.move_start(10), replacement.move_start(12), replacement.move_start(14)), (Some(10), None, Some(11)));
+  assert_eq!((replacement.move_end(10), replacement.move_end(12), replacement.move_end(14)), (Some(10), None, Some(11)));
+}
+
+#[test]
+fn reports_the_byte_edit_of_each_splice() {
+  let mut sessions = Sessions::default();
+  let (before, after) = ("caf\u{e9} au lait", "caf\u{e9} noir au lait");
+  sessions.prepare("tab", &[full(MAIN, 1, before)]).expect("the full text is taken");
+  let prepared = sessions.prepare("tab", &[splice_between(MAIN, 1, 2, before, after)]).expect("the splice applies");
+  assert_eq!(prepared.edits.get(MAIN), Some(&ByteEdit { start: 6, end: 6, inserted: 5 }));
 }

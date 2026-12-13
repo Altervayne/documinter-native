@@ -6,8 +6,10 @@
  * hash from the `typstpage` URI scheme, so a page an edit did not touch is never transferred again; the one
  * exception is the priority page (priorityPage.ts), whose image comes after the result in the same response and
  * starts decoding as soon as it lands. A compile for a document tab runs in a preview session: a file sent before
- * goes as a splice of the text sent last (sourceSplice.ts), and the boxes and fields of the pages already held are
- * not sent again (previewPageStore.ts), so a keystroke costs what it changed. Native-only:
+ * goes as a splice of the text sent last (sourceSplice.ts), the node and leaf tables as a patch of the ones sent
+ * last (tablePatch.ts), the boxes of the pages and the fields already held are not sent again (previewPageStore.ts),
+ * and the fields are walked only on the pages near the view and the caret's (fieldPages.ts), so a keystroke costs
+ * what it changed. Native-only:
  * the browser PWA has no compiler, so the call resolves to a sentinel result the preview panel maps to a
  * localized "desktop only" note.
  */
@@ -39,9 +41,11 @@ import { textLeafTable } from './textLeafTable'
 import { prefetchPageImage } from './pageImage'
 import { checkedSplice, type CheckedSplice } from './sourceSplice'
 import {
-   createPreviewPageStore, holdKeys, mergePreviewPages, placeInContainers, releaseHeldKeys, type MergedPages,
-   type NativePageData, type PreviewPageStore,
+   createPreviewPageStore, holdKeys, mergePreviewPages, pagesWithFields, placeInContainers, releaseHeldKeys,
+   type HeldKeys, type MergedPages, type NativeFieldData, type NativePageData, type PreviewPageStore,
 } from './previewPageStore'
+import { byteEditOf, tablePatch, type ByteEdit, type PreviewTables } from './tablePatch'
+import { fieldPagesWanted, noteFieldPagesWalked } from './fieldPages'
 import { noteTraceResync } from './perfTrace'
 
 /** The single `errors` entry returned off-desktop, so the panel can show its localized "desktop only"
@@ -185,13 +189,16 @@ export interface TypstCompileResult extends TypstCompileResultFields<NativeDiagn
 }
 
 /** The preview command's result as it crosses the invoke boundary: `clickMap` stays empty, the node boxes and text
- *  fields coming as a page delta instead, each page's key in `pageKeys` and the pages of the keys not held in
- *  `pageData`. `resync` names the files whose splice did not apply, in a result that compiled nothing. */
+ *  fields coming as a page delta instead, each page's key in `pageKeys`, the pages of the keys not held in
+ *  `pageData` and the fields of the field keys not held in `fieldData`. `resync` names the files whose splice did not
+ *  apply, and `tablesResync` says the table patch did not, in a result that compiled nothing. */
 export interface NativePreviewResult extends TypstCompileResultFields<NativeDiagnostic> {
-   pages:     TypstPageDescriptor[]
-   pageKeys?: string[]
-   pageData?: NativePageData[]
-   resync?:   string[]
+   pages:         TypstPageDescriptor[]
+   pageKeys?:     string[]
+   pageData?:     NativePageData[]
+   fieldData?:    NativeFieldData[]
+   resync?:       string[]
+   tablesResync?: boolean
 }
 
 /** The bytes a compile sent to the native command and received back, summed over its invokes. */
@@ -255,12 +262,13 @@ export function placeDiagnostics(result: NativePreviewResult, sourceMap: SourceM
    }
 }
 
-/** What a preview session keeps between compiles: the text and version of each file it last sent, and the pages
- *  it holds. */
+/** What a preview session keeps between compiles: the text and version of each file it last sent, the tables it
+ *  last sent with their version, and the pages it holds. */
 interface PreviewSession {
-   id:    string
-   sent:  Map<string, { text: string; version: number }>
-   pages: PreviewPageStore
+   id:     string
+   sent:   Map<string, { text: string; version: number }>
+   tables: { version: number; tables: PreviewTables } | null
+   pages:  PreviewPageStore
 }
 
 /** One file of a preview request: the full text, or a splice of the version sent last. */
@@ -280,7 +288,7 @@ let lastVersion = 0
 function sessionFor(documentKey: string | null): PreviewSession | null {
    if (documentKey === null) return null
    const id = `${LOAD_ID}/${documentKey}`
-   if (currentSession?.id !== id) currentSession = { id, sent: new Map(), pages: createPreviewPageStore() }
+   if (currentSession?.id !== id) currentSession = { id, sent: new Map(), tables: null, pages: createPreviewPageStore() }
    return currentSession
 }
 
@@ -289,12 +297,22 @@ function nextVersion(): number {
    return lastVersion
 }
 
+/** The files of a request and what they say of the text: the byte edit of each file whose splice changed it, and
+ *  whether any went in full. */
+interface FileUpdates {
+   updates:     FileUpdate[]
+   edits:       Map<string, ByteEdit>
+   hasFullText: boolean
+}
+
 /** The files of a request, each as a splice of the text the session sent last, or in full when the session never
  *  sent it, the native side asked for it in `fullPaths`, or there is no session. The session then counts them as
  *  sent: should the request never reach the native side, the next splice names a version it does not hold, and it
  *  asks for the full text. */
-function fileUpdates(session: PreviewSession | null, files: readonly SourceFile[], fullPaths: ReadonlySet<string>): FileUpdate[] {
-   if (session === null) return files.map(file => ({ path: file.path, version: 0, text: file.text }))
+function fileUpdates(session: PreviewSession | null, files: readonly SourceFile[], fullPaths: ReadonlySet<string>): FileUpdates {
+   const edits = new Map<string, ByteEdit>()
+   if (session === null) return { updates: files.map(file => ({ path: file.path, version: 0, text: file.text })), edits, hasFullText: true }
+   let hasFullText = false
    const updates = files.map((file): FileUpdate => {
       const sent = session.sent.get(file.path)
       if (sent !== undefined && sent.text === file.text && !fullPaths.has(file.path)) {
@@ -302,12 +320,28 @@ function fileUpdates(session: PreviewSession | null, files: readonly SourceFile[
       }
       const version = nextVersion()
       session.sent.set(file.path, { text: file.text, version })
-      if (sent === undefined || fullPaths.has(file.path)) return { path: file.path, version, text: file.text }
-      return { path: file.path, version, splice: checkedSplice(sent.text, file.text, sent.version) }
+      if (sent === undefined || fullPaths.has(file.path)) {
+         hasFullText = true
+         return { path: file.path, version, text: file.text }
+      }
+      const splice = checkedSplice(sent.text, file.text, sent.version)
+      edits.set(file.path, byteEditOf(sent.text, splice))
+      return { path: file.path, version, splice }
    })
    const paths = new Set(files.map(file => file.path))
    for (const path of session.sent.keys()) if (!paths.has(path)) session.sent.delete(path)
-   return updates
+   return { updates, edits, hasFullText }
+}
+
+/** The tables of a request: a patch of the tables the session sent last when every file went as a splice and the
+ *  patch is the smaller, else in full. The session then counts them as sent under a new version, like the files. */
+function tablesUpdate(session: PreviewSession | null, tables: PreviewTables, files: FileUpdates, isFullForced: boolean): object {
+   if (session === null) return { nodes: tables.nodes, leaves: tables.leaves }
+   const version = nextVersion()
+   const previous = session.tables
+   session.tables = { version, tables }
+   const patch = previous === null || files.hasFullText || isFullForced ? null : tablePatch(previous.version, previous.tables, tables, files.edits)
+   return patch === null ? { tablesVersion: version, nodes: tables.nodes, leaves: tables.leaves } : { tablesVersion: version, tablePatch: patch }
 }
 
 /** When the native invoke serving a compile started, for the latency trace. `ahead` is set when that invoke was
@@ -321,11 +355,13 @@ export interface InvokeStamp {
    coalescedAtMs?: number
 }
 
-/** One native compile shared by every identical call: the files that identify it, its result, and its stamp. */
+/** One native compile shared by every identical call: the files that identify it, the pages whose fields it asked
+ *  for (null for every page), its result, and its stamp. */
 interface SharedCompile {
-   files:   SourceFile[]
-   promise: Promise<TypstPreviewResult>
-   stamp:   InvokeStamp
+   files:      SourceFile[]
+   fieldPages: ReadonlySet<number> | null
+   promise:    Promise<TypstPreviewResult>
+   stamp:      InvokeStamp
 }
 
 // Coalesces identical compiles onto one native invoke: the last requested bundle with its in-flight (or resolved)
@@ -345,9 +381,10 @@ let lastPrepared: { dataUrls: readonly string[]; assetPathFor: AssetPathResolver
 // that same document object takes it as its first pass instead of emitting the whole document again.
 let lastAheadEmit: { document: TypstDocument; envelope: TypstEnvelope; dataUrls: readonly string[]; bundle: WrittenSource } | null = null
 
-// The first invoke of a compile and the one retry it may need: once with full texts after a splice that did not
-// apply, or holding no page after a page key that was gone.
-const MAX_INVOKES = 2
+// The first invoke of a compile and the retries it may need: once with full texts after a splice that did not apply,
+// or with full tables after a table patch that did not, and once holding no key after a page or field key that was
+// gone.
+const MAX_INVOKES = 3
 
 /** Emit the document's project bundle and compile it to page descriptors and node boxes through the native
  *  command. Off-desktop there is no compiler, so this returns the NOT_TAURI sentinel; a thrown invoke (a
@@ -457,20 +494,34 @@ function forgetCoalescedCompile(bundle: WrittenSource): void {
    if (aheadCompile !== null && hasSameFiles(aheadCompile.files, files)) aheadCompile = null
 }
 
+/** The pages whose fields a compile in a session asks for, null for every page (a compile in no session). */
+function fieldPagesOf(session: PreviewSession | null, priorityPage: PriorityPage | null): ReadonlySet<number> | null {
+   return session === null ? null : new Set(fieldPagesWanted(priorityPage?.page ?? null))
+}
+
+/** Whether a shared compile asked for the fields of every page in `wanted`. */
+function coversFieldPages(shared: SharedCompile, wanted: ReadonlySet<number> | null): boolean {
+   if (shared.fieldPages === null) return true
+   if (wanted === null) return false
+   return [...wanted].every(page => shared.fieldPages?.has(page))
+}
+
 /** One native compile of an emitted bundle, shared with any identical call still in flight, or with the identical
- *  compile started ahead of the render. The document names the ranges of text whose pieces are boxed. */
+ *  compile started ahead of the render, when that compile asked for the fields of every page this one wants. The
+ *  document names the ranges of text whose pieces are boxed. */
 function compileBundleCoalesced(
    bundle: WrittenSource, document: TypstDocument, priorityPage: PriorityPage | null, session: PreviewSession | null,
    onInvokeStart?: (stamp: InvokeStamp) => void,
 ): Promise<TypstPreviewResult> {
    const files = bundleFiles(bundle)
-   if (aheadCompile !== null && hasSameFiles(aheadCompile.files, files)) {
+   const wanted = fieldPagesOf(session, priorityPage)
+   if (aheadCompile !== null && hasSameFiles(aheadCompile.files, files) && coversFieldPages(aheadCompile, wanted)) {
       lastCompile = aheadCompile
       aheadCompile = null
       onInvokeStart?.({ ...lastCompile.stamp, coalescedAtMs: performance.now() })
       return lastCompile.promise
    }
-   if (lastCompile !== null && hasSameFiles(lastCompile.files, files)) {
+   if (lastCompile !== null && hasSameFiles(lastCompile.files, files) && coversFieldPages(lastCompile, wanted)) {
       onInvokeStart?.(lastCompile.stamp)
       return lastCompile.promise
    }
@@ -482,17 +533,21 @@ function compileBundleCoalesced(
 
 /** Invokes the native compile of a bundle in a preview session. The node, atom and leaf tables are built before the
  *  invoke is stamped, so the stamp marks the moment the request leaves for the compiler. A request whose splices did
- *  not apply goes again with those files in full, and a response naming a page key no longer held goes again holding
- *  none; either is logged under the latency trace. The priority page's image starts decoding as soon as the response
- *  lands, before the result goes anywhere else. */
+ *  not apply goes again with those files in full, one whose table patch did not goes again with the tables in full,
+ *  and a response naming a key no longer held goes again holding none; each is logged under the latency trace. The
+ *  priority page's image starts decoding as soon as the response lands, before the result goes anywhere else. */
 function startNativeCompile(
    bundle: WrittenSource, document: TypstDocument, priorityPage: PriorityPage | null, session: PreviewSession | null, ahead: InvokeStamp['ahead'],
 ): SharedCompile {
    const files = bundleFiles(bundle)
-   const requestParts = {
-      nodes: [...nodeTable(bundle.sourceMap), ...atomTable(bundle.sourceMap), ...rangeAtomTable(bundle.sourceMap, document)],
+   const tables: PreviewTables = {
+      nodes:  [...nodeTable(bundle.sourceMap), ...atomTable(bundle.sourceMap), ...rangeAtomTable(bundle.sourceMap, document)],
       leaves: textLeafTable(bundle.sourceMap),
+   }
+   const fieldPages = fieldPagesOf(session, priorityPage)
+   const requestParts = {
       ...(priorityPage === null ? {} : { priorityPage }),
+      ...(fieldPages === null ? {} : { fieldPages: [...fieldPages] }),
    }
    const pages = session?.pages ?? createPreviewPageStore()
    const stamp: InvokeStamp = { startedAtMs: performance.now(), ahead }
@@ -502,10 +557,15 @@ function startNativeCompile(
       const transfer: PreviewTransfer = { requestBytes: 0, responseBytes: 0 }
       let fullPaths: ReadonlySet<string> = new Set()
       let holdsPages = session !== null
+      let isFullTablesForced = false
       try {
          for (let invokes = 1; ; invokes += 1) {
-            const held = holdsPages ? holdKeys(pages) : []
-            const request = { session: session?.id ?? '', files: fileUpdates(session, files, fullPaths), ...requestParts, held }
+            const held: HeldKeys = holdsPages ? holdKeys(pages) : { pages: [], fields: [] }
+            const updates = fileUpdates(session, files, fullPaths)
+            const request = {
+               session: session?.id ?? '', files: updates.updates, ...tablesUpdate(session, tables, updates, isFullTablesForced), ...requestParts,
+               held: held.pages, heldFields: held.fields,
+            }
             const body = REQUEST_TEXT.encode(JSON.stringify(request))
             transfer.requestBytes += body.byteLength
             let response: ArrayBuffer
@@ -523,13 +583,23 @@ function startNativeCompile(
                fullPaths = new Set(result.resync)
                continue
             }
-            const merged = result.ok ? mergePreviewPages(pages, result.pageKeys ?? [], result.pageData ?? []) : NO_PAGES
+            if (result.tablesResync === true && !isLastInvoke) {
+               noteTraceResync('full tables')
+               isFullTablesForced = true
+               continue
+            }
+            const merged = result.ok ? mergePreviewPages(pages, result.pageKeys ?? [], result.pageData ?? [], result.fieldData ?? []) : NO_PAGES
             if (merged === null && !isLastInvoke) {
                noteTraceResync('every page')
                holdsPages = false
                continue
             }
             if (merged === null) return { ...failedPreviewResult(['the preview named a page it never sent']), transfer }
+            if (session !== null && result.ok) {
+               // Without a text field there is nothing to walk, so every page counts as walked.
+               const keys = result.pageKeys ?? []
+               noteFieldPagesWalked(tables.leaves.length === 0 ? new Set(keys.keys()) : pagesWithFields(pages, keys))
+            }
             const imagePage = priorityPage === null ? undefined : result.pages[priorityPage.page]
             if (image !== null && priorityPage !== null && imagePage !== undefined) prefetchPageImage(imagePage.hash, priorityPage.milli / 1000, image, priorityPage.page)
             return { ...placeDiagnostics(result, bundle.sourceMap, merged), transfer, invokeResolvedAtMs }
@@ -547,6 +617,6 @@ function startNativeCompile(
          invokesInFlight -= 1
       }
    })()
-   shared = { files, promise, stamp }
+   shared = { files, fieldPages, promise, stamp }
    return shared
 }

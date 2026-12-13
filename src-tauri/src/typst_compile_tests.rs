@@ -7,6 +7,7 @@ use typst_layout::PagedDocument;
 
 use super::*;
 use crate::typst_gate_support::{gate_folder, preview_bundle};
+use crate::typst_pages::visual_hash;
 use crate::typst_regions::{file_id_of, node_regions, NodeEntry, NodeTable, RegionCache};
 
 // ####################

@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { createElement } from 'react'
+import { createElement, Profiler, useSyncExternalStore } from 'react'
 import { flushSync } from 'react-dom'
 import { createRoot, type Root } from 'react-dom/client'
 
@@ -12,7 +12,7 @@ import { NativeBinderProvider, type NativeBinderControls } from './contexts/Nati
 import { BINDER_TABS_KEY } from './lib/recovery/restoredTabs'
 import { editText } from './lib/typst/model/textEdits'
 import { buildMemoirDocument } from './lib/typst/typingFixtures'
-import type { TypstCompileState } from './hooks/useTypstCompile'
+import { createCompileProgressStore, type TypstCompileState } from './hooks/useTypstCompile'
 import type { BinderBackend } from './lib/binderBackend'
 import type { LoadedDocument } from './lib/documentRecord'
 import type { ClickRegion, TypstPreviewResult } from './lib/typst/compilePreview'
@@ -22,10 +22,15 @@ import type { TypstDocument } from './lib/typst/model/types'
 // What one keystroke renders in the app: a memoir of 20 or 100 pages open in its only tab, its pages drawn from a
 // compile that has not answered the keystroke yet, Structure, Outline, Block, Data and Conditionals each shown in a
 // group of its own, then one character spliced into a middle paragraph through the editing seam in a synchronous
-// render, as typing on the page commits it. The React DevTools hook lists every component that rendered in that
-// commit and its own render time. jsdom has no layout and no paint, and this suite runs without the React Compiler,
-// which skips a component whose props and context did not change: the report counts those apart, as "would skip".
-// The numbers go to the console; the bound is loose so a slow machine does not flake.
+// render. The React DevTools hook lists every component that rendered in that commit and its own render time. jsdom
+// has no layout and no paint, and this suite runs without the React Compiler, which skips a component whose props and
+// context did not change: the report counts those apart, as "would skip".
+//
+// Then typing on the page itself, at a real page width so the pages draw their regions: a press places the caret in a
+// paragraph, letters go through the page's text input one frame apart, and a compile lands after each. It times the
+// press, each key's own task (the input events and the microtasks after them), the render of the keys once the next
+// paint has passed, and the landing. The numbers go to the console; the bounds are loose so a slow machine does not
+// flake, and tighter than the path that rendered every page in the key's task.
 
 interface FiberLike {
    tag:              number
@@ -64,11 +69,27 @@ vi.hoisted(() => {
    })
 })
 
-const compile = vi.hoisted(() => ({ state: null as unknown }))
+// The compile the pages show, replaced by a test to land a new one.
+const compile = vi.hoisted(() => ({ state: null as unknown, listeners: new Set<() => void>() }))
+
+function subscribeCompile(listener: () => void): () => void {
+   compile.listeners.add(listener)
+   return () => { compile.listeners.delete(listener) }
+}
+
+function useMockedCompile(): unknown {
+   return useSyncExternalStore(subscribeCompile, () => compile.state)
+}
 
 vi.mock('./hooks/useTypstCompile', async importOriginal => ({
    ...await importOriginal<typeof import('./hooks/useTypstCompile')>(),
-   useTypstCompile: () => compile.state,
+   useTypstCompile: () => useMockedCompile(),
+}))
+
+// A page with a width asks its image by URL, which the desktop app's scheme serves.
+vi.mock('@tauri-apps/api/core', async importOriginal => ({
+   ...await importOriginal<typeof import('@tauri-apps/api/core')>(),
+   convertFileSrc: (path: string, scheme: string) => `http://${scheme}.localhost/${path}`,
 }))
 
 vi.mock('./lib/native/launchFile', async importOriginal => ({
@@ -96,8 +117,20 @@ const PERFORMED_WORK = 1
 
 const PANELS = [['structure', 'outline'], ['block', 'data', 'conditionals']] as const
 
+// Loose bounds for typing on the page at 100 pages, a few times the targets (a key's task 8 ms, a landing 10 ms, a
+// press 25 ms) so a slow machine does not flake, and well under what rendering every page in the key's task cost.
+// The key's task renders nothing, so its bound holds in either config; a landing and a press render, so theirs hold
+// only under the compiler config, where a component renders when its inputs change.
+const TYPING_BOUNDS_MS = { input: 24, landing: 35, press: 100 }
+const IS_COMPILED = import.meta.env.DOCUMINTER_REACT_COMPILER === '1'
+
+// What a mocked compile reports of its own progress.
+const COMPILE_STATUS = { progress: createCompileProgressStore() }
+
 let container: HTMLDivElement
 let root: Root
+// The width every page frame reports, or 0 for none: without one the pages draw no region and no overlay.
+let pageWidthPx = 0
 
 // ####################
 // # FIXTURES         #
@@ -111,9 +144,20 @@ function compiledState(document: TypstDocument, pageCount: number): TypstCompile
    })
    const result: TypstPreviewResult = {
       ok: true, errors: [], warnings: [], clickMap,
-      pages: Array.from({ length: pageCount }, (_unused, page) => ({ hash: `page-${page}`, widthPt: 420, heightPt: 595 })),
+      pages: Array.from({ length: pageCount }, (_unused, page) => ({ hash: `page-${page}`, widthPt: PAGE_WIDTH_PT, heightPt: PAGE_HEIGHT_PT })),
    }
-   return { result, resultDocument: document, lastGoodResult: result, lastGoodDocument: document, isCompiling: false, isCompileSlow: false, recompile: () => {} }
+   return { ...COMPILE_STATUS, result, resultDocument: document, lastGoodResult: result, lastGoodDocument: document, recompile: () => {} } as TypstCompileState
+}
+
+/** The compile of `document` landing after an edit: the same boxes, and a new image for `changedPage`. */
+function landedState(previous: TypstCompileState, document: TypstDocument, changedPage: number, serial: number): TypstCompileState {
+   const shown = previous.lastGoodResult as TypstPreviewResult
+   const result: TypstPreviewResult = {
+      ...shown,
+      clickMap: shown.clickMap.map(region => ({ ...region })),
+      pages:    shown.pages.map((page, index) => (index === changedPage ? { ...page, hash: `page-${index}-${serial}` } : page)),
+   }
+   return { ...previous, result, resultDocument: document, lastGoodResult: result, lastGoodDocument: document }
 }
 
 function memoirTab(document: TypstDocument): LoadedDocument {
@@ -285,14 +329,20 @@ interface KeystrokeReport {
    byName:     Record<string, { count: number; selfMs: number; wouldSkip: number }>
 }
 
-/** Mounts the app on the memoir, then types `KEYSTROKES` characters into a middle paragraph, one synchronous
- *  commit each, and reports the median keystroke after the warm-up and what the last one rendered. */
-async function typeIntoMemoir(pages: 20 | 100): Promise<KeystrokeReport> {
-   const document = buildMemoirDocument(pages)
+/** A commit's render time, by React's profiler. */
+interface ProfiledRender {
+   actualMs: number
+}
+
+/** Mounts the app on the memoir and waits for its Typst workspace: the fiber root, and the commits the profiler
+ *  reports from then on. */
+async function mountMemoir(document: TypstDocument, pages: 20 | 100): Promise<{ hostRoot: unknown; renders: ProfiledRender[] }> {
    compile.state = compiledState(document, pages)
+   const renders: ProfiledRender[] = []
+   const app = createElement(Profiler, { id: 'app', onRender: (_id: string, _phase: string, actualMs: number) => { renders.push({ actualMs }) } }, createElement(App))
    root.render(createElement(BinderBackendProvider, { backend: fakeBinder(document), children:
       createElement(NativeBinderProvider, { value: controls(), children:
-         createElement(ToastProvider, { children: createElement(App) }) }) }))
+         createElement(ToastProvider, { children: app }) }) }))
    let seam: TypstEditing | null = null
    for (let waited = 0; seam === null && waited < 8000; waited += 20) {
       await pause(20)
@@ -302,6 +352,14 @@ async function typeIntoMemoir(pages: 20 | 100): Promise<KeystrokeReport> {
    const hostRoot = fiberRootOf(container)
    if (seam === null || hostRoot === null) throw new Error('the Typst workspace never mounted')
    await pause(300)
+   return { hostRoot, renders }
+}
+
+/** Mounts the app on the memoir, then types `KEYSTROKES` characters into a middle paragraph, one synchronous
+ *  commit each, and reports the median keystroke after the warm-up and what the last one rendered. */
+async function typeIntoMemoir(pages: 20 | 100): Promise<KeystrokeReport> {
+   const document = buildMemoirDocument(pages)
+   const { hostRoot } = await mountMemoir(document, pages)
    const nodeId = middleParagraph(document)
    flushSync(() => { editingSeam(hostRoot)?.select(nodeId) })
    await pause(100)
@@ -331,6 +389,87 @@ async function typeIntoMemoir(pages: 20 | 100): Promise<KeystrokeReport> {
    return { wallMs: median(wallTimes), renderMs: last.reduce((total, component) => total + component.selfMs, 0), components: last.length, wouldSkip: last.filter(component => component.wouldSkip).length, byName }
 }
 
+interface PageTypingReport {
+   /** The press that places the caret: its event and the render it runs. */
+   pressMs:   number
+   /** One key's own task: its keydown and beforeinput, and the microtasks after them. */
+   inputMs:   number
+   /** What React renders of one key once the next paint has passed. */
+   renderMs:  number
+   /** A compile landing after a key. */
+   landingMs: number
+   /** The paragraph's text once typed, to check every key landed. */
+   typed:     boolean
+}
+
+/** Mounts the memoir with every page frame `pageWidthPx` wide, presses the first paragraph of the second page,
+ *  then types `KEYSTROKES` letters through the page's text input, one frame apart, landing a compile after each. */
+async function typeOnThePage(pages: 20 | 100): Promise<PageTypingReport> {
+   pageWidthPx = 760
+   const document = buildMemoirDocument(pages)
+   const { hostRoot, renders } = await mountMemoir(document, pages)
+   const state = compile.state as TypstCompileState
+   const region = (state.lastGoodResult?.clickMap ?? []).find(box => box.page === 1 && document.flow.some(node => node.id === box.id && node.kind === 'block' && node.type === 'p'))
+   if (region === undefined) throw new Error('no paragraph on the second page')
+   const nodeId = region.id
+   const button = (): HTMLElement | null => container.querySelector<HTMLElement>(`[data-region-id="${nodeId}"]`)
+   for (let waited = 0; button() === null && waited < 4000; waited += 20) await pause(20)
+   const pressTimes: number[] = []
+   for (let press = 0; press < 6; press += 1) {
+      flushSync(() => { editingSeam(hostRoot)?.select(null) })
+      await pause(30)
+      const target = button()
+      if (target === null) throw new Error('the paragraph has no region on the page')
+      const pageBox = target.closest<HTMLElement>('[data-page-index]')?.getBoundingClientRect()
+      const started = performance.now()
+      target.dispatchEvent(new MouseEvent('mousedown', { bubbles: true, cancelable: true, button: 0, detail: 1, clientX: (pageBox?.left ?? 0) + 80, clientY: (pageBox?.top ?? 0) + 90 }))
+      await Promise.resolve()
+      pressTimes.push(performance.now() - started)
+      await pause(60)
+   }
+   const input = container.querySelector<HTMLElement>('[data-typst-text-input]')
+   if (input === null || editingSeam(hostRoot)?.textEditing === null) throw new Error('the press placed no caret')
+
+   const inputTimes: number[] = []
+   const renderTimes: number[] = []
+   const landingTimes: number[] = []
+   for (let keystroke = 0; keystroke < KEYSTROKES; keystroke += 1) {
+      const started = performance.now()
+      input.dispatchEvent(new KeyboardEvent('keydown', { key: 'a', code: 'KeyA', bubbles: true, cancelable: true }))
+      input.dispatchEvent(new InputEvent('beforeinput', { inputType: 'insertText', data: 'a', bubbles: true, cancelable: true }))
+      await Promise.resolve()
+      const inputMs = performance.now() - started
+      input.dispatchEvent(new KeyboardEvent('keyup', { key: 'a', code: 'KeyA', bubbles: true }))
+      const mark = renders.length
+      await pause(60)
+      const renderMs = renders.slice(mark).reduce((total, render) => total + render.actualMs, 0)
+      const edited = editingSeam(hostRoot)?.document ?? document
+      compile.state = landedState(compile.state as TypstCompileState, edited, region.page, keystroke)
+      const landed = performance.now()
+      flushSync(() => { compile.listeners.forEach(listener => listener()) })
+      const landingMs = performance.now() - landed
+      if (keystroke >= WARM_UP) {
+         inputTimes.push(inputMs)
+         renderTimes.push(renderMs)
+         landingTimes.push(landingMs)
+      }
+      await pause(30)
+   }
+   const paragraph = editingSeam(hostRoot)?.document.flow.find(node => node.id === nodeId)
+   return {
+      pressMs:   median(pressTimes.slice(1)),
+      inputMs:   median(inputTimes),
+      renderMs:  median(renderTimes),
+      landingMs: median(landingTimes),
+      typed:     JSON.stringify(paragraph).includes('a'.repeat(KEYSTROKES)),
+   }
+}
+
+function printedTyping(pages: number, report: PageTypingReport): string {
+   return `typing on the page, ${pages} pages: press ${report.pressMs.toFixed(1)} ms; key task ${report.inputMs.toFixed(1)} ms; `
+      + `key render after the paint ${report.renderMs.toFixed(1)} ms; compile landing ${report.landingMs.toFixed(1)} ms (medians)`
+}
+
 function printed(pages: number, report: KeystrokeReport): string {
    const heaviest = Object.entries(report.byName)
       .sort(([, first], [, second]) => second.selfMs - first.selfMs)
@@ -339,13 +478,45 @@ function printed(pages: number, report: KeystrokeReport): string {
    return `keystroke render, ${pages} pages: median ${report.wallMs.toFixed(1)} ms; the last one rendered ${report.components} components, ${report.components - report.wouldSkip} with changed inputs, in ${report.renderMs.toFixed(1)} ms of their own\n  ${heaviest.join('\n  ')}`
 }
 
+// The memoir's page, in points, as the compiled fixture lays it out.
+const PAGE_WIDTH_PT = 420
+const PAGE_HEIGHT_PT = 595
+
+/** A ResizeObserver that reports `pageWidthPx` for every element it observes, once, after the observe. */
+class WidthObserver {
+   private readonly callback: (entries: { contentRect: { width: number; height: number } }[]) => void
+   constructor(callback: (entries: { contentRect: { width: number; height: number } }[]) => void) {
+      this.callback = callback
+   }
+   observe(): void {
+      if (pageWidthPx > 0) setTimeout(() => this.callback([{ contentRect: { width: pageWidthPx, height: pageWidthPx * PAGE_HEIGHT_PT / PAGE_WIDTH_PT } }]), 0)
+   }
+   unobserve(): void {}
+   disconnect(): void {}
+}
+
+// jsdom lays nothing out: a page frame reports its box from its index while the pages have a width.
+const PAGE_GAP_PX = 32
+const domRectOf = HTMLElement.prototype.getBoundingClientRect
+
+function pageFrameBox(this: HTMLElement): DOMRect {
+   const index = Number(this.dataset.pageIndex)
+   if (pageWidthPx <= 0 || this.dataset.pageIndex === undefined || !Number.isInteger(index)) return domRectOf.call(this)
+   const height = pageWidthPx * PAGE_HEIGHT_PT / PAGE_WIDTH_PT
+   return new DOMRect(0, index * (height + PAGE_GAP_PX), pageWidthPx, height)
+}
+
 beforeEach(() => {
    globalThis.IS_REACT_ACT_ENVIRONMENT = false
+   pageWidthPx = 0
+   HTMLElement.prototype.getBoundingClientRect = pageFrameBox
+   // jsdom decodes no image: a page image's load waits for good, as one still on its way would.
+   Object.assign(HTMLImageElement.prototype, { decode: () => new Promise(() => {}) })
    localStorage.clear()
    localStorage.setItem('documinter-lang', 'en')
    localStorage.setItem('documinter-dock-layout', dockLayout())
    localStorage.setItem(BINDER_TABS_KEY, JSON.stringify({ [BINDER]: { documentIds: ['memoir'], activeDocumentId: 'memoir' } }))
-   vi.stubGlobal('ResizeObserver', class { observe() {} unobserve() {} disconnect() {} })
+   vi.stubGlobal('ResizeObserver', WidthObserver)
    Object.assign(globalThis, { CSS: { escape: (value: string) => value } })
    container = document.createElement('div')
    document.body.appendChild(container)
@@ -353,6 +524,7 @@ beforeEach(() => {
 })
 
 afterEach(() => {
+   HTMLElement.prototype.getBoundingClientRect = domRectOf
    root.unmount()
    container.remove()
    vi.unstubAllGlobals()
@@ -371,4 +543,22 @@ describe('one keystroke on the page', () => {
       console.log(printed(100, hundred))
       expect(hundred.wallMs).toBeLessThan(2000)
    }, 60000)
+})
+
+describe('typing on the page', () => {
+   it('places the caret, types and lands a compile on the 20 page memoir', async () => {
+      const twenty = await typeOnThePage(20)
+      console.log(printedTyping(20, twenty))
+      expect(twenty.typed).toBe(true)
+   }, 60000)
+
+   it('keeps the key task, the landing and the press small on the 100 page memoir', async () => {
+      const hundred = await typeOnThePage(100)
+      console.log(printedTyping(100, hundred))
+      expect(hundred.typed).toBe(true)
+      expect(hundred.inputMs).toBeLessThan(TYPING_BOUNDS_MS.input)
+      if (!IS_COMPILED) return
+      expect(hundred.landingMs).toBeLessThan(TYPING_BOUNDS_MS.landing)
+      expect(hundred.pressMs).toBeLessThan(TYPING_BOUNDS_MS.press)
+   }, 90000)
 })

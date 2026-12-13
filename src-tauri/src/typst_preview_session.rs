@@ -4,6 +4,13 @@
 // A splice names the version of the text it applies to, and carries the new text's length and a hash of the text
 // around the edit, both in UTF-16 units as the frontend counts them; a splice that does not apply leaves the file
 // as it was and asks the frontend for the full text. Only the most recently used sessions are kept.
+//
+// A session also keeps the node and leaf tables it was sent last. A keystroke moves every byte range after the edit,
+// so the frontend sends the tables as a patch of the last ones: the session moves each range of a spliced file by the
+// splice, then takes the rows the frontend sends in place of the moved ones, which are those the move does not
+// predict (a row whose text changed, a range the edit cut into). A patch of tables the session does not hold, or one
+// that leaves a range the move cannot place without a row in its place, is refused, and the frontend sends the
+// tables in full.
 
 use std::collections::hash_map::Entry;
 use std::collections::{HashMap, HashSet};
@@ -15,6 +22,8 @@ use typst::syntax::{FileId, Lines, Source};
 use crate::lock_recovery::lock_or_reset;
 use crate::typst_compile::source_file_id;
 use crate::typst_page_delta::WalkCaches;
+use crate::typst_regions::NodeEntry;
+use crate::typst_text_geometry::LeafEntry;
 
 /// How many sessions are kept; the least recently used goes first.
 const MAX_SESSIONS: usize = 4;
@@ -55,10 +64,74 @@ pub enum SessionRefusal {
   Resync(Vec<String>),
 }
 
-/// The sources a compile runs on, and the walk caches of their session.
+/// The sources a compile runs on, the walk caches of their session, and the byte edits the request's splices made,
+/// per path.
 pub struct PreparedSources {
   pub sources: Vec<Source>,
   pub caches: Arc<Mutex<WalkCaches>>,
+  pub edits: HashMap<String, ByteEdit>,
+}
+
+/// A splice in UTF-8 bytes of the text it was applied to: `start..end` replaced by `inserted` bytes.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct ByteEdit {
+  pub start: usize,
+  pub end: usize,
+  pub inserted: usize,
+}
+
+impl ByteEdit {
+  fn delta(&self) -> isize {
+    self.inserted as isize - (self.end - self.start) as isize
+  }
+
+  fn moved(&self, offset: usize) -> usize {
+    offset.saturating_add_signed(self.delta())
+  }
+
+  /// Where the edit moves the first byte of a range: before the edit it stays, at or after its end it moves with
+  /// the text, inside the replaced bytes it has no place.
+  pub fn move_start(&self, offset: usize) -> Option<usize> {
+    if offset <= self.start {
+      Some(offset)
+    } else if offset >= self.end {
+      Some(self.moved(offset))
+    } else {
+      None
+    }
+  }
+
+  /// Where the edit moves the end of a range: an end at the start of a replacement stays before it, an end at an
+  /// insertion grows with it.
+  pub fn move_end(&self, offset: usize) -> Option<usize> {
+    if offset < self.start || (offset == self.start && self.start != self.end) {
+      Some(offset)
+    } else if offset >= self.end {
+      Some(self.moved(offset))
+    } else {
+      None
+    }
+  }
+}
+
+/// The node and leaf tables of a request: in full, or as a patch of the version the session holds.
+#[derive(Debug, Clone, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct TablePatch {
+  pub base: u64,
+  pub nodes: Vec<(usize, NodeEntry)>,
+  pub node_count: usize,
+  #[serde(default)]
+  pub leaves: Vec<(usize, LeafEntry)>,
+  #[serde(default)]
+  pub leaf_count: usize,
+}
+
+/// The tables a compile reads.
+#[derive(Debug, Clone)]
+pub struct Tables {
+  pub nodes: Vec<NodeEntry>,
+  pub leaves: Option<Vec<LeafEntry>>,
 }
 
 struct SessionFile {
@@ -66,9 +139,15 @@ struct SessionFile {
   version: u64,
 }
 
+struct SessionTables {
+  version: u64,
+  tables: Tables,
+}
+
 struct Session {
   files: HashMap<String, SessionFile>,
   caches: Arc<Mutex<WalkCaches>>,
+  tables: Option<SessionTables>,
   used: u64,
 }
 
@@ -89,6 +168,64 @@ impl PreviewSessions {
   pub fn prepare(&self, session_id: &str, files: &[FileUpdate]) -> Result<PreparedSources, SessionRefusal> {
     lock_or_reset(&self.0, |store| *store = Sessions::default()).prepare(session_id, files)
   }
+
+  /// The tables of a request, kept by its session under `version`: `full` as sent, or else `patch` applied to the
+  /// tables the session holds, moved by `edits`. `None` when the patch cannot apply; the session then holds no
+  /// tables, so the frontend sends them in full.
+  pub fn tables(&self, session_id: &str, version: u64, full: Tables, patch: Option<TablePatch>, edits: &HashMap<String, ByteEdit>) -> Option<Tables> {
+    let mut store = lock_or_reset(&self.0, |store| *store = Sessions::default());
+    let session = store.session(session_id);
+    let tables = match patch {
+      None => Some(full),
+      Some(patch) => session.tables.take().filter(|held| held.version == patch.base).and_then(|held| patched(held.tables, patch, edits)),
+    };
+    session.tables = tables.clone().map(|tables| SessionTables { version, tables });
+    tables
+  }
+}
+
+/// A node row moved by the edit of its file; `None` when an end has no place.
+fn moved_node(entry: &NodeEntry, edits: &HashMap<String, ByteEdit>) -> Option<NodeEntry> {
+  let Some(edit) = edits.get(&entry.file) else {
+    return Some(entry.clone());
+  };
+  Some(NodeEntry { start: edit.move_start(entry.start)?, end: edit.move_end(entry.end)?, ..entry.clone() })
+}
+
+/// A leaf moved by the edit of its file: each segment's source range moves, its model range stays.
+fn moved_leaf(entry: &LeafEntry, edits: &HashMap<String, ByteEdit>) -> Option<LeafEntry> {
+  let Some(edit) = edits.get(&entry.file) else {
+    return Some(entry.clone());
+  };
+  let segments = entry
+    .segments
+    .iter()
+    .map(|(start, end, model_start, model_end, kind)| Some((edit.move_start(*start)?, edit.move_end(*end)?, *model_start, *model_end, kind.clone())))
+    .collect::<Option<Vec<_>>>()?;
+  Some(LeafEntry { segments, ..entry.clone() })
+}
+
+/// The rows of a table moved by the edits, with the patch's rows in place of theirs: `None` when the count differs
+/// from `count`, a patch row lies past it, or a moved row has no place and no patch row stands in for it.
+fn patched_rows<Row>(held: &[Row], rows: Vec<(usize, Row)>, count: usize, moved: impl Fn(&Row) -> Option<Row>) -> Option<Vec<Row>> {
+  if held.len() != count {
+    return None;
+  }
+  let mut table: Vec<Option<Row>> = held.iter().map(moved).collect();
+  for (index, row) in rows {
+    *table.get_mut(index)? = Some(row);
+  }
+  table.into_iter().collect()
+}
+
+fn patched(held: Tables, patch: TablePatch, edits: &HashMap<String, ByteEdit>) -> Option<Tables> {
+  let nodes = patched_rows(&held.nodes, patch.nodes, patch.node_count, |entry| moved_node(entry, edits))?;
+  let leaves = match held.leaves {
+    Some(leaves) => Some(patched_rows(&leaves, patch.leaves, patch.leaf_count, |entry| moved_leaf(entry, edits))?),
+    None if patch.leaves.is_empty() && patch.leaf_count == 0 => None,
+    None => return None,
+  };
+  Some(Tables { nodes, leaves })
 }
 
 /// The sessions of the app's live preview compiles.
@@ -132,26 +269,27 @@ enum SpliceOutcome {
   Broken,
 }
 
-fn apply_splice(file: &mut SessionFile, splice: &Splice, version: u64) -> SpliceOutcome {
+fn apply_splice(file: &mut SessionFile, splice: &Splice, version: u64) -> (SpliceOutcome, Option<ByteEdit>) {
   let lines = file.source.lines();
   if file.version != splice.base || splice.start > splice.end {
-    return SpliceOutcome::Refused;
+    return (SpliceOutcome::Refused, None);
   }
   let (Some(start), Some(end)) = (exact_byte(lines, splice.start), exact_byte(lines, splice.end)) else {
-    return SpliceOutcome::Refused;
+    return (SpliceOutcome::Refused, None);
   };
   let inserted = splice.insert.encode_utf16().count();
   if lines.len_utf16() - (splice.end - splice.start) + inserted != splice.length {
-    return SpliceOutcome::Refused;
+    return (SpliceOutcome::Refused, None);
   }
-  if start != end || !splice.insert.is_empty() {
+  let edit = (start != end || !splice.insert.is_empty()).then_some(ByteEdit { start, end, inserted: splice.insert.len() });
+  if edit.is_some() {
     file.source.edit(start..end, &splice.insert);
   }
   if splice_check(file.source.lines(), splice.start, inserted) != Some(splice.check) {
-    return SpliceOutcome::Broken;
+    return (SpliceOutcome::Broken, None);
   }
   file.version = version;
-  SpliceOutcome::Applied
+  (SpliceOutcome::Applied, edit)
 }
 
 impl Sessions {
@@ -168,7 +306,7 @@ impl Sessions {
     let session = self
       .sessions
       .entry(session_id.to_string())
-      .or_insert_with(|| Session { files: HashMap::new(), caches: Arc::new(Mutex::new(WalkCaches::default())), used });
+      .or_insert_with(|| Session { files: HashMap::new(), caches: Arc::new(Mutex::new(WalkCaches::default())), tables: None, used });
     session.used = used;
     session
   }
@@ -183,6 +321,7 @@ impl Sessions {
     }
     let session = self.session(session_id);
     let mut resync = Vec::new();
+    let mut edits = HashMap::new();
     for (update, id) in files.iter().zip(&ids) {
       if let Some(text) = &update.text {
         match session.files.entry(update.path.clone()) {
@@ -199,12 +338,16 @@ impl Sessions {
       }
       let Some(splice) = &update.splice else { continue };
       match session.files.get_mut(&update.path).map(|file| apply_splice(file, splice, update.version)) {
-        Some(SpliceOutcome::Applied) => {}
-        Some(SpliceOutcome::Broken) => {
+        Some((SpliceOutcome::Applied, edit)) => {
+          if let Some(edit) = edit {
+            edits.insert(update.path.clone(), edit);
+          }
+        }
+        Some((SpliceOutcome::Broken, _)) => {
           session.files.remove(&update.path);
           resync.push(update.path.clone());
         }
-        Some(SpliceOutcome::Refused) | None => resync.push(update.path.clone()),
+        Some((SpliceOutcome::Refused, _)) | None => resync.push(update.path.clone()),
       }
     }
     let named: HashSet<&str> = files.iter().map(|file| file.path.as_str()).collect();
@@ -213,7 +356,7 @@ impl Sessions {
       return Err(SessionRefusal::Resync(resync));
     }
     let sources = files.iter().filter_map(|file| session.files.get(&file.path)).map(|file| file.source.clone()).collect();
-    Ok(PreparedSources { sources, caches: session.caches.clone() })
+    Ok(PreparedSources { sources, caches: session.caches.clone(), edits })
   }
 }
 

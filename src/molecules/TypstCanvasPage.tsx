@@ -1,11 +1,10 @@
 // -- React Imports --
-import { useEffect, useLayoutEffect, useRef, useState } from 'react'
+import { useRef, useState } from 'react'
 import type { CSSProperties, MouseEvent, PointerEvent, ReactNode } from 'react'
 
 // -- Type Imports --
 import type { ClickRegion, TypstPageDescriptor } from '../lib/typst/compilePreview'
 import type { QuarantineSummary } from '../lib/typst/blockDiagnostics'
-import type { PageLoadScheduler } from '../lib/typst/pageLoadScheduler'
 import type { PageBreakMarker } from '../lib/typst/pageBreakMarkers'
 import type { HeldMarkShape, PageLine } from '../lib/typst/heldMarks'
 import type { HorizontalSide } from '../lib/typst/model/placedAnchors'
@@ -16,7 +15,6 @@ import type { CopyTrail } from '../lib/typst/copyRegions'
 import type { CandidateContext, SelectionCandidate } from '../lib/typst/selectionCandidates'
 import type { GuideLineView } from '../lib/typst/guideView'
 import type { NodeId } from '../lib/typst/model/types'
-import type { PageHostStore } from '../lib/typst/pageHosts'
 
 // -- Lib Imports --
 import { regionNodeId } from '../lib/typst/model/nodeIndex'
@@ -28,13 +26,12 @@ import { candidatesAt, isShapeRegion, regionButtonBox } from '../lib/typst/selec
 
 // -- Hook Imports --
 import { useTypstToolbarSide } from '../hooks/useTypstToolbarSide'
-import { useSettledNumber } from '../hooks/useSettledNumber'
 
 // -- Component Imports --
-import { TypstPageImage } from './TypstPageImage'
 import { TypstQuarantineFrame } from './TypstQuarantineFrame'
 import { TypstPageBreakMarker } from './TypstPageBreakMarker'
 import { TypstPageMark } from './TypstPageMark'
+import { usePageFrameRef } from '../contexts/PageFrameContext'
 import { TypstWidthHandles } from './TypstWidthHandles'
 import { TypstLiftedPixels } from './TypstLiftedPixels'
 import { TypstGuideLines, TypstGuideStrips } from './TypstPageGuides'
@@ -50,12 +47,8 @@ interface TypstCanvasPageProps {
    /** The page template the page is laid out with, marked on the page so a drop over it reads its content area. */
    masterId:   string
    page:       TypstPageDescriptor
-   /** The page's width at the canvas zoom, in CSS pixels; without it the page fills its column up to 760 px. */
-   displayWidthPx?: number
-   /** The width whose density the page's image asks at most while the page is far from view. */
-   standbyWidthPx?: number
-   docTheme:   'light' | 'dark'
-   pageLoads:  PageLoadScheduler
+   /** The pt->px scale of the page's frame (TypstPageFrame.tsx), which this chrome is drawn in. */
+   scale:      number
    regions:    ClickRegion[]
    /** The page breaks this page ends, drawn as selectable markers. */
    breakMarkers: readonly PageBreakMarker[]
@@ -73,8 +66,6 @@ interface TypstCanvasPageProps {
    onTextPress?:  (regionId: string, copy: CopyTrail | null, event: MouseEvent<HTMLElement>) => boolean
    /** Whether a region prints text typed on the page: it shows the I-beam and its press is the text's. */
    isTextRegion?: (regionId: string) => boolean
-   /** Where the canvas's caret and text selection layers find this page and its pt->px scale. */
-   textHosts?:    PageHostStore
    /** Select a region on click, with the copy it belongs to and the point clicked, in page points. */
    onSelect:   (regionId: string, copy?: CopyTrail | null, point?: PagePoint) => void
    /** Open the region's node for editing on double-click, beside the region's on-screen box. */
@@ -109,9 +100,6 @@ interface TypstCanvasPageProps {
    isVectorRegion?:  (regionId: string) => boolean
    /** The marks this page holds until the render carrying their edit lands. */
    heldMarks:        readonly HeldMarkShape[]
-   /** Told the page index and the hash of each page image once it is on screen. One handler serves every page, so
-    *  the image of a page that did not change keeps its props through an edit. */
-   onShown:          (page: number, hash: string) => void
    /** The shown compile's quarantined nodes by node id, framed over their regions. */
    quarantine:       ReadonlyMap<string, QuarantineSummary>
    onGoToError:      (nodeId: string) => void
@@ -225,55 +213,25 @@ function markLookOf(shape: HeldMarkShape, scale: number): PageMarkLook | null {
    }
 }
 
-// How long a zoom or a resize rests before the page asks its image at the new density.
-const DENSITY_SETTLE_MS = 200
-
 // #############
 // # COMPONENT #
 // #############
 
-/** One rendered page: the compiled page image plus a transparent overlay of selectable regions keyed to the
- *  model nodes. The image sits in its own clipped box (for its rounded corners) while the overlay, the
- *  floating toolbar and the resize handles live in an unclipped outer wrapper, so they can float past the
- *  page edge without being cut off. A zoomed page is given its width, so its chrome scales in the frame the zoom
- *  changes; at fit width a ResizeObserver tracks the rendered width so the pt->px scale follows the pane. A width
- *  resize previews as a dashed box and commits once on release (the render reflows then,
- *  not per frame), the same defer-heavy-reflow pattern the pane sash uses; its outline, like a drop's line, is
- *  then held over the page until the render carrying it lands. */
+/** What is drawn over one page in view: a transparent overlay of selectable regions keyed to the model nodes, the
+ *  selection's toolbar and handles, and the page's chrome, inside the page's frame (TypstPageFrame.tsx), which holds
+ *  the image. The frame is unclipped, so the toolbar and the handles can float past the page edge. A width resize
+ *  previews as a dashed box and commits once on release (the render reflows then, not per frame), the same
+ *  defer-heavy-reflow pattern the pane sash uses; its outline, like a drop's line, is then held over the page until
+ *  the render carrying it lands. */
 export function TypstCanvasPage({
-   pageIndex, masterId, page, displayWidthPx, standbyWidthPx, docTheme, pageLoads, regions, breakMarkers, selectedId, selectedCopy = null, isRingHidden = false, isTyping = false, onTextPress, isTextRegion, textHosts, previewId = null, onSelect, onEdit, onRegionPointerDown, toolbar, selectedWidth,
-   onResizeWidth, snapping, toolbarClearance, toolbarClearanceBelow = 0, placedChrome, columnChrome, linesChrome, penChrome, isVectorRegion, heldMarks, onShown, quarantine, onGoToError, overlay, underlay, toneOf,
+   pageIndex, masterId, page, scale, regions, breakMarkers, selectedId, selectedCopy = null, isRingHidden = false, isTyping = false, onTextPress, isTextRegion, previewId = null, onSelect, onEdit, onRegionPointerDown, toolbar, selectedWidth,
+   onResizeWidth, snapping, toolbarClearance, toolbarClearanceBelow = 0, placedChrome, columnChrome, linesChrome, penChrome, isVectorRegion, heldMarks, quarantine, onGoToError, overlay, underlay, toneOf,
    refusedId = null, selectionChrome = 'shown', pageFill = 'transparent', guides, candidates, onRetargetedContextMenu,
 }: TypstCanvasPageProps) {
-   const wrapperRef = useRef<HTMLDivElement>(null)
+   const wrapperRef = usePageFrameRef()
    const toolbarRef = useRef<HTMLDivElement>(null)
-   const [renderedWidth, setRenderedWidth] = useState(0)
    const [hoveredId, setHoveredId] = useState<string | null>(null)
    const [hoveredGuideId, setHoveredGuideId] = useState<string | null>(null)
-
-   useEffect(() => {
-      const element = wrapperRef.current
-      if (!element || typeof ResizeObserver === 'undefined') return
-      const observer = new ResizeObserver(entries => {
-         const width = entries[0]?.contentRect.width
-         if (width === undefined) return
-         setRenderedWidth(width)
-      })
-      observer.observe(element)
-      return () => observer.disconnect()
-   }, [])
-
-   // Aspect is preserved between pt and px, so one scale maps a region's x, y, width, and height alike.
-   const layoutWidth = displayWidthPx ?? renderedWidth
-   const scale = layoutWidth > 0 ? layoutWidth / page.widthPt : 0
-
-   // Before the paint, so a caret or a selection moving onto this page draws in the same frame.
-   useLayoutEffect(() => {
-      const element = wrapperRef.current
-      if (textHosts === undefined || element === null || scale <= 0) return
-      textHosts.set(pageIndex, { element, scale })
-      return () => textHosts.remove(pageIndex, element)
-   }, [textHosts, pageIndex, scale])
 
    /** Where a click landed on the page, in page points; undefined while the page has no scale. */
    function pointOf(event: MouseEvent<HTMLElement>): PagePoint | undefined {
@@ -281,7 +239,6 @@ export function TypstCanvasPage({
       if (rect === undefined || scale <= 0) return undefined
       return { x: (event.clientX - rect.left) / scale, y: (event.clientY - rect.top) / scale }
    }
-   const densityWidth = useSettledNumber(layoutWidth, DENSITY_SETTLE_MS)
 
    /** What lies first under the pointer of an event on a shape's region, whose button covers the shape's whole frame:
     *  the shape only where it is drawn, else what is under it. Null with nothing selectable there; undefined for any
@@ -394,26 +351,7 @@ export function TypstCanvasPage({
       : regions.find(region => region.id === hoveredId)
 
    return (
-      <div
-         ref={wrapperRef}
-         data-page-index={pageIndex}
-         data-page-master={masterId}
-         data-page-width-pt={page.widthPt}
-         data-page-height-pt={page.heightPt}
-         data-page-density-width={densityWidth}
-         className={`relative shrink-0 ${displayWidthPx === undefined ? 'w-full max-w-[760px]' : ''}`}
-         style={{ width: displayWidthPx }}
-      >
-         <TypstPageImage
-            page={page}
-            pageIndex={pageIndex}
-            renderedWidthPx={densityWidth}
-            displayWidthPx={displayWidthPx}
-            standbyWidthPx={standbyWidthPx}
-            docTheme={docTheme}
-            pageLoads={pageLoads}
-            onShown={hash => onShown(pageIndex, hash)}
-         />
+      <>
          {scale > 0 && underlay?.(scale)}
          {/* Under the regions, so a click on text picks the text; over the veil, so a guide is picked through it. */}
          {scale > 0 && guides !== undefined && (
@@ -551,6 +489,6 @@ export function TypstCanvasPage({
             const look = markLookOf(shape, scale)
             return look === null ? null : <TypstPageMark key={`held-${index}`} look={look} position="absolute" />
          })}
-      </div>
+      </>
    )
 }

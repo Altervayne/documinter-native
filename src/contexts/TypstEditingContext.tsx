@@ -24,9 +24,12 @@ import type { GuidePreview } from '../lib/typst/guideView'
 import type { NewGuideAsk, NewGuideRequest } from '../lib/typst/newGuideDefaults'
 import type { TextFieldRef } from '../lib/typst/model/textEdits'
 
-/** How one commit is recorded in the undo history. `coalesce: false` for a structural edit. */
+/** How one commit is recorded in the undo history. `coalesce: false` for a structural edit. `defersRender` for a key
+ *  typed on the page: the edit is committed at once (the undo history, the mirror the next edit composes on, the
+ *  compile ahead of the render) and React renders it after the next paint, with the keys typed meanwhile. */
 export interface TypstCommitOptions {
-   coalesce?: boolean
+   coalesce?:     boolean
+   defersRender?: boolean
 }
 
 /** The node whose editor window is open, the screen rect it opens beside, and the source line to focus
@@ -419,14 +422,21 @@ export function TypstEditingProvider({ value, children }: { value: TypstEditing;
    )
 }
 
-/** Hands its children the document a step behind while text is typed on the page: a keystroke then renders the page
- *  without them, and they follow in a render that yields to the next key. Otherwise they read the document as it is,
- *  so a field of theirs never shows a value older than the one just typed into it. For the dock panels. */
+/** Hands its children the document and the tab state a step behind while text is typed on the page: a keystroke, or
+ *  the press that starts typing, then renders the page without them, and they follow in a render that yields to the
+ *  next key. Otherwise they read both as they are, so a field of theirs never shows a value older than the one just
+ *  typed into it. For the dock panels. */
 export function TypstDeferredDocument({ children }: { children: ReactNode }) {
    const document = useTypstDocument()
-   const { textEditing } = useTypstTabState()
-   const deferred = useDeferredValue(document)
-   return <TypstDocumentContext.Provider value={textEditing === null ? document : deferred}>{children}</TypstDocumentContext.Provider>
+   const tabState = useTypstTabState()
+   const deferredDocument = useDeferredValue(document)
+   const deferredTabState = useDeferredValue(tabState)
+   const isTyping = tabState.textEditing !== null
+   return (
+      <TypstDocumentContext.Provider value={isTyping ? deferredDocument : document}>
+         <TypstTabStateContext.Provider value={isTyping ? deferredTabState : tabState}>{children}</TypstTabStateContext.Provider>
+      </TypstDocumentContext.Provider>
+   )
 }
 
 // #########

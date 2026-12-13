@@ -11,7 +11,9 @@ use serde::Serialize;
 use tauri::http::{header, Response, StatusCode};
 use typst::foundations::Label;
 use typst_layout::{Page, PagedDocument};
-pub use typst_raster::{render_page_png, visual_hash};
+pub use typst_raster::{render_page_png, VisualHashCache};
+#[cfg(test)]
+pub use typst_raster::visual_hash;
 
 use crate::lock_recovery::lock_or_recover;
 use crate::typst_lift::{lifted_page, parse_lift_path, LiftPart};
@@ -117,6 +119,14 @@ impl PageStore {
 fn page_store() -> &'static Mutex<PageStore> {
   static STORE: OnceLock<Mutex<PageStore>> = OnceLock::new();
   STORE.get_or_init(|| Mutex::new(PageStore::default()))
+}
+
+/// The visual hash of every page of a preview compile, through the hash cache the preview compiles share: a frame
+/// an edit left as it was is not hashed again. Equal to `visual_hash` of each page.
+pub fn visual_hashes(document: &PagedDocument) -> Vec<u128> {
+  static CACHE: OnceLock<Mutex<VisualHashCache>> = OnceLock::new();
+  // Every entry is a finished frame's hash, so a cache poisoned by a panicking holder is kept as it is.
+  lock_or_recover(CACHE.get_or_init(Mutex::default)).hash_pages(document.pages())
 }
 
 /// Keeps a preview compile's pages for the image requests that follow, and describes them for the frontend.

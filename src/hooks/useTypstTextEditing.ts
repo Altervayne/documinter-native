@@ -34,13 +34,23 @@ import type { NodeId, TypstDocument } from '../lib/typst/model/types'
 // # TYPES #
 // #########
 
-/** Where the caret stands in its field: the selection, the page it was placed on (which printing draws it), and a
- *  serial that moves with every caret move, which restarts the caret's blink. */
+/** The text of the field the caret is in as it was typed, ahead of the document React shows: it holds while the field
+ *  is still read from `over`, the document shown when the key came, and lapses once a newer one renders (the typed
+ *  keys, or an undo). */
+export interface TypedText {
+   text: string
+   over: TypstDocument
+}
+
+/** Where the caret stands in its field: the selection, the page it was placed on (which printing draws it), a
+ *  serial that moves with every caret move, which restarts the caret's blink, and the field's text as typed while
+ *  the document lags it. */
 export interface TextCaretState {
    target:    TypstTextEditing
    selection: CaretSelection
    page:      number
    serial:    number
+   typed?:    TypedText
 }
 
 export interface TextCaretStore {
@@ -58,6 +68,8 @@ export interface EditedField {
    shownText:   string | null
    fields:      readonly FieldGeometry[]
    defaultPage: number
+   /** The document `modelText` was read from. */
+   document:    TypstDocument
 }
 
 /** What the page draws of the caret: its box, each line's share of the selection, whether the selection is one chip,
@@ -121,6 +133,15 @@ function sameTarget(first: TypstTextEditing, second: TypstTextEditing): boolean 
    return first.nodeId === second.nodeId && JSON.stringify(first.field) === JSON.stringify(second.field) && JSON.stringify(first.copy) === JSON.stringify(second.copy)
 }
 
+/** The field with its text as typed when keys typed in it have not rendered yet; else the field as it is. Everything
+ *  that reads the field's text (a splice, the caret's rebase, the echo) reads it through here. */
+export function liveFieldOf(field: EditedField, state: TextCaretState | null): EditedField {
+   if (state?.typed === undefined) return field
+   const { typed, target } = state
+   if (typed.over !== field.document || typed.text === field.modelText || !sameTarget(target, field.target)) return field
+   return { ...field, modelText: typed.text }
+}
+
 /** The stored caret when it is the field's, clamped to its text; else a caret at the field's end (typing started
  *  from the keys). */
 export function resolvedCaretState(field: EditedField, state: TextCaretState | null): TextCaretState {
@@ -149,11 +170,12 @@ function editedFieldOf(
    const shownKey = shownDocument === null ? null : geometryKeyOf(shownDocument, target.nodeId, target.field)
    const shownText = shownKey === null || shownDocument === null ? null : modelFieldOf(shownDocument, target.nodeId, shownKey)?.text ?? null
    const fields = shownKey === null ? [] : geometry.filter(entry => entry.node === target.nodeId && entry.field === shownKey)
-   return { target, key: shownKey ?? key, modelText: model.text, shownText, fields, defaultPage: selectedPage ?? fields[0]?.page ?? 0 }
+   return { target, key: shownKey ?? key, modelText: model.text, shownText, fields, defaultPage: selectedPage ?? fields[0]?.page ?? 0, document }
 }
 
-/** What the page draws for a field and its caret state. */
-export function textCaretView(field: EditedField, stored: TextCaretState | null): TextCaretView {
+/** What the page draws for a field and its caret state, the field's text as typed included. */
+export function textCaretView(shownField: EditedField, stored: TextCaretState | null): TextCaretView {
+   const field = liveFieldOf(shownField, stored)
    const state = resolvedCaretState(field, stored)
    const { anchor, caret } = state.selection
    const range: TextRange = { start: Math.min(anchor, caret.offset), end: Math.max(anchor, caret.offset) }
@@ -206,10 +228,13 @@ export function useTypstTextEditing({ scrollRef, mode, shownResult, shownDocumen
    const inputRef = useRef<HTMLElement>(null)
    const isClickTakenRef = useRef(false)
    const { document } = editing
-   const field = editedFieldOf(document, shownDocument, shownResult?.textGeometry ?? [], editing.textEditing, editing.selectedPage)
+   const shownField = editedFieldOf(document, shownDocument, shownResult?.textGeometry ?? [], editing.textEditing, editing.selectedPage)
 
+   /** Moves the caret; text typed in the same field and not rendered yet stays with it. */
    function write(target: TypstTextEditing, selection: CaretSelection, page: number): void {
-      store.set({ target, selection, page, serial: (store.get()?.serial ?? 0) + 1 })
+      const previous = store.get()
+      const typed = previous !== null && sameTarget(previous.target, target) ? previous.typed : undefined
+      store.set({ target, selection, page, serial: (previous?.serial ?? 0) + 1, ...(typed === undefined ? {} : { typed }) })
    }
 
    /** Selects from the press's anchor to wherever the pointer goes, clamped to the field, until it is released. */
@@ -233,10 +258,11 @@ export function useTypstTextEditing({ scrollRef, mode, shownResult, shownDocumen
 
    return {
       store,
-      field,
+      field: shownField,
       inputRef,
       caretKeys: event => {
-         if (field === null) return false
+         if (shownField === null) return false
+         const field = liveFieldOf(shownField, store.get())
          const state = resolvedCaretState(field, store.get())
          const result = caretKeyResult(event, state.selection, {
             modelText: field.modelText,

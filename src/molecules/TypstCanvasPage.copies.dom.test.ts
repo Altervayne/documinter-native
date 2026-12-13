@@ -5,7 +5,7 @@ import { act, createElement } from 'react'
 import { createRoot, type Root } from 'react-dom/client'
 
 import { LangProvider } from '../contexts/LangContext'
-import { TypstCanvasPage } from './TypstCanvasPage'
+import { FramedCanvasPage } from './FramedCanvasPage'
 import { buildRepeatFixture } from '../lib/typst/model/fixtures'
 import { findNode } from '../lib/typst/model/nodeIndex'
 import { regionElementOf, regionElementsOf } from '../lib/typst/copyRegions'
@@ -85,8 +85,8 @@ afterEach(() => {
    vi.restoreAllMocks()
 })
 
-function renderPage(overrides: Partial<ComponentProps<typeof TypstCanvasPage>> = {}): void {
-   const page = createElement(TypstCanvasPage, {
+function renderPage(overrides: Partial<ComponentProps<typeof FramedCanvasPage>> = {}): void {
+   const page = createElement(FramedCanvasPage, {
       pageIndex:        0,
       masterId:         'master',
       page:             PAGE,

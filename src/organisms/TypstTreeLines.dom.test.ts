@@ -13,7 +13,7 @@ import { withoutTree } from '../lib/typst/model/treeBinding'
 import { buildTreeInvoiceDocument, TREE_TABLE_ID } from '../lib/typst/pressGate/invoiceTreeDocument'
 import { treeLineOf } from '../lib/typst/press/repeatChrome'
 import { clickSelection } from '../lib/typst/templateMode'
-import { TypstCanvasPage } from '../molecules/TypstCanvasPage'
+import { FramedCanvasPage } from '../molecules/FramedCanvasPage'
 import type { ClickRegion, TypstPageDescriptor } from '../lib/typst/compilePreview'
 import type { CopyTrail } from '../lib/typst/copyRegions'
 import type { PageLoadScheduler } from '../lib/typst/pageLoadScheduler'
@@ -86,7 +86,7 @@ function Canvas({ drawn }: { drawn: Drawn }) {
       const target = clickSelection(editing.document, regionNodeId(editing.document, regionId), 'content', editing.selectedId)
       if (target !== null) editing.select(target, 0, copy ?? null)
    }
-   return createElement(TypstCanvasPage, {
+   return createElement(FramedCanvasPage, {
       pageIndex:        0,
       masterId:         editing.document.masters[0].id,
       page:             PAGE,

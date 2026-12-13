@@ -1,9 +1,16 @@
-// The page delta of a live preview compile. Each page is named by a key over the digests of its node boxes and its
-// text fields as the frontend receives them, so two pages share a key exactly when they carry the same data. The
-// frontend keeps the boxes and fields of every key it was sent and names the keys it holds with each compile: a
-// page whose key it holds goes back as its key alone, any other page in full, once per key. The digests are taken
-// when a page is walked and kept with it in the walk caches, so a page served from the caches costs no hashing. The
-// caches keep the pages of the document they last saw, so memory follows the document.
+// The page delta of a live preview compile. Each page is named by a key over the digest of its node boxes and the
+// keys of its text fields, so two pages share a key exactly when they carry the same data. Each text field is named
+// by a key of its own, the digest of its serialized form. The frontend keeps the boxes of every page key and the
+// lines of every field key it was sent, and names the keys it holds with each compile: a page whose key it holds goes
+// back as its key alone, any other page as its boxes and the keys of its fields, and only the fields whose key it
+// does not hold go in full, once per key. A keystroke so sends the field it changed, not every field of its page,
+// and a field printed on every page (a running head) goes once. The digests are taken when a page is walked and kept
+// with it in the walk caches, so a page served from the caches costs no hashing. The caches keep the pages of the
+// document they last saw, so memory follows the document.
+//
+// The text fields are walked only on the pages a compile asks for (the pages in view and the caret's): a page left
+// out carries no field keys, and its key says so, so the frontend asks for it again once it needs it. A page walked
+// before is served from the caches whether asked for or not, and kept there.
 
 use std::collections::hash_map::DefaultHasher;
 use std::collections::{HashMap, HashSet};
@@ -25,23 +32,42 @@ pub struct WalkCaches {
   pub geometry: GeometryCache,
 }
 
-/// One page's node boxes and text fields, sent under its key. `geometry` is left out without a leaf table.
+/// One page's node boxes and the keys of its text fields in walk order, sent under its key. `fields` is left out
+/// without a leaf table, and for a page whose fields were not asked for.
 #[derive(Debug, Clone, PartialEq, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct PageData {
   pub key: String,
   pub regions: Vec<ClickRegion>,
   #[serde(skip_serializing_if = "Option::is_none")]
-  pub geometry: Option<Vec<FieldGeometry>>,
+  pub fields: Option<Vec<String>>,
 }
 
-/// A compile's pages as the frontend receives them: every page's key in page order, the data of the keys it did not
-/// hold, and the time the node boxes and the text fields took.
+/// One text field sent under its key, on page index 0.
+#[derive(Debug, Clone, PartialEq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct FieldData {
+  pub key: String,
+  #[serde(flatten)]
+  pub geometry: FieldGeometry,
+}
+
+/// A compile's pages as the frontend receives them: every page's key in page order, the data of the page keys it did
+/// not hold, the fields of the field keys it did not hold, and the time the node boxes and the text fields took.
 pub struct PageDelta {
   pub keys: Vec<String>,
   pub data: Vec<PageData>,
+  pub fields: Vec<FieldData>,
   pub regions_ms: f64,
   pub geometry_ms: Option<f64>,
+}
+
+/// The keys the frontend holds, and the pages whose fields it asks for (`None` for every page).
+#[derive(Default)]
+pub struct HeldKeys {
+  pub pages: HashSet<String>,
+  pub fields: HashSet<String>,
+  pub field_pages: Option<HashSet<usize>>,
 }
 
 /// The key of a page's data: 128 bits written as 32 hex digits, from two hashes of the same digests.
@@ -67,7 +93,7 @@ pub fn page_delta(
   leaves: Option<&LeafTable>,
   hashes: &[u128],
   caches: &mut WalkCaches,
-  held: &HashSet<String>,
+  held: &HeldKeys,
 ) -> PageDelta {
   let has_nodes = !nodes.is_empty();
   if has_nodes {
@@ -83,6 +109,7 @@ pub fn page_delta(
   let mut geometry_walk = leaves.map(|leaves| GeometryWalker::new(sources, nodes, leaves));
   let (mut next_regions, mut next_geometry) = (HashMap::new(), HashMap::new());
   let (mut keys, mut data, mut sent) = (Vec::new(), Vec::new(), HashSet::new());
+  let (mut fields, mut sent_fields) = (Vec::new(), HashSet::new());
   let (mut regions_ms, mut geometry_ms) = (0.0, 0.0);
   for (index, (page, &hash)) in document.pages().iter().zip(hashes).enumerate() {
     let signature = if labels_matter { label_signature(&page.frame) } else { 0 };
@@ -99,21 +126,37 @@ pub fn page_delta(
     regions_ms += elapsed_ms(regions_started);
 
     let geometry_started = Instant::now();
+    let is_asked = held.field_pages.as_ref().map_or(true, |pages| pages.contains(&index));
     let geometry: Option<Arc<CachedPage>> = match (&mut geometry_walk, leaves) {
-      (Some(walker), Some(leaves)) => Some(caches.geometry.get(&cache_key, leaves).unwrap_or_else(|| Arc::new(walker.page(&page.frame)))),
+      (Some(walker), Some(leaves)) => {
+        let cached = caches.geometry.get(&cache_key, leaves);
+        if cached.is_none() && !is_asked {
+          None
+        } else {
+          Some(cached.unwrap_or_else(|| Arc::new(walker.page(&page.frame))))
+        }
+      }
       _ => None,
     };
     if let Some(geometry) = &geometry {
       next_geometry.insert(cache_key, geometry.clone());
     }
+    let geometry = geometry.filter(|_| is_asked);
     geometry_ms += elapsed_ms(geometry_started);
 
     let key = page_key(regions.digest, geometry.as_ref().map(|cached| cached.digest));
-    if !held.contains(&key) && sent.insert(key.clone()) {
+    if let Some(geometry) = &geometry {
+      for (field, field_key) in geometry.fields.iter().zip(&geometry.field_keys) {
+        if !held.fields.contains(field_key) && sent_fields.insert(field_key.clone()) {
+          fields.push(FieldData { key: field_key.clone(), geometry: field.clone() });
+        }
+      }
+    }
+    if !held.pages.contains(&key) && sent.insert(key.clone()) {
       data.push(PageData {
         key: key.clone(),
         regions: regions.regions.iter().cloned().map(|region| ClickRegion { page: index, ..region }).collect(),
-        geometry: geometry.map(|cached| cached.fields.iter().cloned().map(|field| FieldGeometry { page: index, ..field }).collect()),
+        fields: geometry.map(|cached| cached.field_keys.clone()),
       });
     }
     keys.push(key);
@@ -124,7 +167,7 @@ pub fn page_delta(
   if leaves.is_some() {
     caches.geometry.keep(next_geometry);
   }
-  PageDelta { keys, data, regions_ms, geometry_ms: leaves.map(|_| geometry_ms) }
+  PageDelta { keys, data, fields, regions_ms, geometry_ms: leaves.map(|_| geometry_ms) }
 }
 
 #[cfg(test)]

@@ -28,6 +28,8 @@ mod typst_regions;
 mod typst_page_delta;
 // What a preview session keeps between compiles: the sources it was sent last, applied splices, its walk caches.
 mod typst_preview_session;
+// Span lookups shared by the walks of a compiled document.
+mod typst_span_index;
 // Where each text field prints: its lines and glyph clusters, walked at compile time from the compile's own sources.
 mod typst_text_geometry;
 // The echo spike's switch, the runs its geometry carries, and the fonts behind them.

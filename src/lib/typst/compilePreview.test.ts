@@ -31,12 +31,22 @@ interface NodeRow {
    start: number
 }
 
+interface TablePatchRequest {
+   base:      number
+   nodes:     [number, NodeRow][]
+   nodeCount: number
+}
+
 interface PreviewRequest {
-   session:       string
-   files:         RequestFile[]
-   nodes:         NodeRow[]
-   held:          string[]
-   priorityPage?: { page: number; milli: number }
+   session:        string
+   files:          RequestFile[]
+   nodes?:         NodeRow[]
+   tablesVersion?: number
+   tablePatch?:    TablePatchRequest
+   held:           string[]
+   heldFields:     string[]
+   fieldPages?:    number[]
+   priorityPage?:  { page: number; milli: number }
 }
 
 const nativeCalls = vi.hoisted(() => ({
@@ -49,6 +59,10 @@ const nativeCalls = vi.hoisted(() => ({
    sessions: new Map<string, Map<string, { text: string; version: number }>>(),
    // Set to refuse the next splice as if it did not fit.
    refusesNextSplice: false,
+   // Per session, the node table and its version, as the native side keeps them.
+   tables: new Map<string, { version: number; nodes: NodeRow[] }>(),
+   // Set to refuse the next table patch as if the session did not hold its base.
+   refusesNextPatch: false,
 }))
 
 /** The native side in small: applies the files to its session the way typst_preview_session.rs does, fails on a
@@ -73,9 +87,19 @@ function nativeCompile(request: PreviewRequest): object {
    }
    const timings = { compileMs: 1, renderMs: 0 }
    if (resync.length > 0) return { ok: false, pages: [], errors: ['resync'], warnings: [], clickMap: [], resync, timings }
+   // The rows of a patch stand in for the held ones; the byte move is tablePatch.test.ts's to check.
+   const kept = nativeCalls.tables.get(request.session)
+   const patch = request.tablePatch
+   if (patch !== undefined && (kept === undefined || kept.version !== patch.base || nativeCalls.refusesNextPatch)) {
+      nativeCalls.refusesNextPatch = false
+      nativeCalls.tables.delete(request.session)
+      return { ok: false, pages: [], errors: ['tables'], warnings: [], clickMap: [], tablesResync: true, timings }
+   }
+   const nodes = patch === undefined || kept === undefined ? request.nodes ?? [] : kept.nodes.map((row, index) => patch.nodes.find(([at]) => at === index)?.[1] ?? row)
+   nativeCalls.tables.set(request.session, { version: request.tablesVersion ?? 0, nodes })
    const broken = request.files.find(file => files.get(file.path)?.text.includes('#(1 +)'))
    if (broken !== undefined) {
-      const row = request.nodes.find(node => node.file === broken.path) ?? null
+      const row = nodes.find(node => node.file === broken.path) ?? null
       const diagnostic = { message: 'expected expression', severity: 'error', file: broken.path, start: row?.start ?? 0, end: row?.start ?? 0, line: 1, column: 1, node: row?.id ?? null }
       return { ok: false, pages: [], errors: ['expected expression'], warnings: [], clickMap: [], diagnostics: [diagnostic], timings }
    }
@@ -127,6 +151,8 @@ beforeEach(() => {
    nativeCalls.prefetched = []
    nativeCalls.sessions = new Map()
    nativeCalls.refusesNextSplice = false
+   nativeCalls.tables = new Map()
+   nativeCalls.refusesNextPatch = false
 })
 
 describe('placeDiagnostics', () => {
@@ -341,6 +367,53 @@ describe('a preview session', () => {
       expect(result.ok).toBe(true)
       expect(result.clickMap).toHaveLength(2)
       expect(result.transfer?.requestBytes).toBeGreaterThan(nativeCalls.requests.length)
+   })
+
+   it('sends the tables in full on a cold compile and as a patch on an edit', async () => {
+      const module = await freshModule()
+      await compileIn(module, 'Intro', 'tab-a')
+      await compileIn(module, 'Intro, typed further', 'tab-a')
+      const [cold, edited] = nativeCalls.requests
+      expect(cold.nodes?.length).toBeGreaterThan(0)
+      expect(cold.tablePatch).toBeUndefined()
+      expect(edited.nodes).toBeUndefined()
+      expect(edited.tablePatch?.base).toBe(cold.tablesVersion)
+      expect(edited.tablePatch?.nodeCount).toBe(cold.nodes?.length)
+   })
+
+   it('sends the tables in full again when the native side refuses a patch, and the result is whole', async () => {
+      const module = await freshModule()
+      await compileIn(module, 'Intro', 'tab-a')
+      nativeCalls.refusesNextPatch = true
+      const result = await compileIn(module, 'Intro, edited', 'tab-a')
+      expect(nativeCalls.requests).toHaveLength(3)
+      expect(nativeCalls.requests[2].nodes).toBeDefined()
+      expect(nativeCalls.requests[2].tablePatch).toBeUndefined()
+      expect(result.ok).toBe(true)
+      expect(result.clickMap).toHaveLength(2)
+   })
+
+   it('asks for the fields of the pages near the view and of the caret page, and sends the field keys it holds', async () => {
+      const module = await freshModule()
+      const { noteFieldPageNear } = await import('./fieldPages')
+      noteFieldPageNear(4, true)
+      noteFieldPageNear(2, true)
+      noteFieldPageNear(4, false)
+      await module.compileTypstPreview(typed('Intro'), envelope('Doc'), undefined, EMPTY_QUARANTINE_HISTORY, WORDING, undefined, { page: 7, milli: 1250 }, 'tab-a')
+      expect(nativeCalls.requests[0].fieldPages).toEqual([2, 7])
+      expect(nativeCalls.requests[0].heldFields).toEqual([])
+   })
+
+   it('compiles again for a page near the view whose fields the last compile did not ask for', async () => {
+      const module = await freshModule()
+      const { noteFieldPageNear } = await import('./fieldPages')
+      await compileIn(module, 'Intro', 'tab-a')
+      await compileIn(module, 'Intro', 'tab-a')
+      expect(nativeCalls.requests).toHaveLength(1)
+      noteFieldPageNear(1, true)
+      await compileIn(module, 'Intro', 'tab-a')
+      expect(nativeCalls.requests).toHaveLength(2)
+      expect(nativeCalls.requests[1].fieldPages).toEqual([1])
    })
 
    it('splices each quarantine pass against the one before and comes back whole', async () => {

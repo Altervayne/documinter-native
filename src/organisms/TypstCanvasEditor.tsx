@@ -1,5 +1,5 @@
 // -- React Imports --
-import { useEffect, useEffectEvent, useRef, useState } from 'react'
+import { useEffect, useEffectEvent, useLayoutEffect, useRef, useState } from 'react'
 import type { KeyboardEvent, ReactNode } from 'react'
 
 // -- Icon Imports --
@@ -12,7 +12,7 @@ import type { PageRect } from '../lib/typst/pageContentArea'
 import type { ServedCompile } from '../lib/typst/heldMarks'
 import type { PagePoint, SelectedWidth, SelectionChrome } from '../molecules/TypstCanvasPage'
 import type { TableLineStyle } from '../lib/typst/model/types'
-import type { OrientedFrame } from '../lib/typst/compilePreview'
+import type { ClickRegion, OrientedFrame, TypstPageDescriptor } from '../lib/typst/compilePreview'
 import type { CopyTrail } from '../lib/typst/copyRegions'
 import type { NoCopyReason } from '../lib/typst/press/hiddenNodes'
 import type { PageRepeatChrome } from '../lib/typst/press/repeatChrome'
@@ -24,6 +24,8 @@ import { NOT_TAURI_SENTINEL } from '../lib/typst/compilePreview'
 import { diagnosticLines, errorStripOf, quarantineById } from '../lib/typst/blockDiagnostics'
 import { createPageLoadScheduler } from '../lib/typst/pageLoadScheduler'
 import { createPageHostStore } from '../lib/typst/pageHosts'
+import { createPageFrameStore, type PageFrameFacts } from '../lib/typst/pageFrames'
+import { useTypstPageWindow } from '../hooks/useTypstPageWindow'
 import { findNode, regionNodeId } from '../lib/typst/model/nodeIndex'
 import { mastersOfPages, pageBreakMarkers } from '../lib/typst/pageBreakMarkers'
 import { scrollToCenterWithin } from '../lib/treeNavigation'
@@ -82,6 +84,7 @@ import { useTypstCanvasKeys } from '../hooks/useTypstCanvasKeys'
 import { useTypstTextKeys } from '../hooks/useTypstTextKeys'
 import { useTypstFieldCrossing } from '../hooks/useTypstFieldCrossing'
 import { useTypstTextEditing } from '../hooks/useTypstTextEditing'
+import { useEchoSpike } from './EchoSpike/EchoSpike'
 import { useTypstSelectionPicker } from '../hooks/useTypstSelectionPicker'
 import { candidatesAtClient } from '../lib/typst/candidatesAtClient'
 import { useTypstCanvasReadoutPublisher } from '../hooks/useTypstCanvasReadoutPublisher'
@@ -97,6 +100,7 @@ import { useTypstPathPointGesture } from '../hooks/useTypstPathPointGesture'
 
 // -- Component Imports --
 import { TypstCanvasPage } from '../molecules/TypstCanvasPage'
+import { TypstPageFrame } from '../molecules/TypstPageFrame'
 import { TypstDiagnosticsStrip } from '../molecules/TypstDiagnosticsStrip'
 import {
    TypstFloatingToolbar, type ToolbarEditAction, type ToolbarFitFrameAction, type ToolbarLockAction, type ToolbarPositionAction,
@@ -128,11 +132,21 @@ import { TypstRepeatArrayMenu } from './TypstRepeatArrayMenu'
 import { TypstCaret } from '../molecules/TypstCaret'
 import { TypstTextSelection } from '../molecules/TypstTextSelection'
 import { TypstTextInput } from '../molecules/TypstTextInput'
-import { EchoSpike } from './EchoSpike/EchoSpike'
 
 // #############
 // # CONSTANTS #
 // #############
+
+const NO_REGIONS: readonly ClickRegion[] = []
+const NO_REGIONS_ON_PAGE: ClickRegion[] = []
+const NO_PAGES: readonly TypstPageDescriptor[] = []
+
+/** The regions of each page, by page index, in their stacking order. */
+function regionsOnPages(regions: readonly ClickRegion[], pageCount: number): ClickRegion[][] {
+   const byPage: ClickRegion[][] = Array.from({ length: pageCount }, () => [])
+   for (const region of regions) byPage[region.page]?.push(region)
+   return byPage
+}
 
 // How much higher the toolbar floats over a selected placed item, clear of its rotation handle.
 const ROTATION_HANDLE_CLEARANCE_PX = 26
@@ -170,7 +184,7 @@ export function TypstCanvasEditor({ documentKey, meta }: TypstCanvasEditorProps)
    // While a column divider is dragged the page compiles the dragged widths, not the document: a preview, which
    // the release commits or Escape drops.
    const [columnPreview, setColumnPreview] = useState<TypstDocument | null>(null)
-   const { result, resultDocument, lastGoodResult, lastGoodDocument, isCompileSlow, recompile } = useTypstCompile(
+   const { result, resultDocument, lastGoodResult, lastGoodDocument, progress, recompile } = useTypstCompile(
       documentKey,
       { kind: 'typst', document: columnPreview ?? typst, title: meta.title },
    )
@@ -233,6 +247,8 @@ export function TypstCanvasEditor({ documentKey, meta }: TypstCanvasEditorProps)
    // The caret and the selection of text typed on the page: view state of their own, out of the canvas's renders.
    const text = useTypstTextEditing({ scrollRef, mode, shownResult: lastGoodResult, shownDocument: lastGoodDocument })
    const refusal = template.refusal.refusal
+   // The echo spike, drawn by the text input in each key's task.
+   const echo = useEchoSpike(scrollRef, lastGoodResult?.clickMap ?? NO_REGIONS)
 
    // The page templates' guides: dragged out of the rulers and moved on the page, their keys, and their menu.
    const showRefusedGuides = (page: number, point: { x: number; y: number }): void => template.refusal.show({ kind: 'guides' }, page, point)
@@ -273,6 +289,11 @@ export function TypstCanvasEditor({ documentKey, meta }: TypstCanvasEditorProps)
    const [pageLoads] = useState(createPageLoadScheduler)
    // The drawn pages, for the one caret and the one text selection layer of the canvas.
    const [textHosts] = useState(createPageHostStore)
+   // Every page's frame and image, written after each render; a frame renders only when its own facts change.
+   const [pageFrames] = useState(createPageFrameStore)
+   // The pages drawn in full: those near the view, the first two (their frames place the others), and the
+   // selection's page.
+   const drawnPages = useTypstPageWindow(scrollRef, lastGoodResult?.pages ?? NO_PAGES, editing.selectedPage)
    useEffect(() => {
       const scroller = scrollRef.current
       if (scroller === null) return
@@ -285,6 +306,7 @@ export function TypstCanvasEditor({ documentKey, meta }: TypstCanvasEditorProps)
    // once another node is selected.
    const { revealRequest } = editing
    const handledRevealSerial = useRef(0)
+   const shownRegions = lastGoodResult?.clickMap ?? NO_REGIONS
    useEffect(() => {
       if (revealRequest === null || revealRequest.serial === handledRevealSerial.current) return
       if (revealRequest.nodeId !== selectedId) return
@@ -292,10 +314,18 @@ export function TypstCanvasEditor({ documentKey, meta }: TypstCanvasEditorProps)
       const region = scroller === null
          ? null
          : regionElementOf(scroller, revealRequest.nodeId, revealRequest.copy ?? selectedCopy) ?? scroller.querySelector(`[data-break-marker-id="${CSS.escape(revealRequest.nodeId)}"]`)
-      if (scroller === null || region === null) return
+      if (scroller === null) return
+      if (region === null) {
+         // On a page not drawn in full: its frame comes into view first, and its region once the page is drawn.
+         const shownRegion = regionOf(shownRegions, revealRequest.nodeId, null, revealRequest.copy ?? selectedCopy)
+         if (shownRegion === undefined || drawnPages.has(shownRegion.page)) return
+         const frame = scroller.querySelector<HTMLElement>(`[data-page-index="${shownRegion.page}"]`)
+         if (frame !== null) scrollToCenterWithin(scroller, frame, { horizontal: true })
+         return
+      }
       handledRevealSerial.current = revealRequest.serial
       scrollToCenterWithin(scroller, region, { horizontal: true })
-   }, [revealRequest, selectedId, selectedCopy, lastGoodResult])
+   }, [revealRequest, selectedId, selectedCopy, lastGoodResult, shownRegions, drawnPages])
 
    /** Opens a node's editor window beside `anchorRect`, for a node that has one. A placed item holding one block
     *  opens that block's. */
@@ -610,6 +640,23 @@ export function TypstCanvasEditor({ documentKey, meta }: TypstCanvasEditorProps)
       return { layer, dashedSnaps: split.rest, penSnaps: penSplit.rest }
    })
 
+   // Every other page than the drawn ones is its frame and its image, an element made once per page count.
+   const regionsByPage = regionsOnPages(stackedRegions, shownPages.length)
+   const frameKeyOf = (pageIndex: number): string => `${documentKey}:${pageIndex}`
+   const pageFrameElements = pageFrames.elements(shownPages.length, documentKey, pageIndex => (
+      <TypstPageFrame key={frameKeyOf(pageIndex)} pageIndex={pageIndex} frames={pageFrames} docTheme={TYPST_DOCUMENT_LOOK.docTheme} pageLoads={pageLoads} textHosts={textHosts} />
+   ))
+   const frameFacts: PageFrameFacts[] = shownPages.map((page, pageIndex) => ({
+      page,
+      masterId:       (pageMasters[pageIndex] ?? typst.masters[0]).id,
+      displayWidthPx: zoom.widthOf(page),
+      standbyWidthPx: zoom.standbyWidthPx,
+   }))
+   useLayoutEffect(() => {
+      pageFrames.setOnShown(held.noteShown)
+      pageFrames.update(frameFacts)
+   })
+
    // Focused has no page template to be in, so choosing it leaves template mode.
    const changeDensity = (level: CatalogDensity): void => {
       if (level === 'focused') editing.leaveTemplate()
@@ -640,7 +687,8 @@ export function TypstCanvasEditor({ documentKey, meta }: TypstCanvasEditorProps)
                onToggleSnap={() => setSnapping(current => !current)}
                density={{ value: densityOf(typst), onChange: changeDensity }}
                zoom={isDesktopOnly ? null : { zoom: editing.zoom, shownPercent: zoom.shownPercent, onCommand: zoom.run }}
-               status={isDesktopOnly ? null : { result, hasLastGoodResult: lastGoodResult !== null, isCompileSlow, activity: placed.activity ?? columns.activity ?? linesActivity }}
+               status={isDesktopOnly ? null : { result, hasLastGoodResult: lastGoodResult !== null, isCompileSlow: false, activity: placed.activity ?? columns.activity ?? linesActivity }}
+               progress={progress}
             />
 
             {mode === 'template' && <TypstTemplateBanner pen={editing.pen} onDone={editing.leaveTemplate} />}
@@ -682,8 +730,7 @@ export function TypstCanvasEditor({ documentKey, meta }: TypstCanvasEditorProps)
                   onKeyDown={handleKeyDown}
                   {...picker.handlers}
                >
-                  <TypstTextInput store={text.store} field={text.field} inputRef={text.inputRef} canvasRef={scrollRef} documentKey={documentKey} />
-                  <EchoSpike field={text.field} regions={lastGoodResult?.clickMap ?? []} canvasRef={scrollRef} />
+                  <TypstTextInput store={text.store} field={text.field} inputRef={text.inputRef} canvasRef={scrollRef} documentKey={documentKey} echo={echo} />
                   {editedField !== null && !isDesktopOnly && (
                      <>
                         <TypstTextSelection store={text.store} field={editedField} hosts={textHosts} />
@@ -704,19 +751,20 @@ export function TypstCanvasEditor({ documentKey, meta }: TypstCanvasEditorProps)
                            </div>
                         )}
                         {lastGoodResult.pages.map((page, pageIndex) => {
+                           // A page far from view is its frame alone, the element made once per page count, so it does
+                           // not render with the canvas.
+                           if (!drawnPages.has(pageIndex)) return pageFrameElements[pageIndex]
                            const pageMaster = pageMasters[pageIndex] ?? typst.masters[0]
-                           const pageRegions = stackedRegions.filter(region => region.page === pageIndex)
+                           const pageRegions = regionsByPage[pageIndex] ?? NO_REGIONS_ON_PAGE
                            const guideLayer = pageGuides[pageIndex].layer
                            return (
+                              <TypstPageFrame key={frameKeyOf(pageIndex)} pageIndex={pageIndex} frames={pageFrames} docTheme={TYPST_DOCUMENT_LOOK.docTheme} pageLoads={pageLoads} textHosts={textHosts}>
+                              {frameScale => (
                               <TypstCanvasPage
-                                 key={`${documentKey}:${pageIndex}`}
                                  pageIndex={pageIndex}
                                  masterId={pageMaster.id}
                                  page={page}
-                                 displayWidthPx={zoom.widthOf(page)}
-                                 standbyWidthPx={zoom.standbyWidthPx}
-                                 docTheme={TYPST_DOCUMENT_LOOK.docTheme}
-                                 pageLoads={pageLoads}
+                                 scale={frameScale}
                                  regions={template.regionsOf(pageRegions)}
                                  toneOf={template.toneOf}
                                  refusedId={refusal?.reason.kind === 'item' ? refusal.reason.itemId : null}
@@ -739,7 +787,6 @@ export function TypstCanvasEditor({ documentKey, meta }: TypstCanvasEditorProps)
                                  isTyping={isTyping}
                                  onTextPress={text.pressText}
                                  isTextRegion={text.isTextRegion}
-                                 textHosts={textHosts}
                                  previewId={editing.previewRingId}
                                  candidates={candidateContext}
                                  onRetargetedContextMenu={canvasMenu.handleContextMenuOn}
@@ -853,7 +900,6 @@ export function TypstCanvasEditor({ documentKey, meta }: TypstCanvasEditorProps)
                                     return node !== undefined && isVectorImage(typst, node)
                                  }}
                                  heldMarks={held.shapesOn(pageIndex)}
-                                 onShown={held.noteShown}
                                  quarantine={quarantine}
                                  onGoToError={handleGoToError}
                                  overlay={(scale, hoveredId) => {
@@ -929,6 +975,8 @@ export function TypstCanvasEditor({ documentKey, meta }: TypstCanvasEditorProps)
                                     )
                                  }}
                               />
+                              )}
+                              </TypstPageFrame>
                            )
                         })}
                      </div>

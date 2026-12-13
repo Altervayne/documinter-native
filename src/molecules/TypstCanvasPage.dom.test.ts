@@ -5,7 +5,8 @@ import { act, createElement } from 'react'
 import { createRoot, type Root } from 'react-dom/client'
 
 import { LangProvider } from '../contexts/LangContext'
-import { TypstCanvasPage, type SelectionChrome } from './TypstCanvasPage'
+import { FramedCanvasPage } from './FramedCanvasPage'
+import type { SelectionChrome } from './TypstCanvasPage'
 import type { ComponentProps } from 'react'
 import type { ClickRegion, TypstPageDescriptor } from '../lib/typst/compilePreview'
 import type { PageLoadScheduler } from '../lib/typst/pageLoadScheduler'
@@ -60,8 +61,8 @@ afterEach(() => {
    vi.restoreAllMocks()
 })
 
-function renderPage(selectionChrome: SelectionChrome, overrides: Partial<ComponentProps<typeof TypstCanvasPage>> = {}): void {
-   const page = createElement(TypstCanvasPage, {
+function renderPage(selectionChrome: SelectionChrome, overrides: Partial<ComponentProps<typeof FramedCanvasPage>> = {}): void {
+   const page = createElement(FramedCanvasPage, {
       pageIndex:        0,
       masterId:         'master',
       page:             PAGE,

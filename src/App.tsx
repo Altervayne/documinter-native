@@ -1,5 +1,6 @@
 // -- React Imports --
 import { useCallback, useEffect, useRef, useState, type SetStateAction, type ReactNode } from 'react'
+import { flushSync } from 'react-dom'
 
 // -- Library Imports --
 import { arrayMove } from '@dnd-kit/sortable'
@@ -32,7 +33,7 @@ import {
 } from './lib/undoHistory'
 import { blankTypstDocument } from './lib/typst/model/blank'
 import { TYPST_DOCUMENT_LOOK } from './lib/typst/emitDocument'
-import { isPerfTraceEnabled, noteEditOrigin, nowMs } from './lib/typst/perfTrace'
+import { afterNextPaint, isPerfTraceEnabled, noteEditOrigin, nowMs } from './lib/typst/perfTrace'
 import { cloneTypstWithFreshIds } from './lib/typst/model/clone'
 import { findNode } from './lib/typst/model/nodeIndex'
 import { collectPromotionImageSources, type DocumintSource, type PromotionResult } from './lib/typst/model/promote'
@@ -315,7 +316,7 @@ export default function App() {
    // The open tabs, in strip order, and the active one. The list may be empty: the workspace then shows the start
    // surface. It is filled by the hydration effect, which also sets `hydrated` once the launch tabs are settled, so
    // Home never shows for a moment before the restored tabs land.
-   const [openDocuments, setOpenDocuments] = useState<OpenDocument[]>([])
+   const [openDocuments, setOpenDocumentsInState] = useState<OpenDocument[]>([])
    const [activeTabKey, setActiveTabKey] = useState<string | null>(null)
    const [hydrated, setHydrated] = useState(false)
    // Mirror of activeTabKey for the stable setter levers + async paths that must target the current
@@ -327,10 +328,39 @@ export default function App() {
    const openDocumentsRef = useRef(openDocuments)
    // True from a committed edit until the mirror holds its result: a probe of the mirror meanwhile misses that edit.
    const hasUnmirroredEditRef = useRef(false)
+   // The edits committed with their render deferred (text typed on the page), in commit order, not yet handed to
+   // React. The mirror already holds them, so it stays ahead of the state until they are handed over.
+   const deferredEditsRef = useRef<((documents: OpenDocument[]) => OpenDocument[])[]>([])
+   const cancelHandOverRef = useRef<(() => void) | null>(null)
    useEffect(() => {
+      if (deferredEditsRef.current.length > 0) return
       openDocumentsRef.current = openDocuments
       hasUnmirroredEditRef.current = false
    }, [openDocuments])
+   // Every write of the list hands the deferred edits over first, so React applies the edits in commit order.
+   const [setOpenDocuments] = useState(() => (action: SetStateAction<OpenDocument[]>): void => {
+      const deferred = deferredEditsRef.current
+      if (deferred.length > 0) {
+         deferredEditsRef.current = []
+         cancelHandOverRef.current?.()
+         cancelHandOverRef.current = null
+         setOpenDocumentsInState(documents => deferred.reduce((list, edit) => edit(list), documents))
+      }
+      setOpenDocumentsInState(action)
+   })
+   // The deferred edits render in a task of their own after the next paint, so the keystroke that made them paints
+   // first, and in one render however many keys came in meanwhile.
+   const [deferRender] = useState(() => (edit: (documents: OpenDocument[]) => OpenDocument[]): void => {
+      deferredEditsRef.current.push(edit)
+      if (cancelHandOverRef.current !== null) return
+      cancelHandOverRef.current = afterNextPaint(() => {
+         cancelHandOverRef.current = null
+         const deferred = deferredEditsRef.current
+         if (deferred.length === 0) return
+         deferredEditsRef.current = []
+         flushSync(() => setOpenDocumentsInState(documents => deferred.reduce((list, edit) => edit(list), documents)))
+      })
+   })
    // The recovery copies a crash left: offered on their tabs, kept until restored and saved or discarded. A
    // tab showing a copy is read only (readOnlyTabsRef): no edit, no save, and no copy of a copy at a crash.
    const recovery = useRecoveryCopies(RECOVERY_STORE, openDocuments)
@@ -381,9 +411,13 @@ export default function App() {
    // `options.coalesce` is false (a structural edit). produceNext runs inside the functional update so it
    // composes on the freshest state (two levers can commit in one tick: a page op writes sections then
    // format). Bookkeeping writes (save status, tab open/close) never come here.
-   const commitActiveEdit = useCallback((kind: string, produceNext: (document: OpenDocument) => OpenDocument, options?: RecordOptions) => {
+   // An edit with `defersRender` (a key typed on the page) is applied to the mirror at once, so the next edit and the
+   // next probe compose on it, and reaches React after the next paint (deferRender); any other write hands it over
+   // first.
+   const commitActiveEdit = useCallback((kind: string, produceNext: (document: OpenDocument) => OpenDocument, options?: RecordOptions & { defersRender?: boolean }) => {
       const tabKey = activeTabKeyRef.current
-      const activeTab = openDocumentsRef.current.find(document => document.tabKey === tabKey)
+      const base = openDocumentsRef.current
+      const activeTab = base.find(document => document.tabKey === tabKey)
       // A tab showing a recovery copy takes no edit: it is there to compare.
       if (tabKey === null || !activeTab || readOnlyTabsRef.current.has(tabKey)) return
       if (isPerfTraceEnabled()) noteEditOrigin(nowMs())
@@ -391,10 +425,17 @@ export default function App() {
       historyRef.current.set(tabKey, recordEdit(previous, snapshotOf(activeTab), kind, Date.now(), COALESCE_MS, HISTORY_DEPTH_CAP, options))
       refreshHistoryFlags()
       historyChanged()
+      const produce = (documents: OpenDocument[]): OpenDocument[] => documents.map(document =>
+         document.tabKey === tabKey ? produceNext(document) : document)
+      if (options?.defersRender === true) {
+         const next = produce(base)
+         openDocumentsRef.current = next
+         deferRender(documents => (documents === base ? next : produce(documents)))
+         return
+      }
       hasUnmirroredEditRef.current = true
-      setOpenDocuments(documents => documents.map(document =>
-         document.tabKey === tabKey ? produceNext(document) : document))
-   }, [refreshHistoryFlags, historyChanged, readOnlyTabsRef])
+      setOpenDocuments(produce)
+   }, [refreshHistoryFlags, historyChanged, readOnlyTabsRef, deferRender, setOpenDocuments])
 
    // Write a restored slice back onto a tab, leaving its identity + save bookkeeping untouched. Goes
    // through the same setOpenDocuments path as a live edit, so autosave and the pure paged reflow
@@ -402,7 +443,7 @@ export default function App() {
    const applySnapshotToTab = useCallback((tabKey: string, step: HistoryStep) => {
       setOpenDocuments(documents => documents.map(document =>
          document.tabKey === tabKey ? withRestoredSnapshot(document, step.snapshot) : document))
-   }, [])
+   }, [setOpenDocuments])
 
    // The selected Typst node, its open editor window and template mode, per active tab.
    const activeTypstTab = openDocuments.find(document => document.tabKey === activeTabKey)
@@ -511,14 +552,14 @@ export default function App() {
          if (isPerfTraceEnabled()) noteEditOrigin(nowMs())
          compileTypstEditAhead(tabKey, activeTab.typst, probe.tab.typst, probe.tab.meta.title, t, lang)
       }
-      commitActiveEdit(undoKind, document => (document === activeTab ? probe.tab : applyTypstOperation(document, operation)?.tab ?? document), { coalesce: options?.coalesce, touched: probe.touched })
+      commitActiveEdit(undoKind, document => (document === activeTab ? probe.tab : applyTypstOperation(document, operation)?.tab ?? document), { coalesce: options?.coalesce, touched: probe.touched, defersRender: options?.defersRender })
       return probe.touched
    }, [commitActiveEdit, readOnlyTabsRef, t, lang])
    // A view choice on a Typst tab (the sample the page shows): saved with the document, never an undo step.
    const applyTypstView = useCallback((operation: (document: TypstDocument) => OperationResult) => {
       setOpenDocuments(documents => documents.map(document =>
          document.tabKey === activeTabKeyRef.current ? applyTypstOperation(document, operation)?.tab ?? document : document))
-   }, [])
+   }, [setOpenDocuments])
    // The language a Typst document's text and data are set in: one undo step per change.
    const setActiveDocumentLanguage = useCallback((language: string) => {
       commitTypstEdit(TYPST_DOCUMENT_LANGUAGE_UNDO_KIND, document => setDocumentLanguage(document, language))
@@ -559,12 +600,12 @@ export default function App() {
    const setActiveFormatSilently = useCallback((next: DocFormat | undefined) => {
       setOpenDocuments(documents => documents.map(document =>
          document.tabKey === activeTabKeyRef.current && document.kind === 'documint' ? { ...document, format: next } : document))
-   }, [])
+   }, [setOpenDocuments])
    // Per-tab save-status setter. Status lives on each OpenDocument, so autosave, persistNow, and the fade
    // timer target a specific tab by key (the active tab, or the captured originating tab for an async save).
    const setTabSaveStatus = useCallback((tabKey: string, status: SaveStatus) => {
       setOpenDocuments(documents => withTabSaveStatus(documents, tabKey, status))
-   }, [])
+   }, [setOpenDocuments])
 
    const [theme, setTheme] = useState<'dark' | 'light'>(
       () => (localStorage.getItem('documinter-theme') as 'dark' | 'light') ?? 'dark'
@@ -668,7 +709,7 @@ export default function App() {
          ?? restoredTabs[0]
       setOpenDocuments(restoredTabs)
       setActiveTabKey(activeTab.tabKey)
-   }, [])
+   }, [setOpenDocuments])
 
    // One-time async hydration, on launch and on every Binder switch (App remounts per Binder): the tabs the
    // "Tabs at launch" setting asks for (this Binder's tabs from last time, each loaded in full; none; or one new
@@ -823,7 +864,7 @@ export default function App() {
       return () => {
          if (autosaveTimerRef.current !== null) clearTimeout(autosaveTimerRef.current)
       }
-   }, [kind, meta, content, docTheme, docAccent, presentation, format, setTabSaveStatus, backend, readOnlyTabsRef])
+   }, [kind, meta, content, docTheme, docAccent, presentation, format, setTabSaveStatus, backend, readOnlyTabsRef, setOpenDocuments])
 
    // Fade the "Saved" indicator out after 2.5 s
    useEffect(() => {
@@ -884,7 +925,7 @@ export default function App() {
          else reportSaveFailedRef.current(error, flushTabKey, 'manual')
          return null
       }
-   }, [setTabSaveStatus, backend, readOnlyTabsRef])
+   }, [setTabSaveStatus, backend, readOnlyTabsRef, setOpenDocuments])
    useEffect(() => { persistTabRef.current = persistTab }, [persistTab])
 
    const persistNow = useCallback(async () => activeTabKeyRef.current === null ? null : persistTab(activeTabKeyRef.current), [persistTab])
@@ -982,7 +1023,7 @@ export default function App() {
       setOpenDocuments(documents => documents.map(document =>
          document.tabKey === tabKey && document.documentId === id ? withLoadedContent(document, loaded) : document))
       return true
-   }, [backend, t])
+   }, [backend, t, setOpenDocuments])
 
    // Reconcile every bound tab against its on-disk record on an external change. Reads the light record per
    // tab (no content unless a reload is needed), re-checks the tab is unchanged across the await, then applies
@@ -1021,7 +1062,7 @@ export default function App() {
             }
          }
       })()
-   }, [backend, showToast, t, reloadTabFromDisk])
+   }, [backend, showToast, t, reloadTabFromDisk, setOpenDocuments])
 
    // A second subscriber alongside the binder view's: the backend hands external changes to both.
    useEffect(() => backend.subscribe(onExternalChange), [backend, onExternalChange])
@@ -1056,7 +1097,7 @@ export default function App() {
          }
       }
       setConflictQueue(queue => queue.filter(key => key !== tabKey))
-   }, [backend])
+   }, [backend, setOpenDocuments])
 
    // A disk version that cannot be read keeps the question open, so the writer can try again or keep theirs.
    const resolveConflictLoadDisk = useCallback(async (tabKey: string) => {
@@ -1103,7 +1144,7 @@ export default function App() {
       skipNextAutosaveRef.current = true
       activeTabKeyRef.current = nextActiveTabKey
       setActiveTabKey(nextActiveTabKey)
-   }, [])
+   }, [setOpenDocuments])
 
    // Remove a tab (after any unsaved-changes guard). If active, activate a neighbor (right, else left). The last
    // tab leaves the list empty: Home shows.
@@ -1119,7 +1160,7 @@ export default function App() {
    // untouched (activeTabKey is unchanged), so this triggers no autosave and no activation.
    const reorderTabs = useCallback((fromIndex: number, toIndex: number) => {
       setOpenDocuments(documents => arrayMove(documents, fromIndex, toIndex))
-   }, [])
+   }, [setOpenDocuments])
 
    // #############################
    // # BINDER (DOCUMENT LIBRARY) #
@@ -1353,7 +1394,7 @@ export default function App() {
             retry: () => { void handleOpenDocument(id) },
          })
       }
-   }, [activateTab, showToast, t, backend])
+   }, [activateTab, showToast, t, backend, setOpenDocuments])
 
    // Open a `.mint` by absolute path as a scratch tab (documentId null, "never saved"): a launched file
    // that sits outside any Binder, or one inside a Binder the index has not caught up to. Its bytes are
@@ -1378,7 +1419,7 @@ export default function App() {
       void activateTab(looseTab.tabKey)
       setViewState(backToWorkspace)
       showToast(t.binderDocumentOpened, { type: 'success' })
-   }, [activateTab, showToast, t])
+   }, [activateTab, showToast, t, setOpenDocuments])
 
    // Import a launched `.tin` into the open Binder: read its gzip bytes, parse, and raise the same
    // merge / replace dialog as File -> Open Tin, targeting the Binder root. A newly created Binder is
@@ -1498,7 +1539,7 @@ export default function App() {
       void activateTab(newDocument.tabKey)
       setViewState(backToWorkspace)
       showToast(t.binderDocumentCreated, { type: 'success' })
-   }, [newDocumentDialog, t, activateTab, showToast, lengthUnit])
+   }, [newDocumentDialog, t, activateTab, showToast, lengthUnit, setOpenDocuments])
 
    // New from template, direct: the Templates view's per-card "Use" button. Skips the dialog (the choice is
    // made) and creates straight from the template, filed into the current folder. A Typst template opens an
@@ -1511,7 +1552,7 @@ export default function App() {
       void activateTab(newDocument.tabKey)
       setViewState(backToWorkspace)
       showToast(t.binderDocumentCreated, { type: 'success' })
-   }, [t, activateTab, showToast])
+   }, [t, activateTab, showToast, setOpenDocuments])
 
    // Apply a template's chrome to the ACTIVE document, keeping its content. One undo step
    // (applyTemplateChrome runs inside commitActiveEdit), then the binder closes.
@@ -1578,7 +1619,7 @@ export default function App() {
          return
       }
       await handleOpenDocument(duplicateId)
-   }, [persistNow, handleOpenDocument, activateTab, backend, t, readOnlyTabsRef])
+   }, [persistNow, handleOpenDocument, activateTab, backend, t, readOnlyTabsRef, setOpenDocuments])
 
    // Promote to Typst opens its dialog over the active Documint document; nothing is created before Promote.
    // The focused field is blurred first, so its latest text is in the source the dialog reads.
@@ -1703,7 +1744,7 @@ export default function App() {
             ? { ...document, documentId: copy.savedId, syncedUpdatedAt: copy.record?.updatedAt ?? document.syncedUpdatedAt }
             : document))
       showToast(t.savedAsCopy, { type: 'success' })
-   }, [saveAsDialog, persistNow, showToast, t, backend])
+   }, [saveAsDialog, persistNow, showToast, t, backend, setOpenDocuments])
 
    const handleCancelSaveAs = useCallback(() => setSaveAsDialog(null), [])
 
@@ -1905,7 +1946,7 @@ export default function App() {
          : { ...identity, kind: 'documint', sections: state.sections, presentation: presentation?.presentation, format: presentation?.format }
       setOpenDocuments(documents => [...documents, newTab])
       void activateTab(newTab.tabKey)
-   }, [activateTab])
+   }, [activateTab, setOpenDocuments])
 
    // Import a Markdown file, parse it, open it in a new tab. Opening a file lands in the editor,
    // so leave the Main menu if it was shown.

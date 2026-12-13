@@ -30,7 +30,7 @@ import { TypstBlockPanel } from './TypstBlockPanel'
 import { TypstBlocksPanel } from './TypstBlocksPanel'
 import { TypstCanvasMenus } from './TypstCanvasMenus'
 import { TypstRepeatArrayMenu } from './TypstRepeatArrayMenu'
-import { TypstCanvasPage } from '../molecules/TypstCanvasPage'
+import { FramedCanvasPage } from '../molecules/FramedCanvasPage'
 import { TypstDataMarks } from '../molecules/TypstDataMarks'
 import { TypstMenuTargetMarks } from '../molecules/TypstMenuTargetMarks'
 import { TypstRepeatChrome } from '../molecules/TypstRepeatChrome'
@@ -163,7 +163,7 @@ function Canvas({ drawn }: { drawn: Drawn }) {
    useEffect(() => { stage.editing = editing })
    const noCopy = repeatsPrintingNoCopy(document)
    const chrome = repeatChromeByPage(document, drawn.clickMap, editing.selectedId, editing.selectedCopy)
-   const page = createElement(TypstCanvasPage, {
+   const page = createElement(FramedCanvasPage, {
       pageIndex:        0,
       masterId:         document.masters[0].id,
       page:             PAGE,

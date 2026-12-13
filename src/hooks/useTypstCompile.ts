@@ -1,5 +1,5 @@
 // -- React Imports --
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useEffectEvent, useRef, useState, useSyncExternalStore } from 'react'
 
 // -- Type Imports --
 import type { Lang, T } from '../lib/i18n'
@@ -12,6 +12,7 @@ import {
    compileTypstPreview, compileTypstPreviewAhead, failedPreviewResult, type InvokeStamp, type TypstPreviewResult,
 } from '../lib/typst/compilePreview'
 import { createCompileScheduler } from '../lib/typst/compileScheduler'
+import { onFieldPagesMissing } from '../lib/typst/fieldPages'
 import { reportError } from '../lib/errors'
 import { nextLastGoodNodes, regionHeightsPt } from '../lib/typst/quarantineCompile'
 import { quarantinePanelWording } from '../lib/typst/blockDiagnostics'
@@ -22,7 +23,8 @@ import {
    afterNextPaint, beginCompileTrace, clearResourceTimingsWhenFull, finishTraceWithoutImage, fromWallClockMs, isPerfTraceEnabled,
    nowMs, observeLongFrames, takeEditOrigin, type PendingCompileTrace,
 } from '../lib/typst/perfTrace'
-import { priorityPage } from '../lib/typst/priorityPage'
+import { priorityPage, type PriorityPage } from '../lib/typst/priorityPage'
+import { prefetchedDecodeOf } from '../lib/typst/pageImage'
 
 // -- Context Imports --
 import { useLang } from '../contexts/LangContext'
@@ -30,6 +32,9 @@ import { useLang } from '../contexts/LangContext'
 // #############
 // # CONSTANTS #
 // #############
+
+// The longest a result waits for the image of the caret's page to decode before it is applied without it.
+const DECODE_WAIT_MS = 100
 
 // A compile that settles sooner than this never surfaces as "compiling", so typing does not flicker the status.
 const SLOW_COMPILE_THRESHOLD_MS = 120
@@ -76,6 +81,8 @@ interface CompileOutcome {
    emitMs:            number | null
    /** The Typst document the compile served, promoted for a Documint source. */
    document:          TypstDocument
+   /** The page whose image came with the result, or null. */
+   priorityPage:      PriorityPage | null
 }
 
 interface SettledResult {
@@ -100,6 +107,21 @@ interface LastGoodCompile {
    document: TypstDocument | null
 }
 
+/** Whether a compile is running, and whether it has run long enough to say so. */
+export interface CompileProgress {
+   /** True from the moment a compile starts until the queue drains. */
+   isCompiling:   boolean
+   /** True once a compile has been running for SLOW_COMPILE_THRESHOLD_MS, until the queue drains. */
+   isCompileSlow: boolean
+}
+
+/** The compile's progress, kept out of the renders of the page that compiles: only the status that shows it reads it. */
+export interface CompileProgressStore {
+   get:       () => CompileProgress
+   set:       (next: CompileProgress) => void
+   subscribe: (listener: () => void) => () => void
+}
+
 export interface TypstCompileState {
    /** The newest settled compile, ok or failed, or null before the first one settles. */
    result:         TypstPreviewResult | null
@@ -109,10 +131,8 @@ export interface TypstCompileState {
    lastGoodResult: TypstPreviewResult | null
    /** The Typst document `lastGoodResult` served: the one its pages and node boxes were drawn from. */
    lastGoodDocument: TypstDocument | null
-   /** True from the moment a compile starts until the queue drains. */
-   isCompiling:    boolean
-   /** True once a compile has been running for SLOW_COMPILE_THRESHOLD_MS, until the queue drains. */
-   isCompileSlow:  boolean
+   /** Whether a compile runs, read through useCompileProgress. */
+   progress:       CompileProgressStore
    /** Queues a compile of the current document now (a manual refresh). */
    recompile:      () => void
 }
@@ -134,8 +154,7 @@ export function useTypstCompile(documentKey: string, source: TypstCompileSource)
    const { t, lang } = useLang()
    const [settledResult, setSettledResult]             = useState<SettledResult | null>(null)
    const [lastGoodByDocument, setLastGoodByDocument]   = useState<ReadonlyMap<string, LastGoodCompile>>(new Map())
-   const [isCompiling, setCompiling]                   = useState(false)
-   const [isCompileSlow, setCompileSlow]     = useState(false)
+   const [progress] = useState(createCompileProgressStore)
 
    const requestCompileRef = useRef<((request: CompileRequest) => void) | null>(null)
    const unpaintedTraceRef = useRef<PendingCompileTrace | null>(null)
@@ -203,6 +222,23 @@ export function useTypstCompile(documentKey: string, source: TypstCompileSource)
          }, delayMs)
       }
 
+      // The results wait for their priority image's decode in the order they settled, a newer one never applied first.
+      let applying: Promise<void> = Promise.resolve()
+      let pendingApplies = 0
+      let isDisposed = false
+      function applyInOrder(decoding: Promise<void> | null, run: () => void): void {
+         if (decoding === null && pendingApplies === 0) {
+            run()
+            return
+         }
+         pendingApplies += 1
+         const waited = decoding === null ? Promise.resolve() : Promise.race([decoding, new Promise<void>(resolve => setTimeout(resolve, DECODE_WAIT_MS))])
+         applying = applying.then(() => waited).then(() => {
+            pendingApplies -= 1
+            if (!isDisposed) run()
+         })
+      }
+
       function apply(
          documentKey: string, compiled: TypstPreviewResult, invokeStamp: InvokeStamp | null, emitMs: number | null, document: TypstDocument | null,
       ): void {
@@ -253,6 +289,8 @@ export function useTypstCompile(documentKey: string, source: TypstCompileSource)
             const document = request.source.kind === 'typst'
                ? request.source.document
                : await promoteDocumintForTypst(request.source.source, t.typstDefaultMasterName)
+            // The caret's page comes back with the result; a Documint source is never typed on the page.
+            const priority = request.source.kind === 'typst' ? priorityPage() : null
             const compiled = await compileTypstPreview(
                document,
                envelopeOf(request.source, document, t, lang),
@@ -264,36 +302,39 @@ export function useTypstCompile(documentKey: string, source: TypstCompileSource)
                },
                quarantinePanelWording(document, t),
                onEmit,
-               // The caret's page comes back with the result; a Documint source is never typed on the page.
-               request.source.kind === 'typst' ? priorityPage() : null,
+               priority,
                request.documentKey,
             )
-            return { compiled, invokeStamp, emitMs, document }
+            return { compiled, invokeStamp, emitMs, document, priorityPage: priority }
          },
          onStart: () => {
             runEditSeenAtMs   = firstUnservedEditAtMs ?? nowMs()
             runEditOriginAtMs = firstUnservedEditAtMs === null ? runEditSeenAtMs : firstUnservedOriginAtMs
             runStartedAtMs    = nowMs()
             firstUnservedEditAtMs = null
-            setCompiling(true)
+            progress.set({ ...progress.get(), isCompiling: true })
             clearSlowTimer()
-            slowTimer = setTimeout(() => setCompileSlow(true), SLOW_COMPILE_THRESHOLD_MS)
+            slowTimer = setTimeout(() => progress.set({ ...progress.get(), isCompileSlow: true }), SLOW_COMPILE_THRESHOLD_MS)
          },
          onSettle: (outcome, request) => {
             clearSlowTimer()
             recordHistory(request, outcome)
-            apply(request.documentKey, outcome.compiled, outcome.invokeStamp, outcome.emitMs, outcome.document)
-            scheduleSettle(request, outcome.compiled)
+            // The image of the caret's page decodes as the response lands: the result is applied once it has, so the
+            // render that moves the caret to the new text and the swap of that page's image fall in the same frame.
+            const decoding = outcome.priorityPage === null ? null : prefetchedDecodeOf(outcome.priorityPage.page)
+            applyInOrder(decoding, () => {
+               apply(request.documentKey, outcome.compiled, outcome.invokeStamp, outcome.emitMs, outcome.document)
+               scheduleSettle(request, outcome.compiled)
+            })
          },
          onFailure: (error, request) => {
             clearSlowTimer()
             // Emitting or promoting the document threw before the compiler ran: an app failure, shown in the pane.
             reportError('typst.compile.preview', error, { documentKind: request.source.kind })
-            apply(request.documentKey, failedPreviewResult([String(error)]), null, null, request.source.kind === 'typst' ? request.source.document : null)
+            applyInOrder(null, () => apply(request.documentKey, failedPreviewResult([String(error)]), null, null, request.source.kind === 'typst' ? request.source.document : null))
          },
          onIdle: () => {
-            setCompiling(false)
-            setCompileSlow(false)
+            progress.set(IDLE_PROGRESS)
          },
          // The next compile emits and serializes on the main thread: it waits for the render of the result just
          // applied, so that result paints first.
@@ -345,6 +386,7 @@ export function useTypstCompile(documentKey: string, source: TypstCompileSource)
       aheadListeners.add(takeAheadEdit)
 
       return () => {
+         isDisposed = true
          clearSlowTimer()
          clearSettleTimer()
          if (nextStartTimer !== null) clearTimeout(nextStartTimer)
@@ -353,11 +395,22 @@ export function useTypstCompile(documentKey: string, source: TypstCompileSource)
          requestCompileRef.current = null
          startNextRef.current = null
       }
-   }, [])
+   }, [progress])
+
+   // A compile follows what the source holds, not the object that carries it: a caller that builds the source on each
+   // render would otherwise ask a compile on each render, and each result renders it again.
+   const sourceContent = source.kind === 'typst' ? source.document : source.source
+   const sourceTitle = source.kind === 'typst' ? source.title : null
+   const requestCompile = useEffectEvent((editedAtMs: number | null) => {
+      requestCompileRef.current?.({ documentKey, source, t, lang, editedAtMs })
+   })
 
    useEffect(() => {
-      requestCompileRef.current?.({ documentKey, source, t, lang, editedAtMs: nowMs() })
-   }, [documentKey, source, t, lang])
+      requestCompile(nowMs())
+   }, [documentKey, sourceContent, sourceTitle, t, lang])
+
+   // A page coming near the view without its text fields asks for a compile of the same document, which walks them.
+   useEffect(() => onFieldPagesMissing(() => requestCompile(null)), [])
 
    const isSettledHere  = settledResult?.documentKey === documentKey
    const result         = isSettledHere ? settledResult.compiled : null
@@ -381,7 +434,39 @@ export function useTypstCompile(documentKey: string, source: TypstCompileSource)
       requestCompileRef.current?.({ documentKey, source, t, lang, editedAtMs: null })
    }
 
-   return { result, resultDocument, lastGoodResult, lastGoodDocument, isCompiling, isCompileSlow, recompile }
+   return { result, resultDocument, lastGoodResult, lastGoodDocument, progress, recompile }
+}
+
+// ############
+// # PROGRESS #
+// ############
+
+const IDLE_PROGRESS: CompileProgress = { isCompiling: false, isCompileSlow: false }
+
+export function createCompileProgressStore(): CompileProgressStore {
+   let progress = IDLE_PROGRESS
+   const listeners = new Set<() => void>()
+   return {
+      get:       () => progress,
+      set:       next => {
+         if (next.isCompiling === progress.isCompiling && next.isCompileSlow === progress.isCompileSlow) return
+         progress = next
+         listeners.forEach(listener => listener())
+      },
+      subscribe: listener => {
+         listeners.add(listener)
+         return () => { listeners.delete(listener) }
+      },
+   }
+}
+
+// A store that never moves, for a status shown with no compile behind it.
+const IDLE_PROGRESS_STORE = createCompileProgressStore()
+
+/** The progress of a compile, rendering its reader alone when it moves; idle without a store. */
+export function useCompileProgress(store: CompileProgressStore | null): CompileProgress {
+   const shown = store ?? IDLE_PROGRESS_STORE
+   return useSyncExternalStore(shown.subscribe, shown.get, shown.get)
 }
 
 // ###########

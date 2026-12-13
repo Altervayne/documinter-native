@@ -16,7 +16,7 @@ import { groupTagText, repeatChromeByPage, repeatChromeOn, treePrintedLines } fr
 import { treeChromeByPage, treeChromeOn, treeColumnAt } from '../lib/typst/press/treeChrome'
 import { clickSelection } from '../lib/typst/templateMode'
 import { translations } from '../lib/i18n'
-import { TypstCanvasPage } from '../molecules/TypstCanvasPage'
+import { FramedCanvasPage } from '../molecules/FramedCanvasPage'
 import { TypstRepeatChrome } from '../molecules/TypstRepeatChrome'
 import { TypstTreeChrome } from '../molecules/TypstTreeChrome'
 import type { AtomBox } from '../lib/typst/atomBoxes'
@@ -119,7 +119,7 @@ function Canvas({ drawn }: { drawn: Drawn }) {
       document, clickMap: drawn.clickMap, atomBoxes: drawn.atomBoxes, selectedId: editing.selectedId, selectedCopy: editing.selectedCopy,
       column: treeCell.column, isWindowOpen: stage.isWindowOpen,
    })
-   return createElement(TypstCanvasPage, {
+   return createElement(FramedCanvasPage, {
       pageIndex:        0,
       masterId:         document.masters[0].id,
       page:             PAGE,

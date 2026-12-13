@@ -18,10 +18,10 @@ use std::collections::HashMap;
 use std::hash::{Hash, Hasher};
 use std::sync::Arc;
 
-use serde::{Deserialize, Serialize};
+use serde::{Deserialize, Serialize, Serializer};
 use typst::foundations::Label;
 use typst::layout::{Abs, Frame, FrameItem, Point, Transform};
-use typst::syntax::{FileId, Source, Span, SyntaxKind, SyntaxNode};
+use typst::syntax::{FileId, Source, Span};
 use typst::text::TextItem;
 use typst::visualize::Paint;
 #[cfg(test)]
@@ -31,6 +31,7 @@ use typst_layout::PagedDocument;
 use crate::typst_regions::label_signature;
 use crate::typst_echo_spike;
 use crate::typst_regions::{content_digest, file_id_of, NodeTable};
+use crate::typst_span_index::SpanIndex;
 
 // ####################
 // # LEAF TABLE
@@ -38,7 +39,7 @@ use crate::typst_regions::{content_digest, file_id_of, NodeTable};
 
 /// One text field of the leaf table: its node, the field key the frontend reads back, its file, and its segments as
 /// `[sourceStart, sourceEnd, modelStart, modelEnd, kind]`, contiguous and sorted.
-#[derive(Debug, Clone, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct LeafEntry {
   pub node: String,
@@ -203,9 +204,30 @@ fn utf16_length(text: &str) -> usize {
 // ####################
 
 /// One glyph cluster: `[modelStart, modelEnd, x, advance]`, model offsets in UTF-16 units of the field's text, x and
-/// advance in page points. `modelStart == modelEnd` for a glyph standing for no model text (an inserted hyphen).
-#[derive(Debug, Clone, Copy, PartialEq, Serialize)]
+/// advance in page points. `modelStart == modelEnd` for a glyph standing for no model text (an inserted hyphen). The
+/// frontend receives the points rounded to thousandths (see `rounded_pt`).
+#[derive(Debug, Clone, Copy, PartialEq)]
 pub struct Cluster(pub usize, pub usize, pub f64, pub f64);
+
+impl Serialize for Cluster {
+  fn serialize<S: Serializer>(&self, serializer: S) -> Result<S::Ok, S::Error> {
+    (self.0, self.1, rounded_pt(self.2), rounded_pt(self.3)).serialize(serializer)
+  }
+}
+
+/// The steps per point the geometry the frontend receives is rounded to: a thousandth of a point is far below a
+/// device pixel at any zoom, and it prints a glyph's x in a third of the digits of its full precision.
+const STEPS_PER_PT: f64 = 1000.0;
+
+/// A length in points rounded to a step. Dividing by the exact step count gives the double nearest the rounded
+/// decimal, which prints in its shortest form.
+fn rounded_pt(value: f64) -> f64 {
+  (value * STEPS_PER_PT).round() / STEPS_PER_PT
+}
+
+fn serialize_rounded<S: Serializer>(value: &f64, serializer: S) -> Result<S::Ok, S::Error> {
+  rounded_pt(*value).serialize(serializer)
+}
 
 /// One line of a field on a page, in page points: its top (the tallest ascender), its baseline and its height down to
 /// the deepest descender, then its clusters from left to right, and with the echo spike on its runs from left to
@@ -213,8 +235,11 @@ pub struct Cluster(pub usize, pub usize, pub f64, pub f64);
 #[derive(Debug, Clone, PartialEq, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct GeometryLine {
+  #[serde(serialize_with = "serialize_rounded")]
   pub top: f64,
+  #[serde(serialize_with = "serialize_rounded")]
   pub baseline: f64,
+  #[serde(serialize_with = "serialize_rounded")]
   pub height: f64,
   pub clusters: Vec<Cluster>,
   #[serde(skip_serializing_if = "Option::is_none")]
@@ -259,10 +284,11 @@ const UPRIGHT_SHEAR: f64 = 1e-9;
 // # CACHE
 // ####################
 
-/// A walked page: its fields (page index 0), per leaf it holds the leaf's identity and shape at the walk, and the
-/// digest of the fields' serialized form, which names them to the frontend.
+/// A walked page: its fields (page index 0), per leaf it holds the leaf's identity and shape at the walk, each
+/// field's key (the digest of its serialized form, which names it to the frontend), and the digest of those keys.
 pub struct CachedPage {
   pub fields: Vec<FieldGeometry>,
+  pub field_keys: Vec<String>,
   pub leaves: Vec<(u64, u64)>,
   pub digest: u128,
 }
@@ -367,82 +393,6 @@ pub fn text_geometry(
 }
 
 // ####################
-// # SPANS
-// ####################
-
-/// A syntax node a span names: its file, its first byte, its length, whether it is plain text.
-type SpanNode = Option<(FileId, usize, usize, bool)>;
-
-/// The spans of one compile's sources, resolved to their syntax nodes. A markup file's root holds every paragraph's
-/// text, spaces and quotes as its direct children, and a stock lookup scans them one by one; here the root's children
-/// are indexed once per file (their span numbers rise in source order) and searched, and only the child found is
-/// descended into.
-#[derive(Default)]
-struct SpanIndex {
-  roots: HashMap<FileId, Vec<(u64, usize)>>,
-  known: HashMap<Span, SpanNode>,
-}
-
-impl SpanIndex {
-  fn node(&mut self, sources: &HashMap<FileId, Source>, span: Span) -> SpanNode {
-    if let Some(known) = self.known.get(&span) {
-      return *known;
-    }
-    let resolved = span.id().and_then(|file| {
-      let source = sources.get(&file)?;
-      let found = self.locate(file, source, span).or_else(|| {
-        let node = source.find(span)?;
-        Some((node.offset(), node.len(), node.kind()))
-      });
-      found.map(|(offset, length, kind)| (file, offset, length, kind == SyntaxKind::Text))
-    });
-    self.known.insert(span, resolved);
-    resolved
-  }
-
-  fn locate(&mut self, file: FileId, source: &Source, span: Span) -> Option<(usize, usize, SyntaxKind)> {
-    let root = source.root();
-    let target = span.into_raw().get();
-    if root.span() == span {
-      return Some((0, root.len(), root.kind()));
-    }
-    let children = self.roots.entry(file).or_insert_with(|| {
-      let mut offset = 0;
-      root
-        .children()
-        .map(|child| {
-          let entry = (child.span().into_raw().get(), offset);
-          offset += child.len();
-          entry
-        })
-        .collect()
-    });
-    let index = children.partition_point(|(number, _)| *number <= target).checked_sub(1)?;
-    descend(root.children().as_slice().get(index)?, children[index].1, target)
-  }
-}
-
-/// The node numbered `target` in a subtree starting at `offset`: a parent's number is below its children's, and
-/// siblings' numbers rise left to right.
-fn descend(node: &SyntaxNode, offset: usize, target: u64) -> Option<(usize, usize, SyntaxKind)> {
-  if node.span().into_raw().get() == target {
-    return Some((offset, node.len(), node.kind()));
-  }
-  let children = node.children().as_slice();
-  let mut child_offset = offset;
-  for (index, child) in children.iter().enumerate() {
-    let next = children.get(index + 1).map(|sibling| sibling.span().into_raw().get());
-    if next.map_or(true, |next| next > target) {
-      if let Some(found) = descend(child, child_offset, target) {
-        return Some(found);
-      }
-    }
-    child_offset += child.len();
-  }
-  None
-}
-
-// ####################
 // # WALK
 // ####################
 
@@ -512,7 +462,8 @@ impl<'a> GeometryWalk<'a> {
       }
       fields.push(FieldGeometry { page: 0, node: leaf.node.clone(), field: leaf.field.clone(), copy: key.1.map(|trail| self.trails[trail].clone()), lines });
     }
-    CachedPage { digest: content_digest(&fields), fields, leaves: held }
+    let field_keys: Vec<String> = fields.iter().map(|field| format!("{:032x}", content_digest(field))).collect();
+    CachedPage { digest: content_digest(&field_keys), fields, field_keys, leaves: held }
   }
 
   fn frame(&mut self, frame: &Frame, ts: Transform) {
