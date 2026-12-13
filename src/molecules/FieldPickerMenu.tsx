@@ -37,6 +37,8 @@ interface FieldPickerMenuProps {
    itemCount:   (arrayPath: string) => number
    onChoose:    (entry: FieldPickerEntry) => void
    onChooseNew: (key: string) => void
+   /** The brace and the filter show as the menu's first line, for a text that keeps them off its own text. */
+   showsQuery?: boolean
 }
 
 /** The path with its object prefix muted and the typed text marked. */
@@ -78,7 +80,7 @@ function builtInMeta(entry: FieldPickerEntry, t: T): string | null {
    return null
 }
 
-export function FieldPickerMenu({ model, query, activeIndex, anchorRect, valueOf, itemCount, onChoose, onChooseNew }: FieldPickerMenuProps) {
+export function FieldPickerMenu({ model, query, activeIndex, anchorRect, valueOf, itemCount, onChoose, onChooseNew, showsQuery = false }: FieldPickerMenuProps) {
    const { t } = useLang()
    const { ref, top, left } = useViewportClampedPosition<HTMLDivElement>({ type: 'rect', rect: anchorRect })
    const choosable = choosableEntries(model)
@@ -134,6 +136,12 @@ export function FieldPickerMenu({ model, query, activeIndex, anchorRect, valueOf
          style={{ top, left, animation: 'menu-in 120ms ease-out both', transformOrigin: '0 0' }}
          onMouseDown={event => event.preventDefault()}
       >
+         {showsQuery && (
+            <div className="mb-0.5 flex items-center border-b border-border px-3 pb-1.5 pt-1 font-mono text-xs font-semibold leading-[18px] text-data">
+               <span className="whitespace-pre">{`{${query}`}</span>
+               <i aria-hidden="true" className="ml-px h-3.5 w-[1.5px] animate-[typst-caret-blink_1060ms_step-end_infinite] bg-data" />
+            </div>
+         )}
          {rows}
          {choosable.length === 0 && query !== '' && (
             <div className="px-3 py-1.5 text-xs text-muted">{t.typstFieldPickerNoMatch.replace('{query}', () => query)}</div>

@@ -28,7 +28,7 @@ import { instantiateTypstTemplate, type TypstTemplate } from './lib/typst/templa
 import { withTemplatePaper } from './lib/typst/templateLibrary/templatePaper'
 import {
    emptyHistory, recordEdit, applyUndo, applyRedo, canUndo, canRedo,
-   COALESCE_MS, HISTORY_DEPTH_CAP,
+   historyLimitsOf,
    type HistoryStep, type RecordOptions, type UndoHistory,
 } from './lib/undoHistory'
 import { blankTypstDocument } from './lib/typst/model/blank'
@@ -41,7 +41,7 @@ import { promoteAsCopy } from './lib/typst/model/promotionModes'
 import { assetKeyLookup, prepareAssetKeys } from './lib/typst/model/assetKeys'
 import { documentLanguageOf, setDocumentLanguage } from './lib/typst/model/documentLanguage'
 import { readHighlightDataFields, writeHighlightDataFields } from './lib/typst/highlightDataFields'
-import { TYPST_DOCUMENT_LANGUAGE_UNDO_KIND } from './lib/typst/model/undoKinds'
+import { isTypstTextUndoKind, TYPST_DOCUMENT_LANGUAGE_UNDO_KIND } from './lib/typst/model/undoKinds'
 import { densityOf } from './lib/typst/model/density'
 import { resolvedGuideCategories } from './lib/typst/model/guideCategories'
 import { setGuideCategoryShown } from './lib/typst/model/guideCategoryOperations'
@@ -80,11 +80,12 @@ import { useToast, type ToastAction } from './contexts/ToastContext'
 import { useUndoOffers } from './hooks/useUndoOffers'
 import { useBinderBackend } from './contexts/BinderBackendContext'
 import { useNativeBinderControls, type PendingLaunchOpen } from './contexts/NativeBinderContext'
-import { TypstDeferredDocument, TypstEditingProvider, type TypstCommitOptions, type TypstEditing } from './contexts/TypstEditingContext'
+import { TypstDeferredDocument, TypstEditingProvider, type TypstCommitOptions, type TypstEditing, type TypstHistoryCaret } from './contexts/TypstEditingContext'
 import { TypstShellProvider } from './contexts/TypstShellContext'
 import type { TypstShellMenus } from './contexts/typstShell'
 import { SurfaceRecoveryContext, type SurfaceRecovery } from './contexts/SurfaceRecoveryContext'
 import { useTypstEditingState } from './hooks/useTypstEditingState'
+import { restoreTextCaret } from './hooks/useTypstTextEditing'
 import { compileTypstEditAhead } from './hooks/useTypstCompile'
 import { useTabCanvasZoom } from './hooks/useTabCanvasZoom'
 import { zoomAfter, type ZoomCommand } from './lib/typst/canvasZoom'
@@ -486,7 +487,8 @@ export default function App() {
       if (tabKey === null || !activeTab || readOnlyTabsRef.current.has(tabKey)) return
       if (isPerfTraceEnabled()) noteEditOrigin(nowMs())
       const previous = historyRef.current.get(tabKey) ?? emptyHistory()
-      historyRef.current.set(tabKey, recordEdit(previous, snapshotOf(activeTab), kind, Date.now(), COALESCE_MS, HISTORY_DEPTH_CAP, options))
+      const { coalesceMs, depthCap } = historyLimitsOf(activeTab.kind === 'typst', isTypstTextUndoKind(kind))
+      historyRef.current.set(tabKey, recordEdit(previous, snapshotOf(activeTab), kind, Date.now(), coalesceMs, depthCap, options))
       historyChanged()
       const produce = (documents: OpenDocument[]): OpenDocument[] => documents.map(document =>
          document.tabKey === tabKey ? produceNext(document) : document)
@@ -515,15 +517,25 @@ export default function App() {
    const activeTypstTab = openDocuments.find(document => document.tabKey === activeTabKey)
    const typstEditingState = useTypstEditingState(activeTabKey, activeTypstTab?.kind === 'typst' ? activeTypstTab.typst : null)
    const selectTypstNode = typstEditingState.select
+   const startTypstEditing = typstEditingState.startEditing
+   const textCaret = typstEditingState.textCaret
    const canvasZoom = useTabCanvasZoom(activeTabKey, openDocuments.map(document => document.tabKey))
 
    // An undo or redo of a Typst edit hands the node it touched back, selected, when it is still there.
+   // A step with a caret starts text editing there, in the field and at the offset it was typed at.
    const selectRestoredNode = useCallback((step: HistoryStep) => {
       const { snapshot } = step
       if (snapshot.kind !== 'typst') return
+      const caret = step.caret as TypstHistoryCaret | undefined
+      if (caret !== undefined && findNode(snapshot.typst, caret.target.nodeId) !== null) {
+         startTypstEditing(caret.target, snapshot.typst)
+         restoreTextCaret(textCaret, caret)
+         return
+      }
       const restored = step.touched.find(id => findNode(snapshot.typst, id) !== null)
       if (restored !== undefined) selectTypstNode(restored)
-   }, [selectTypstNode])
+      restoreTextCaret(textCaret, null)
+   }, [selectTypstNode, startTypstEditing, textCaret])
 
    const stepHistory = useCallback((direction: 'undo' | 'redo') => {
       const tabKey = activeTabKeyRef.current
@@ -531,16 +543,23 @@ export default function App() {
       if (tabKey === null || !activeTab) return
       const history = historyRef.current.get(tabKey)
       if (!history) return
+      // The caret now stands where an undo of this step's reverse (a redo, or an undo again) puts it back.
+      const caretNow = activeTab.kind === 'typst' ? textCaret.get() : null
+      const caret = caretNow === null ? undefined : { target: caretNow.target, selection: caretNow.selection, page: caretNow.page }
       const step = direction === 'undo'
-         ? applyUndo(history, snapshotOf(activeTab))
-         : applyRedo(history, snapshotOf(activeTab), HISTORY_DEPTH_CAP)
+         ? applyUndo(history, snapshotOf(activeTab), caret)
+         : applyRedo(history, snapshotOf(activeTab), historyLimitsOf(activeTab.kind === 'typst', false).depthCap, caret)
       if (!step) return
       historyRef.current.set(tabKey, step.history)
       refreshHistoryFlags()
       historyChanged()
       applySnapshotToTab(tabKey, step)
+      // The mirror holds the restored slice at once, so a key typed before the render composes on it.
+      openDocumentsRef.current = openDocumentsRef.current.map(document =>
+         document.tabKey === tabKey ? withRestoredSnapshot(document, step.snapshot) : document)
+      hasUnmirroredEditRef.current = true
       selectRestoredNode(step)
-   }, [applySnapshotToTab, refreshHistoryFlags, historyChanged, selectRestoredNode])
+   }, [applySnapshotToTab, refreshHistoryFlags, historyChanged, selectRestoredNode, textCaret])
 
    const undo = useCallback(() => stepHistory('undo'), [stepHistory])
    const redo = useCallback(() => stepHistory('redo'), [stepHistory])
@@ -624,7 +643,7 @@ export default function App() {
          pendingEditAheadRef.current = { documentKey: tabKey, previous, document: probe.tab.typst, title: probe.tab.meta.title, t, lang }
          if (options?.defersRender !== true) startPendingEditAhead()
       }
-      commitActiveEdit(undoKind, document => (document === activeTab ? probe.tab : applyTypstOperation(document, operation)?.tab ?? document), { coalesce: options?.coalesce, touched: probe.touched, defersRender: options?.defersRender })
+      commitActiveEdit(undoKind, document => (document === activeTab ? probe.tab : applyTypstOperation(document, operation)?.tab ?? document), { coalesce: options?.coalesce, opensStep: options?.opensStep, touched: probe.touched, caret: options?.caret, defersRender: options?.defersRender })
       return probe.touched
    }, [commitActiveEdit, readOnlyTabsRef, startPendingEditAhead, t, lang])
    // A view choice on a Typst tab (the sample the page shows): saved with the document, never an undo step.

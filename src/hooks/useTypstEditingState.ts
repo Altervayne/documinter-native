@@ -1,6 +1,9 @@
 // -- React Imports --
 import { useState } from 'react'
 
+// -- Hook Imports --
+import { createTextCaretStore, type TextCaretStore } from './useTypstTextEditing'
+
 // -- Utils Imports --
 import { activeTemplate, canvasModeOf, leavesTemplateMode, showsEditorWindow } from '../lib/typst/templateMode'
 import { createCanvasReadoutStore } from '../lib/typst/canvasReadout'
@@ -91,6 +94,7 @@ export interface TypstEditingState {
    textEditing:      TypstTextEditing | null
    startEditing:     (target: TypstTextEditing, inDocument?: TypstDocument) => void
    stopEditing:      () => void
+   textCaret:        TextCaretStore
 }
 
 const NO_FACTS: TypstCanvasFacts = { pageMasterIds: [], warnOverflowCount: 0, tooTallCopies: [], columns: null, zoomPercent: null }
@@ -166,6 +170,9 @@ export function useTypstEditingState(tabKey: string | null, document: TypstDocum
    const [textEditing, setTextEditing]           = useState<TypstTextEditing | null>(null)
    // The position footer's readout: a store of its own per tab, so a new tab never shows the last tab's numbers.
    const [readout, setReadout]                   = useState(createCanvasReadoutStore)
+   // The caret of the text typed on the page: one store for the app, which the page's text editing and a restored
+   // undo step both write.
+   const [textCaret]                             = useState(createTextCaretStore)
 
    // Adjust-state-on-prop-change: the new tab never sees the outgoing tab's selection, not even for a frame.
    if (owner !== tabKey) {
@@ -372,5 +379,6 @@ export function useTypstEditingState(tabKey: string | null, document: TypstDocum
          setTextEditing(target)
       },
       stopEditing:       () => setTextEditing(null),
+      textCaret,
    }
 }

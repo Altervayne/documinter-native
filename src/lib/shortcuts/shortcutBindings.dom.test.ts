@@ -7,7 +7,7 @@ import { createRoot, type Root } from 'react-dom/client'
 import { useAppShortcuts, type AppShortcutActions } from '../../hooks/useAppShortcuts'
 import { LENGTH_UNITS } from '../lengthUnits'
 import { tabStepOf } from '../typst/caretNavigation'
-import { canvasShortcutOf, type CanvasShortcut } from '../typst/canvasShortcuts'
+import { canvasShortcutOf, textMarkKeyOf, type CanvasShortcut } from '../typst/canvasShortcuts'
 import { FIT_WIDTH, percentZoom, zoomShortcutOf, type ZoomCommand } from '../typst/canvasZoom'
 import { guideNudgeDirection, guideNudgeStepMm } from '../typst/guideGesture'
 import { isNodeDeleteKey } from '../typst/nodeDeleteKey'
@@ -42,7 +42,7 @@ interface Variant {
 }
 
 // Where a Cyrillic layout (JCUKEN) puts the letters the handlers read by place.
-const CYRILLIC: Record<string, string> = { d: 'в', x: 'ч', c: 'с', v: 'м', r: 'к', p: 'з' }
+const CYRILLIC: Record<string, string> = { d: 'в', x: 'ч', c: 'с', v: 'м', r: 'к', p: 'з', b: 'и', i: 'ш' }
 
 // The characters of the chords, as each layout types them. An unshifted AZERTY digit types a symbol or an accented
 // letter, which is why digits are read by their place.
@@ -335,6 +335,22 @@ describe('the text field keys', () => {
                document.removeEventListener('keydown', listener)
                expect(walked, `${id} ${layout}`).toBe(step)
                expect(shortcut, `${id} ${layout}`).toBeNull()
+            }
+         }
+      })
+   }
+})
+
+describe('the text mark keys', () => {
+   const MARK_OF: Partial<Record<ShortcutId, 'bold' | 'italic'>> = { bold: 'bold', italic: 'italic' }
+   for (const [id, mark] of Object.entries(MARK_OF) as [ShortcutId, 'bold' | 'italic'][]) {
+      it(`${id}: every binding toggles ${mark} on every layout that can press it, and AltGr toggles nothing`, () => {
+         for (const chord of shortcutById(id).bindings) {
+            for (const { layout, init } of keydownsOf(chord, { fallbackLetters: true })) {
+               const event = new KeyboardEvent('keydown', { bubbles: true, cancelable: true, ...init })
+               expect(textMarkKeyOf(event), `${id} ${layout}`).toBe(mark)
+               const altGraph = new KeyboardEvent('keydown', { bubbles: true, cancelable: true, ...init, altKey: true })
+               expect(textMarkKeyOf(altGraph), `${id} ${layout} AltGr`).toBeNull()
             }
          }
       })

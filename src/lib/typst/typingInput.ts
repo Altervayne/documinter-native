@@ -135,3 +135,12 @@ export function urlEndingAt(text: string, offset: number): TypedUrl | null {
 export function closesWord(insert: string): boolean {
    return /^\s/.test(insert)
 }
+
+/** Whether a splice starts a new undo step of typed text: it does not continue where the previous one ended
+ *  (`previousEnd`, the caret after it, null when there is none: another field, another tab), or it types the first
+ *  character of a word after a space or punctuation run. A deletion keeps its step, so a held Backspace is one. */
+export function opensTypingStep(previousEnd: number | null, splice: TextSplice, textBefore: string): boolean {
+   if (previousEnd === null || previousEnd < splice.offset || previousEnd > splice.offset + splice.deleteLength) return true
+   const [first] = splice.insert
+   return first !== undefined && !/[\s\p{P}]/u.test(first) && /[\s\p{P}]/u.test(textBefore.charAt(splice.offset - 1))
+}

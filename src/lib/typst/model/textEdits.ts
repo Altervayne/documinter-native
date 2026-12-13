@@ -50,7 +50,7 @@ export interface TextEdit {
 }
 
 /** Returns null when the edit does not apply, the content itself when it changes nothing. */
-type ContentEdit = (content: InlineContent) => InlineContent | null
+export type ContentEdit = (content: InlineContent) => InlineContent | null
 
 /** Returns null when the edit does not apply, the text itself when it changes nothing. A null edit refuses
  *  plain-text fields altogether. */
@@ -60,12 +60,12 @@ type StringEdit = ((text: string) => string | null) | null
 // # INLINE CONTENT #
 // ##################
 
-function contentLength(content: InlineContent): number {
+export function contentLength(content: InlineContent): number {
    return content.reduce((total, run) => total + run.text.length, 0)
 }
 
 /** The runs covering [start, end), cut at the range edges. */
-function sliceContent(content: InlineContent, start: number, end: number): InlineRun[] {
+export function sliceContent(content: InlineContent, start: number, end: number): InlineRun[] {
    const slice: InlineRun[] = []
    let runStart = 0
    for (const run of content) {
@@ -79,7 +79,7 @@ function sliceContent(content: InlineContent, start: number, end: number): Inlin
 }
 
 /** The run whose marks an insertion at `offset` takes: the run holding the character before it. */
-function runBefore(content: InlineContent, offset: number): InlineRun | undefined {
+export function runBefore(content: InlineContent, offset: number): InlineRun | undefined {
    let runStart = 0
    for (const run of content) {
       const runEnd = runStart + run.text.length
@@ -264,6 +264,24 @@ export function insertFieldChip(document: TypstDocument, nodeId: NodeId, field: 
    const path = canonicalPath(document.press?.fields ?? [], given)
    if (!isChipPath(document.press, path) || !isPathInScope(path, innermostArray(repeatSourcesAt(document, nodeId, field)))) return { document, touched: [] }
    return applyNodeEdit(document, nodeId, node => editNodeField(node, field, content => insertChipInContent(content, offset, path), null))
+}
+
+/** Applies `editContent` to a rich text field. Refused on a plain-text field (a caption), a missing field, or an edit
+ *  that returns null; an edit returning the content itself changes nothing. */
+export function editRichText(document: TypstDocument, nodeId: NodeId, field: TextFieldRef, editContent: ContentEdit): OperationResult {
+   return applyNodeEdit(document, nodeId, node => editNodeField(node, field, editContent, null))
+}
+
+/** The runs of a rich text field, or null when the node lacks it or it is plain text. */
+export function richTextOf(document: TypstDocument, nodeId: NodeId, field: TextFieldRef): InlineContent | null {
+   const node = findNode(document, nodeId)?.node
+   if (node === undefined) return null
+   let found: InlineContent | null = null
+   editNodeField(node, field, content => {
+      found = content
+      return content
+   }, null)
+   return found
 }
 
 /** Links [start, end) of a rich text field to `href`. Refused on a plain-text field (a caption) and on a range outside

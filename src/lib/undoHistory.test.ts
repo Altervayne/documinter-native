@@ -6,6 +6,11 @@ import {
    applyRedo,
    canUndo,
    canRedo,
+   historyLimitsOf,
+   COALESCE_MS,
+   HISTORY_DEPTH_CAP,
+   TYPST_HISTORY_DEPTH_CAP,
+   TYPST_TEXT_COALESCE_MS,
    type DocSnapshot,
    type UndoHistory,
 } from './undoHistory'
@@ -172,5 +177,64 @@ describe('undoHistory reducer', () => {
       history = recordEdit(history, snap('b'), 'typst-prop:x:align', 1100, COALESCE, CAP, { touched: ['x', 'y'] })
       expect(history.undo).toHaveLength(1)
       expect(history.undo[0].touched).toEqual(['x', 'y'])
+   })
+
+   it('hands back the caret recorded with an edit on undo, and the caret at the undo on redo', () => {
+      let history = emptyHistory()
+      history = recordEdit(history, snap('before'), 'typst-text:a:richText', 1000, COALESCE, CAP, { caret: 'caret-before' })
+      const undone = applyUndo(history, snap('after'), 'caret-after')!
+      expect(undone.caret).toBe('caret-before')
+      const redone = applyRedo(undone.history, snap('before'), CAP, 'caret-before-again')!
+      expect(redone.caret).toBe('caret-after')
+      expect(redone.history.undo[0].caret).toBe('caret-before-again')
+   })
+
+   it('keeps the first caret of a coalesced burst', () => {
+      let history = emptyHistory()
+      history = recordEdit(history, snap('a'), 'typst-text:a:richText', 1000, COALESCE, CAP, { caret: 'first' })
+      history = recordEdit(history, snap('b'), 'typst-text:a:richText', 1100, COALESCE, CAP, { caret: 'second' })
+      expect(history.undo).toHaveLength(1)
+      expect(history.undo[0].caret).toBe('first')
+   })
+
+   it('leaves an entry without a caret when none is given', () => {
+      let history = emptyHistory()
+      history = recordEdit(history, snap('a'), 'sections', 1000, COALESCE, CAP)
+      expect('caret' in history.undo[0]).toBe(false)
+      expect(applyUndo(history, snap('after'))!.caret).toBeUndefined()
+   })
+
+   it('gives a Typst tab 200 steps and typed text a 1 s window, and leaves Documint at 50 steps and 500 ms', () => {
+      expect(historyLimitsOf(true, true)).toEqual({ coalesceMs: TYPST_TEXT_COALESCE_MS, depthCap: TYPST_HISTORY_DEPTH_CAP })
+      expect(historyLimitsOf(true, false)).toEqual({ coalesceMs: COALESCE_MS, depthCap: 200 })
+      expect(historyLimitsOf(false, false)).toEqual({ coalesceMs: 500, depthCap: 50 })
+      expect(historyLimitsOf(false, true)).toEqual({ coalesceMs: 500, depthCap: HISTORY_DEPTH_CAP })
+   })
+
+   it('keeps 200 Typst steps and drops the oldest past them', () => {
+      let history: UndoHistory = emptyHistory()
+      for (let index = 0; index < 205; index += 1) {
+         history = recordEdit(history, snap(`s${index}`), `k${index}`, 1000 + index * 10000, COALESCE, TYPST_HISTORY_DEPTH_CAP)
+      }
+      expect(history.undo).toHaveLength(200)
+      expect(history.undo[0].snapshot.meta.title).toBe('s5')
+   })
+
+   it('coalesces typed text across a gap a Documint edit would not merge over', () => {
+      const typed = (window: number): UndoHistory => {
+         let history = emptyHistory()
+         history = recordEdit(history, snap('a'), 'typst-text:a:richText', 1000, window, CAP)
+         return recordEdit(history, snap('b'), 'typst-text:a:richText', 1800, window, CAP)
+      }
+      expect(typed(TYPST_TEXT_COALESCE_MS).undo).toHaveLength(1)
+      expect(typed(COALESCE_MS).undo).toHaveLength(2)
+   })
+
+   it('opens a new entry for a step that opens but lets the next like edit merge into it', () => {
+      let history = emptyHistory()
+      history = recordEdit(history, snap('a'), 'typst-text:a:richText', 1000, COALESCE, CAP)
+      history = recordEdit(history, snap('b'), 'typst-text:a:richText', 1100, COALESCE, CAP, { opensStep: true })
+      history = recordEdit(history, snap('c'), 'typst-text:a:richText', 1200, COALESCE, CAP)
+      expect(history.undo.map(entry => entry.snapshot.meta.title)).toEqual(['a', 'b'])
    })
 })

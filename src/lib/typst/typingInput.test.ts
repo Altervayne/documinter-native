@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 
-import { closesWord, plainTypedText, typingResultOf, urlEndingAt } from './typingInput'
+import { closesWord, opensTypingStep, plainTypedText, typingResultOf, urlEndingAt } from './typingInput'
 
 // Each input type a field typed on the page takes, over "Bonjour monde" with a chip after it, the caret or the
 // selection given as a range.
@@ -87,5 +87,33 @@ describe('the URL before the caret', () => {
       expect(closesWord(' ')).toBe(true)
       expect(closesWord('\n')).toBe(true)
       expect(closesWord('a ')).toBe(false)
+   })
+})
+
+describe('where typed text opens a new undo step', () => {
+   const typed = (offset: number, insert: string) => ({ offset, deleteLength: 0, insert })
+
+   it('keeps a word, its closing space and punctuation in one step', () => {
+      expect(opensTypingStep(5, typed(5, 'o'), 'hello')).toBe(false)
+      expect(opensTypingStep(5, typed(5, ' '), 'hello')).toBe(false)
+      expect(opensTypingStep(5, typed(5, ','), 'hello')).toBe(false)
+      expect(opensTypingStep(6, typed(6, ' '), 'hello ')).toBe(false)
+   })
+
+   it('opens a step at the first letter after a space or punctuation run', () => {
+      expect(opensTypingStep(6, typed(6, 'w'), 'hello ')).toBe(true)
+      expect(opensTypingStep(7, typed(7, 'w'), 'hello, ')).toBe(true)
+      expect(opensTypingStep(7, typed(7, 'd'), 'x y wor')).toBe(false)
+   })
+
+   it('opens a step when the caret jumped or nothing was typed before', () => {
+      expect(opensTypingStep(null, typed(3, 'a'), 'hello')).toBe(true)
+      expect(opensTypingStep(5, typed(2, 'a'), 'hello')).toBe(true)
+   })
+
+   it('keeps a deletion that ends at the previous caret, forward or backward', () => {
+      expect(opensTypingStep(5, { offset: 4, deleteLength: 1, insert: '' }, 'hello')).toBe(false)
+      expect(opensTypingStep(4, { offset: 4, deleteLength: 1, insert: '' }, 'hello')).toBe(false)
+      expect(opensTypingStep(5, { offset: 1, deleteLength: 1, insert: '' }, 'hello')).toBe(true)
    })
 })

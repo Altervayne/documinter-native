@@ -18,17 +18,18 @@ import type { RefObject } from 'react'
 
 // -- Context / Hook Imports --
 import { useTypstEditing, type TypstTextEditing } from '../contexts/TypstEditingContext'
-import { liveFieldOf, resolvedCaretState, textCaretView, useTextCaretState, type EditedField, type TextCaretState, type TextCaretStore } from './useTypstTextEditing'
+import { historyCaretOf, liveFieldOf, resolvedCaretState, textCaretView, useTextCaretState, type EditedField, type TextCaretState, type TextCaretStore } from './useTypstTextEditing'
 import { splitAtCaret } from './useTypstTextStructure'
 
 // -- Utils Imports --
 import { editText, linkText, spliceString, type TextSplice } from '../lib/typst/model/textEdits'
+import { applyPendingMarks, type PendingMarks } from '../lib/typst/model/textMarks'
 import { typstTextUndoKind } from '../lib/typst/model/undoKinds'
 import { noteComposition } from '../lib/typst/fieldPages'
 import { geometryKeyOf, modelFieldOf } from '../lib/typst/pageTextField'
 import { isPerfTraceEnabled, noteEditOrigin, noteTraceDeletion, noteTraceSpan, nowMs, setTracePage } from '../lib/typst/perfTrace'
 import { spliceBetween, type TextRange } from '../lib/typst/textGeometry'
-import { closesWord, plainTypedText, typingResultOf, urlEndingAt, type TypedUrl } from '../lib/typst/typingInput'
+import { closesWord, opensTypingStep, plainTypedText, typingResultOf, urlEndingAt, type TypedUrl } from '../lib/typst/typingInput'
 
 // -- Type Imports --
 import type { EchoLayer } from '../organisms/EchoSpike/echoLayer'
@@ -72,6 +73,9 @@ interface TextInputOptions {
    documentKey: string
    /** The echo spike's layer, drawn in the key's task; null with the spike off. */
    echo?:       EchoLayer | null
+   /** Typed text the field picker takes instead of the field ("{" on a document with data, and what follows it while
+    *  the picker is open); true when it took it. */
+   takeText?:   (text: string) => boolean
 }
 
 /** Where text was typed last: its field, the caret after it and the field's text then. */
@@ -120,11 +124,18 @@ function withLink(edited: OperationResult, target: TypstTextEditing, url: TypedU
    return linked.touched.length === 0 ? edited : { ...edited, document: linked.document }
 }
 
+/** The edit with the pending marks on the text it inserted, when it changed anything. */
+function withPendingMarks(edited: OperationResult, target: TypstTextEditing, splice: TextSplice, marks: PendingMarks | undefined): OperationResult {
+   if (marks === undefined || edited.touched.length === 0) return edited
+   const marked = applyPendingMarks(edited.document, target.nodeId, target.field, splice.offset, splice.offset + splice.insert.length, marks)
+   return marked.touched.length === 0 ? edited : { ...edited, document: marked.document }
+}
+
 // ########
 // # HOOK #
 // ########
 
-export function useTypstTextInput({ store, field: shownField, inputRef, canvasRef, documentKey, echo = null }: TextInputOptions): TypstTextInputControls {
+export function useTypstTextInput({ store, field: shownField, inputRef, canvasRef, documentKey, echo = null, takeText }: TextInputOptions): TypstTextInputControls {
    const editing = useTypstEditing()
    const [editContext] = useState(() => (EDIT_CONTEXT === undefined ? null : new EDIT_CONTEXT()))
    // The field's text as the input holds it, which a composition's result is measured against.
@@ -136,6 +147,8 @@ export function useTypstTextInput({ store, field: shownField, inputRef, canvasRe
    // break.
    const keyDownRef = useRef<{ timeStamp: number; isPlainEnter: boolean } | null>(null)
    const typedEndRef = useRef<TypedEnd | null>(null)
+   // Where the last splice of any kind left the caret: the next one continues its undo step only from there.
+   const spliceEndRef = useRef<Omit<TypedEnd, 'text'> | null>(null)
    // The frame the input is moved over the caret in, while one is asked for.
    const repositionFrameRef = useRef<number | null>(null)
    const targetKey = shownField === null ? null : JSON.stringify(shownField.target)
@@ -259,18 +272,27 @@ export function useTypstTextInput({ store, field: shownField, inputRef, canvasRe
       const isTraced = isPerfTraceEnabled()
       if (isTraced) noteEditOrigin(origin)
       const spliceStartedAtMs = isTraced ? nowMs() : 0
-      store.set({ target, selection: collapsedAt(caret), page: state.page, serial: state.serial + 1, typed: { text, over: shownField.document } })
+      const pending = splice.insert === '' ? undefined : state.pendingMarks
+      // Text in a mark the shown page lacks at the caret stays marked until the page catches up with it.
+      const isMarked = pending !== undefined || (state.typed?.isMarked === true && live.shownText !== modelText)
+      store.set({ target, selection: collapsedAt(caret), page: state.page, serial: state.serial + 1, typed: { text, over: shownField.document, ...(isMarked ? { isMarked: true } : {}) } })
       if (isTraced) noteTraceSpan('key splice', nowMs() - spliceStartedAtMs)
       const typedField = liveFieldOf(shownField, store.get())
       echo?.draw(typedField, origin)
       // The page the caret is drawn on: a field that moved pages is traced where it now prints.
       setTracePage(textCaretView(typedField, store.get()).caret?.page ?? state.page)
       const commitStartedAtMs = isTraced ? nowMs() : 0
+      // One undo step per word: a splice that starts a word or does not continue the last one opens a new step.
+      const previousEnd = spliceEndRef.current !== null && spliceEndRef.current.documentKey === documentKey && JSON.stringify(spliceEndRef.current.target) === JSON.stringify(target)
+         ? spliceEndRef.current.offset
+         : null
+      const opensStep = coalesce && opensTypingStep(previousEnd, splice, modelText)
       const touched = editing.commit(
          typstTextUndoKind(target.nodeId, target.field),
-         document => withLink(editText(document, { nodeId: target.nodeId, field: target.field, splice }), target, url),
-         coalesce ? { defersRender: true } : { coalesce: false, defersRender: true },
+         document => withLink(withPendingMarks(editText(document, { nodeId: target.nodeId, field: target.field, splice }), target, splice, pending), target, url),
+         { ...(coalesce ? { opensStep } : { coalesce: false }), defersRender: true, caret: historyCaretOf(live, stored) },
       )
+      if (touched.length > 0) spliceEndRef.current = { documentKey, target, offset: caret }
       if (isTraced) noteTraceSpan('key commit', nowMs() - commitStartedAtMs)
       // A refused edit (a tab that takes none) leaves the field as it was.
       if (touched.length === 0 && stored !== null) store.set({ ...stored, serial: stored.serial + 1 })
@@ -296,6 +318,10 @@ export function useTypstTextInput({ store, field: shownField, inputRef, canvasRe
          ? { start: element.selectionStart, end: element.selectionEnd }
          : selectedRange(state)
       const data = event.data ?? event.dataTransfer?.getData('text/plain') ?? null
+      if (inputType === 'insertText' && data !== null && takeText?.(data) === true) {
+         event.preventDefault()
+         return
+      }
       const result = typingResultOf({ inputType, data }, field.modelText, range)
       if (result === null) return
       event.preventDefault()
@@ -383,6 +409,12 @@ export function useTypstTextInput({ store, field: shownField, inputRef, canvasRe
       if (editContext === null || shownField === null) return
       const update = event as TextUpdateEvent
       const splice = { offset: update.updateRangeStart, deleteLength: update.updateRangeEnd - update.updateRangeStart, insert: plainTypedText(update.text) }
+      // The EditContext already holds what the picker took: it gets the field's text back.
+      if (splice.insert !== '' && takeText?.(splice.insert) === true) {
+         const live = liveField()
+         if (live !== null) mirrorInput(live.modelText, resolvedCaretState(live, store.get()).selection)
+         return
+      }
       mirrorRef.current = editContext.text
       const before = store.get()
       commitSplice(splice, splice.offset + splice.insert.length, event.timeStamp)

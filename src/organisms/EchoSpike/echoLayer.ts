@@ -197,6 +197,11 @@ export function createEchoLayer(mode: EchoSpikeMode): EchoLayer | null {
          refuse(edited, key, 'none: no shown text')
          return
       }
+      // The echo draws in the font of the run at the caret, which text typed in a toggled mark does not print in.
+      if (edited.isMarked === true) {
+         refuse(edited, key, 'none: typed in a mark the run at the caret does not have')
+         return
+      }
       const printing = printingOfCaret(fields, nodeId, edited.key, copy ?? undefined, edited.defaultPage)
       if (printing === null) {
          refuse(edited, key, 'none: no printing')

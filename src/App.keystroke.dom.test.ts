@@ -11,6 +11,7 @@ import { BinderBackendProvider } from './contexts/BinderBackendContext'
 import { NativeBinderProvider, type NativeBinderControls } from './contexts/NativeBinderContext'
 import { BINDER_TABS_KEY } from './lib/recovery/restoredTabs'
 import { editText } from './lib/typst/model/textEdits'
+import { geometryKeyOf, modelFieldOf } from './lib/typst/pageTextField'
 import { buildMemoirDocument } from './lib/typst/typingFixtures'
 import { createCompileProgressStore, type TypstCompileState } from './hooks/useTypstCompile'
 import { TYPING_SETTLE_MS } from './contexts/TypstEditingContext'
@@ -647,4 +648,120 @@ describe('typing on the page', () => {
       expect(hundred.landingMs).toBeLessThan(TYPING_BOUNDS_MS.landing)
       expect(hundred.pressMs).toBeLessThan(TYPING_BOUNDS_MS.press)
    }, 120000)
+})
+
+// Undo and redo of text typed on the page: the memoir's first paragraph of the second page, pressed, then typed into
+// through the page's text input and stepped with Ctrl+Z and Ctrl+Y from it.
+describe('undo of text typed on the page', () => {
+   interface TypedStage {
+      hostRoot: unknown
+      input:    HTMLElement
+      nodeId:   string
+   }
+
+   async function pressParagraph(): Promise<TypedStage> {
+      pageWidthPx = 760
+      const document = buildMemoirDocument(20)
+      const { hostRoot } = await mountMemoir(document, 20)
+      const state = compile.state as TypstCompileState
+      const region = (state.lastGoodResult?.clickMap ?? []).find(box => box.page === 1 && document.flow.some(node => node.id === box.id && node.kind === 'block' && node.type === 'p'))
+      if (region === undefined) throw new Error('no paragraph on the second page')
+      const button = (): HTMLElement | null => container.querySelector<HTMLElement>(`[data-region-id="${region.id}"]`)
+      for (let waited = 0; button() === null && waited < 4000; waited += 20) await pause(20)
+      const target = button()
+      if (target === null) throw new Error('the paragraph has no region on the page')
+      const pageBox = target.closest<HTMLElement>('[data-page-index]')?.getBoundingClientRect()
+      target.dispatchEvent(new MouseEvent('mousedown', { bubbles: true, cancelable: true, button: 0, detail: 1, clientX: (pageBox?.left ?? 0) + 80, clientY: (pageBox?.top ?? 0) + 90 }))
+      await pause(60)
+      const input = container.querySelector<HTMLElement>('[data-typst-text-input]')
+      if (input === null || editingSeam(hostRoot)?.textEditing === null) throw new Error('the press placed no caret')
+      input.focus()
+      return { hostRoot, input, nodeId: region.id }
+   }
+
+   /** One key per character, with no wait between them: the keys of a fast typist, before any hand-over. */
+   function typeText(input: HTMLElement, text: string): void {
+      for (const character of text) {
+         input.dispatchEvent(new KeyboardEvent('keydown', { key: character, bubbles: true, cancelable: true }))
+         input.dispatchEvent(new InputEvent('beforeinput', { inputType: 'insertText', data: character, bubbles: true, cancelable: true }))
+         input.dispatchEvent(new KeyboardEvent('keyup', { key: character, bubbles: true }))
+      }
+   }
+
+   function pressControl(input: HTMLElement, key: 'z' | 'y'): void {
+      input.dispatchEvent(new KeyboardEvent('keydown', { key, ctrlKey: true, bubbles: true, cancelable: true }))
+   }
+
+   function textOf(stage: TypedStage): string | null {
+      const document = editingSeam(stage.hostRoot)?.document
+      const key = document === undefined ? null : geometryKeyOf(document, stage.nodeId, { kind: 'richText' })
+      return document === undefined || key === null ? null : modelFieldOf(document, stage.nodeId, key)?.text ?? null
+   }
+
+   function caretOf(stage: TypedStage): { nodeId: string; offset: number } | null {
+      const caret = editingSeam(stage.hostRoot)?.textCaret?.get()
+      return caret === undefined || caret === null ? null : { nodeId: caret.target.nodeId, offset: caret.selection.caret.offset }
+   }
+
+   it('undoes one word with the caret back at its start, and redoes it with the caret at its end', async () => {
+      const stage = await pressParagraph()
+      const base = textOf(stage) as string
+      const start = caretOf(stage)!.offset
+      typeText(stage.input, 'abc def')
+      await pause(80)
+      expect(textOf(stage)).toBe(`${base.slice(0, start)}abc def${base.slice(start)}`)
+
+      pressControl(stage.input, 'z')
+      await pause(80)
+      expect(textOf(stage)).toBe(`${base.slice(0, start)}abc ${base.slice(start)}`)
+      expect(caretOf(stage)).toEqual({ nodeId: stage.nodeId, offset: start + 4 })
+      expect(editingSeam(stage.hostRoot)?.textEditing?.nodeId).toBe(stage.nodeId)
+
+      pressControl(stage.input, 'z')
+      await pause(80)
+      expect(textOf(stage)).toBe(base)
+      expect(caretOf(stage)).toEqual({ nodeId: stage.nodeId, offset: start })
+
+      pressControl(stage.input, 'y')
+      await pause(80)
+      expect(textOf(stage)).toBe(`${base.slice(0, start)}abc ${base.slice(start)}`)
+      expect(caretOf(stage)).toEqual({ nodeId: stage.nodeId, offset: start + 4 })
+
+      pressControl(stage.input, 'y')
+      await pause(80)
+      expect(textOf(stage)).toBe(`${base.slice(0, start)}abc def${base.slice(start)}`)
+      expect(caretOf(stage)).toEqual({ nodeId: stage.nodeId, offset: start + 7 })
+   }, 60000)
+
+   it('undoes the newest keys when pressed before their hand-over, and loses none on redo', async () => {
+      const stage = await pressParagraph()
+      const base = textOf(stage) as string
+      const start = caretOf(stage)!.offset
+      typeText(stage.input, 'abc def')
+      // No wait: the seven keys are committed, none rendered yet.
+      pressControl(stage.input, 'z')
+      await pause(80)
+      expect(textOf(stage)).toBe(`${base.slice(0, start)}abc ${base.slice(start)}`)
+      pressControl(stage.input, 'y')
+      await pause(80)
+      expect(textOf(stage)).toBe(`${base.slice(0, start)}abc def${base.slice(start)}`)
+   }, 60000)
+
+   it('undoes a split to the field and the caret it was pressed at', async () => {
+      const stage = await pressParagraph()
+      const base = textOf(stage) as string
+      const start = caretOf(stage)!.offset
+      const flowLength = editingSeam(stage.hostRoot)?.document.flow.length as number
+      stage.input.dispatchEvent(new InputEvent('beforeinput', { inputType: 'insertParagraph', bubbles: true, cancelable: true }))
+      await pause(80)
+      expect(editingSeam(stage.hostRoot)?.document.flow.length).toBe(flowLength + 1)
+      expect(caretOf(stage)?.nodeId).not.toBe(stage.nodeId)
+
+      pressControl(stage.input, 'z')
+      await pause(80)
+      expect(editingSeam(stage.hostRoot)?.document.flow.length).toBe(flowLength)
+      expect(textOf(stage)).toBe(base)
+      expect(caretOf(stage)).toEqual({ nodeId: stage.nodeId, offset: start })
+      expect(editingSeam(stage.hostRoot)?.textEditing?.nodeId).toBe(stage.nodeId)
+   }, 60000)
 })

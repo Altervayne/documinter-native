@@ -5,7 +5,7 @@
  * front, To back), P (the pen), and a plain key's text, which starts typing into a text block. They are bound on the
  * page canvas only and stand down by its rules (surfaceKeys.ts). Letters are read by their character, else by their
  * place where the layout types no Latin letter there, so AZERTY or Cyrillic finds Ctrl+D where it sits. From the
- * page's own text input only the menu keys are taken. Framework free.
+ * page's own text input only the menu keys are taken; Ctrl+B and Ctrl+I there toggle bold and italic. Framework free.
  */
 
 // -- Utils Imports --
@@ -93,6 +93,15 @@ export function typedTextOf(event: CanvasShortcutEvent, surface: Element): strin
    if (event.isComposing || event.defaultPrevented || event.repeat || event.metaKey || event.ctrlKey !== event.altKey) return null
    if ([...event.key].length !== 1 || !isSurfaceKeyTarget(event.target, surface)) return null
    return isOnActivator(event.target as Element, surface) ? null : event.key
+}
+
+/** The mark Ctrl or Command with B or I toggles in text typed on the page, or null. Ctrl with Alt is AltGr, which
+ *  types a character on many layouts, so it toggles nothing; Shift is left free. */
+export function textMarkKeyOf(event: CanvasShortcutEvent): 'bold' | 'italic' | null {
+   if (event.isComposing || event.defaultPrevented || !(event.ctrlKey || event.metaKey) || event.altKey || event.shiftKey) return null
+   if (isLetterKey(event, 'b', 'KeyB')) return 'bold'
+   if (isLetterKey(event, 'i', 'KeyI')) return 'italic'
+   return null
 }
 
 /** True for the page's own text input, or an element inside it. */

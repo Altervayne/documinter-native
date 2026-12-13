@@ -2,8 +2,16 @@ import { describe, it, expect } from 'vitest'
 import { COALESCE_MS, emptyHistory, HISTORY_DEPTH_CAP, recordEdit, type DocSnapshot, type RecordOptions } from '../../undoHistory'
 import {
    TYPST_GUIDE_CATEGORIES_UNDO_KIND, TYPST_STRUCTURE_UNDO_KIND, typstColumnWidthsUndoKind, typstGuideCategoryUndoKind, typstGuideColorUndoKind,
-   typstGuideUndoKind, typstMasterUndoKind, typstPlacedFrameUndoKind, typstPropertyUndoKind, typstTextUndoKind,
+   isTypstTextUndoKind, typstGuideUndoKind, typstMasterUndoKind, typstPlacedFrameUndoKind, typstPropertyUndoKind, typstTextUndoKind,
 } from './undoKinds'
+
+describe('telling typed text from other kinds', () => {
+   it('knows a text kind from a property or structure kind', () => {
+      expect(isTypstTextUndoKind(typstTextUndoKind('a', { kind: 'richText' }))).toBe(true)
+      expect(isTypstTextUndoKind(typstPropertyUndoKind('a', 'align'))).toBe(false)
+      expect(isTypstTextUndoKind(TYPST_STRUCTURE_UNDO_KIND)).toBe(false)
+   })
+})
 
 describe('undo kinds of text', () => {
    it('keys typing in a quote source apart from its passage, and the same source of one node alike', () => {

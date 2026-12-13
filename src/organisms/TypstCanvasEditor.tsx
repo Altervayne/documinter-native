@@ -87,6 +87,10 @@ import { useTypstTextKeys } from '../hooks/useTypstTextKeys'
 import { useTypstTextStructureKeys } from '../hooks/useTypstTextStructure'
 import { useTypstFieldCrossing } from '../hooks/useTypstFieldCrossing'
 import { useTypstTextEditing } from '../hooks/useTypstTextEditing'
+import { useTypstTextFormat } from '../hooks/useTypstTextFormat'
+import { turnLeafInto, type TurnIntoKind } from '../lib/typst/model/turnInto'
+import { TYPST_STRUCTURE_UNDO_KIND } from '../lib/typst/model/undoKinds'
+import { endFieldOf } from '../lib/typst/typableFields'
 import { useEchoSpike } from './EchoSpike/EchoSpike'
 import { useTypstSelectionPicker } from '../hooks/useTypstSelectionPicker'
 import { candidatesAtClient } from '../lib/typst/candidatesAtClient'
@@ -136,6 +140,9 @@ import { TypstCaret } from '../molecules/TypstCaret'
 import { TypstPendingChip } from '../molecules/TypstPendingChip'
 import { TypstTextSelection } from '../molecules/TypstTextSelection'
 import { TypstTextInput } from '../molecules/TypstTextInput'
+import { TypstFormatBar } from '../molecules/TypstFormatBar'
+import { TypstKindLabel } from '../molecules/TypstKindLabel'
+import { TypstPagePicker } from '../molecules/TypstPagePicker'
 
 // #############
 // # CONSTANTS #
@@ -289,7 +296,25 @@ export function TypstCanvasEditor({ documentKey, meta }: TypstCanvasEditorProps)
    const handleDeleteKey = useTypstDeleteKey(editing.select)
    const crossKeys = useTypstFieldCrossing({ text, mode, shownResult: lastGoodResult, shownDocument: lastGoodDocument, documentKey })
    const structureKeys = useTypstTextStructureKeys(text)
-   const textKeys = useTypstTextKeys({ scrollRef, caretKeys: text.caretKeys, crossKeys, structureKeys })
+   const format = useTypstTextFormat({ store: text.store, field: text.field, scrollRef })
+   const textKeys = useTypstTextKeys({ scrollRef, caretKeys: text.caretKeys, crossKeys, structureKeys, formatKeys: format.formatKeys })
+
+   /** Turns the block typed in into another text kind. Typing goes on in it: in the same field, or at the end of the
+    *  block when its text moved between a body and list items. */
+   function turnTypedInto(kind: TurnIntoKind): void {
+      const target = editing.textEditing
+      if (target === null) return
+      const ids: string[] = []
+      const turn = (document: TypstDocument) => {
+         let next = 0
+         return turnLeafInto(document, target.nodeId, kind, () => (ids[next++] ??= crypto.randomUUID()))
+      }
+      if (editing.commit(TYPST_STRUCTURE_UNDO_KIND, turn, { coalesce: false }).length === 0) return
+      const turned = turn(editing.document).document
+      const field = endFieldOf(turned, target.nodeId, mode)
+      if (field !== null && field.kind !== target.field.kind) editing.startEditing({ ...target, field }, turned)
+      text.inputRef.current?.focus({ preventScroll: true })
+   }
    // In the lines mode the keys are the mode's: Delete never removes the table under it, and the canvas shortcuts only
    // keep the webview's own menu away.
    function handleKeyDown(event: KeyboardEvent<HTMLDivElement>): void {
@@ -505,12 +530,17 @@ export function TypstCanvasEditor({ documentKey, meta }: TypstCanvasEditorProps)
 
    const selectedNode = operations?.location.node ?? null
    const windowTarget = selectedNode === null ? null : windowTargetOf(selectedNode)
-   const editAction: ToolbarEditAction | undefined = selectedNode !== null && windowTarget !== null && canEditContent(typst, windowTarget, mode)
-      ? {
-           variant: findNode(typst, windowTarget)?.node.kind === 'raw' ? 'source' : 'edit',
-           onEdit:  () => commands.openEditor(selectedNode.id, regionRect(selectedNode.id) ?? new DOMRect()),
-        }
-      : undefined
+   // Text typed on the page leads with Edit text; any other node with its window (an image's pencil, raw Typst's source).
+   const typedField = selectedNode === null ? null : endFieldOf(typst, selectedNode.id, mode)
+   const windowNode = windowTarget === null ? undefined : findNode(typst, windowTarget)?.node
+   const editAction: ToolbarEditAction | undefined = selectedNode !== null && typedField !== null
+      ? { variant: 'text', onEdit: () => editing.startEditing({ nodeId: selectedNode.id, field: typedField, copy: editing.selectedCopy }) }
+      : selectedNode !== null && windowTarget !== null && canEditContent(typst, windowTarget, mode)
+         ? {
+              variant: windowNode?.kind === 'raw' ? 'source' : windowNode?.kind === 'block' && windowNode.type === 'image' ? 'image' : 'edit',
+              onEdit:  () => commands.openEditor(selectedNode.id, regionRect(selectedNode.id) ?? new DOMRect()),
+           }
+         : undefined
 
    // A placed item moves on the page, so it has no grip and no Move up or down but its Position switch; the toolbar
    // steps aside during a gesture, and rises over a placed item's rotation handle. Page template content seen from
@@ -788,12 +818,29 @@ export function TypstCanvasEditor({ documentKey, meta }: TypstCanvasEditorProps)
                   onKeyDown={handleKeyDown}
                   {...picker.handlers}
                >
-                  <TypstTextInput store={text.store} field={text.field} inputRef={text.inputRef} canvasRef={scrollRef} documentKey={documentKey} echo={echo} />
+                  <TypstTextInput store={text.store} field={text.field} inputRef={text.inputRef} canvasRef={scrollRef} documentKey={documentKey} echo={echo} takeText={format.takeText} />
                   {editedField !== null && !isDesktopOnly && (
                      <>
                         <TypstTextSelection store={text.store} field={editedField} hosts={textHosts} />
                         <TypstCaret store={text.store} field={editedField} hosts={textHosts} echo={echo} />
                         <TypstPendingChip store={text.store} field={editedField} hosts={textHosts} echo={echo} progress={progress} />
+                        <TypstKindLabel
+                           store={text.store}
+                           field={editedField}
+                           hosts={textHosts}
+                           regions={lastGoodResult?.clickMap ?? NO_REGIONS}
+                           onSelectBlock={editing.stopEditing}
+                           onTurnInto={turnTypedInto}
+                        />
+                        <TypstFormatBar
+                           store={text.store}
+                           field={editedField}
+                           hosts={textHosts}
+                           hasFields={chips?.hasFields === true}
+                           onToggleMark={format.toggleMark}
+                           onInsertField={format.openPicker}
+                        />
+                        <TypstPagePicker store={text.store} format={format} />
                      </>
                   )}
                   {isDesktopOnly ? (

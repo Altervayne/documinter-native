@@ -22,10 +22,12 @@ export type DocSnapshot = DocumentChrome & {
 }
 
 /** One step of history: the slice to restore, and the Typst node ids the edit it undoes touched, so the
- *  node can be handed back selected. */
+ *  node can be handed back selected. `caret` is view state the caller wants back with the slice (where the
+ *  text caret stood); the reducer never reads it. */
 export interface HistoryEntry {
    snapshot: DocSnapshot
    touched:  readonly NodeId[]
+   caret?:   unknown
 }
 
 /**
@@ -44,14 +46,20 @@ export interface UndoHistory {
  *  behind it, so a structural edit never merges into the typing around it. */
 export interface RecordOptions {
    coalesce?: boolean
+   /** Opens a new entry, like `coalesce: false`, but leaves the window open: the next like edit merges into this
+    *  entry. The first letter of a typed word is one. */
+   opensStep?: boolean
    touched?:  readonly NodeId[]
+   /** The view state to hand back when this edit is undone; a coalesced edit keeps the first one's. */
+   caret?:    unknown
 }
 
-/** What an undo or redo restores, and the node ids to hand back selected. */
+/** What an undo or redo restores, the node ids to hand back selected and the view state recorded with the step. */
 export interface HistoryStep {
    history:  UndoHistory
    snapshot: DocSnapshot
    touched:  readonly NodeId[]
+   caret?:   unknown
 }
 
 // #############
@@ -65,6 +73,21 @@ export const COALESCE_MS = 500
 /** Upper bound on undo entries per tab; oldest drop first, bounding memory (base64 images are the heavy
  *  payload, and dropping the oldest snapshot releases what it uniquely retained). */
 export const HISTORY_DEPTH_CAP = 50
+
+/** The depth of a Typst tab, where one word is one step. */
+export const TYPST_HISTORY_DEPTH_CAP = 200
+
+/** The window typing in a Typst text field coalesces within; a pause past it closes the step. */
+export const TYPST_TEXT_COALESCE_MS = 1000
+
+/** The coalescing window and depth cap of one edit: a Typst tab keeps 200 steps and gives typed text a window of
+ *  its own; a Documint tab and every other Typst edit keep the base tuning. */
+export function historyLimitsOf(isTypst: boolean, isTypedText: boolean): { coalesceMs: number; depthCap: number } {
+   return {
+      coalesceMs: isTypst && isTypedText ? TYPST_TEXT_COALESCE_MS : COALESCE_MS,
+      depthCap:   isTypst ? TYPST_HISTORY_DEPTH_CAP : HISTORY_DEPTH_CAP,
+   }
+}
 
 // #############
 // # REDUCER   #
@@ -106,6 +129,7 @@ export function recordEdit(
    const canCoalesce = options.coalesce !== false
    const coalesce =
       canCoalesce &&
+      options.opensStep !== true &&
       history.undo.length > 0 &&
       kind === history.lastKind &&
       now - history.lastEditAt <= coalesceMs
@@ -115,26 +139,33 @@ export function recordEdit(
       undo[undo.length - 1] = { ...top, touched: mergedTouched(top.touched, touched) }
       return { ...history, undo, redo: [], lastEditAt: now }
    }
-   const undo = [...history.undo, { snapshot: before, touched }]
+   const undo = [...history.undo, entryOf(before, touched, options.caret)]
    while (undo.length > depthCap) undo.shift()
    return canCoalesce
       ? { undo, redo: [], lastKind: kind, lastEditAt: now }
       : { undo, redo: [], lastKind: null, lastEditAt: 0 }
 }
 
+/** An entry holding `caret` only when there is one, so an entry without view state stays as it was. */
+function entryOf(snapshot: DocSnapshot, touched: readonly NodeId[], caret: unknown): HistoryEntry {
+   return caret === undefined ? { snapshot, touched } : { snapshot, touched, caret }
+}
+
 /**
  * Step back one entry: pop the last undo entry as the state to restore, and stash `current` on the
- * redo stack (carrying the same touched ids) so it can be re-applied. Returns null when there is nothing
- * to undo. Coalescing is reset so the next edit starts a fresh entry rather than merging across the undo.
+ * redo stack (carrying the same touched ids, and `currentCaret`, the view state to bring back on redo) so it can
+ * be re-applied. Returns null when there is nothing to undo. Coalescing is reset so the next edit starts a fresh
+ * entry rather than merging across the undo.
  */
-export function applyUndo(history: UndoHistory, current: DocSnapshot): HistoryStep | null {
+export function applyUndo(history: UndoHistory, current: DocSnapshot, currentCaret?: unknown): HistoryStep | null {
    if (history.undo.length === 0) return null
    const undo = [...history.undo]
    const entry = undo.pop()!
    return {
-      history:  { undo, redo: [...history.redo, { snapshot: current, touched: entry.touched }], lastKind: null, lastEditAt: 0 },
+      history:  { undo, redo: [...history.redo, entryOf(current, entry.touched, currentCaret)], lastKind: null, lastEditAt: 0 },
       snapshot: entry.snapshot,
       touched:  entry.touched,
+      caret:    entry.caret,
    }
 }
 
@@ -142,15 +173,16 @@ export function applyUndo(history: UndoHistory, current: DocSnapshot): HistorySt
  * Step forward one entry: pop the last redo entry as the state to restore, and push `current` back
  * onto the undo stack (respecting the depth cap). Returns null when there is nothing to redo.
  */
-export function applyRedo(history: UndoHistory, current: DocSnapshot, depthCap: number): HistoryStep | null {
+export function applyRedo(history: UndoHistory, current: DocSnapshot, depthCap: number, currentCaret?: unknown): HistoryStep | null {
    if (history.redo.length === 0) return null
    const redo = [...history.redo]
    const entry = redo.pop()!
-   const undo = [...history.undo, { snapshot: current, touched: entry.touched }]
+   const undo = [...history.undo, entryOf(current, entry.touched, currentCaret)]
    while (undo.length > depthCap) undo.shift()
    return {
       history:  { undo, redo, lastKind: null, lastEditAt: 0 },
       snapshot: entry.snapshot,
       touched:  entry.touched,
+      caret:    entry.caret,
    }
 }

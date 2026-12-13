@@ -2,7 +2,7 @@
 import type { PointerEvent, ReactNode } from 'react'
 
 // -- Icon Imports --
-import { Anchor, ArrowUp, ArrowDown, Code, Copy, Lock, LockOpen, Pencil, Pin, Ratio, Trash2, AlignLeft, AlignCenter, AlignRight, GripVertical } from 'lucide-react'
+import { Anchor, ArrowUp, ArrowDown, Code, Copy, Lock, LockOpen, Pencil, Pin, Ratio, TextCursor, Trash2, AlignLeft, AlignCenter, AlignRight, GripVertical } from 'lucide-react'
 
 // -- Context Imports --
 import { useLang } from '../contexts/LangContext'
@@ -11,9 +11,10 @@ import { useLang } from '../contexts/LangContext'
 // # TYPES #
 // #########
 
-/** The toolbar's edit button: the node's editor window, "Edit source" for raw Typst. */
+/** The toolbar's lead button: Edit text for text typed on the page, else the node's editor window (an image's, "Edit
+ *  source" for raw Typst). */
 export interface ToolbarEditAction {
-   variant: 'edit' | 'source'
+   variant: 'text' | 'image' | 'edit' | 'source'
    onEdit:  () => void
 }
 
@@ -66,10 +67,10 @@ interface TypstFloatingToolbarProps {
 // # COMPONENT #
 // #############
 
-/** The contextual toolbar that floats above the selected node: a drag grip to move it, move up/down (neither for
- *  a placed item, which is dragged on the page, and shows its Position switch instead, then for an image frame Fit
- *  frame to image), the edit window, (for an image) alignment, (for a page template item) its lock, duplicate and
- *  delete.
+/** The contextual toolbar that floats above the selected node: a drag grip to move it, the lead button (Edit text,
+ *  or the editor window), move up/down (neither for a placed item, which is dragged on the page, and shows its
+ *  Position switch instead, then for an image frame Fit frame to image), (for an image) alignment, (for a page
+ *  template item) its lock, duplicate and delete.
  *  Actions run against the live model through node operations, so the render recompiles a beat later and the
  *  selection ring lands on the node's new position. */
 export function TypstFloatingToolbar({ onMoveUp, onMoveDown, onDuplicate, onDelete, edit, position, lock, fitFrame, imageAlign, reorder }: TypstFloatingToolbarProps) {
@@ -98,6 +99,12 @@ export function TypstFloatingToolbar({ onMoveUp, onMoveDown, onDuplicate, onDele
                <span className="mx-0.5 h-4 w-px bg-border" />
             </>
          )}
+         {edit !== undefined && (
+            <>
+               <EditButton edit={edit} />
+               {(position !== undefined || fitFrame !== undefined || onMoveUp !== undefined || onMoveDown !== undefined) && <span className="mx-0.5 h-4 w-px bg-border" />}
+            </>
+         )}
          {position !== undefined && (
             <ToolbarButton icon={position.isOnPage ? <Pin size={14} /> : <Anchor size={14} />} label={position.title} active onClick={position.onToggle} />
          )}
@@ -115,16 +122,6 @@ export function TypstFloatingToolbar({ onMoveUp, onMoveDown, onDuplicate, onDele
          )}
          {onMoveUp !== undefined && <ToolbarButton icon={<ArrowUp size={14} />} label={t.typstCanvasMoveUp} onClick={onMoveUp} />}
          {onMoveDown !== undefined && <ToolbarButton icon={<ArrowDown size={14} />} label={t.typstCanvasMoveDown} onClick={onMoveDown} />}
-         {edit !== undefined && (
-            <>
-               {(onMoveUp !== undefined || onMoveDown !== undefined || position !== undefined) && <span className="mx-0.5 h-4 w-px bg-border" />}
-               <ToolbarButton
-                  icon={edit.variant === 'source' ? <Code size={14} /> : <Pencil size={14} />}
-                  label={edit.variant === 'source' ? t.typstCanvasEditSource : t.typstCanvasEdit}
-                  onClick={edit.onEdit}
-               />
-            </>
-         )}
          {imageAlign !== undefined && (
             <>
                <span className="mx-0.5 h-4 w-px bg-border" />
@@ -146,6 +143,17 @@ export function TypstFloatingToolbar({ onMoveUp, onMoveDown, onDuplicate, onDele
    )
 }
 
+/** The lead button, as its variant reads. */
+function EditButton({ edit }: { edit: ToolbarEditAction }) {
+   const { t } = useLang()
+   switch (edit.variant) {
+      case 'text':   return <ToolbarButton icon={<TextCursor size={14} />} label={t.typstEditText} title={t.typstEditTextTitle} onClick={edit.onEdit} />
+      case 'image':  return <ToolbarButton icon={<Pencil size={14} />} label={t.typstCanvasEdit} title={t.typstEditImageTitle} onClick={edit.onEdit} />
+      case 'source': return <ToolbarButton icon={<Code size={14} />} label={t.typstCanvasEditSource} onClick={edit.onEdit} />
+      case 'edit':   return <ToolbarButton icon={<Pencil size={14} />} label={t.typstCanvasEdit} onClick={edit.onEdit} />
+   }
+}
+
 interface ToolbarButtonProps {
    icon:      ReactNode
    label:     string
@@ -157,7 +165,7 @@ interface ToolbarButtonProps {
    disabled?: boolean
 }
 
-function ToolbarButton({ icon, label, onClick, active = false, danger = false, title, disabled = false }: ToolbarButtonProps) {
+export function ToolbarButton({ icon, label, onClick, active = false, danger = false, title, disabled = false }: ToolbarButtonProps) {
    const tone = disabled
       ? 'text-faint cursor-default'
       : danger

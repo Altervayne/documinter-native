@@ -17,7 +17,7 @@ import { useTypstEditing, type TypstTextEditing } from '../contexts/TypstEditing
 
 // -- Hook Imports --
 import { nodeOperationsOf } from './useTypstNodeOperations'
-import { liveFieldOf, resolvedCaretState, type EditedField, type TextCaretState, type TextCaretStore } from './useTypstTextEditing'
+import { historyCaretOf, liveFieldOf, resolvedCaretState, type EditedField, type TextCaretState, type TextCaretStore } from './useTypstTextEditing'
 
 // -- Utils Imports --
 import { canDelete } from '../lib/typst/editPermissions'
@@ -92,7 +92,7 @@ export function splitAtCaret(editing: Editing, store: TextCaretStore, field: Edi
       const linked = url === null ? document : linkText(document, nodeId, ref, url.range.start, url.range.end, url.href).document
       outcome.edit = splitTextField(linked, range, ids, isLineBreak)
       return outcome.edit?.result ?? { document, touched: [] }
-   }, { coalesce: false })
+   }, { coalesce: false, caret: historyCaretOf(live, store.get()) })
    if (touched.length > 0 && outcome.edit !== null) land(editing, store, state, copy, outcome.edit)
 }
 
@@ -126,7 +126,7 @@ export function useTypstTextStructureKeys({ store, field, inputRef }: TextStruct
          const joined = joinOf(document)
          outcome.edit = joined.kind === 'joined' ? joined.edit : null
          return outcome.edit?.result ?? { document, touched: [] }
-      }, { coalesce: false })
+      }, { coalesce: false, caret: historyCaretOf(live, store.get()) })
       if (touched.length > 0 && outcome.edit !== null) land(editing, store, state, live.target.copy, outcome.edit)
    }
 

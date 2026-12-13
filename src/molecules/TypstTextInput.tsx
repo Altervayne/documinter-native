@@ -31,6 +31,8 @@ interface TypstTextInputProps {
    documentKey: string
    /** The echo spike's layer, null with the spike off. */
    echo?:       EchoLayer | null
+   /** Typed text the field picker takes instead of the field. */
+   takeText?:   (text: string) => boolean
 }
 
 // #############
@@ -43,8 +45,8 @@ const INPUT_CLASS = 'pointer-events-none fixed left-0 top-0 h-4 w-px resize-none
 // # COMPONENT #
 // #############
 
-export function TypstTextInput({ store, field, inputRef, canvasRef, documentKey, echo = null }: TypstTextInputProps) {
-   const { reposition } = useTypstTextInput({ store, field, inputRef, canvasRef, documentKey, echo })
+export function TypstTextInput({ store, field, inputRef, canvasRef, documentKey, echo = null, takeText }: TypstTextInputProps) {
+   const { reposition } = useTypstTextInput({ store, field, inputRef, canvasRef, documentKey, echo, takeText })
    const isActive = field !== null
 
    const onScroll = useEffectEvent(() => reposition())

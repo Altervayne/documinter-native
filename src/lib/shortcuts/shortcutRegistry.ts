@@ -33,7 +33,7 @@ export type ShortcutId =
    | 'newDocument' | 'settings' | 'backToDocuments' | 'save' | 'export' | 'undo' | 'redo'
    | 'toggleWysiwyg' | 'toggleMarkdown' | 'toggleTypstCanvas' | 'toggleTypstSource'
    | 'nodeMenu' | 'editInWindow' | 'duplicate' | 'moveUp' | 'moveDown' | 'bringForward' | 'sendBackward' | 'bringToFront' | 'sendToBack'
-   | 'delete' | 'rulers' | 'penTool' | 'pickStacked' | 'nextField' | 'previousField'
+   | 'delete' | 'rulers' | 'penTool' | 'pickStacked' | 'nextField' | 'previousField' | 'bold' | 'italic'
    | 'cut' | 'copy' | 'paste'
    | 'zoomIn' | 'zoomOut' | 'zoomFitWidth' | 'zoomActual'
    | 'guides' | 'guideDelete' | 'guideNudge' | 'guideNudgeTen' | 'guideLetGo'
@@ -97,7 +97,7 @@ export const SHORTCUTS: readonly ShortcutDefinition[] = [
    { id: 'toggleTypstSource', group: 'app', actionKey: 'shortcutActionToggleTypstSource', hintKey: 'shortcutHintPreview', bindings: [{ ctrl: true, shift: true, key: letter('t') }] },
 
    { id: 'nodeMenu',     group: 'page', actionKey: 'shortcutActionNodeMenu', bindings: [{ shift: true, key: named('F10') }, { key: named('Menu') }] },
-   { id: 'editInWindow', group: 'page', actionKey: 'shortcutActionEditInWindow', bindings: [{ key: named('Enter') }] },
+   { id: 'editInWindow', group: 'page', actionKey: 'shortcutActionEditText', bindings: [{ key: named('Enter') }] },
    { id: 'duplicate',    group: 'page', actionKey: 'shortcutActionDuplicate', bindings: [{ ctrl: true, key: letter('d') }] },
    { id: 'moveUp',       group: 'page', actionKey: 'shortcutActionMoveUp', bindings: [{ alt: true, key: named('ArrowUp') }] },
    { id: 'moveDown',     group: 'page', actionKey: 'shortcutActionMoveDown', bindings: [{ alt: true, key: named('ArrowDown') }] },
@@ -111,6 +111,8 @@ export const SHORTCUTS: readonly ShortcutDefinition[] = [
    { id: 'pickStacked',  group: 'page', actionKey: 'shortcutActionPickStacked', bindings: [{ ctrl: true, key: click() }] },
    { id: 'nextField',     group: 'page', actionKey: 'shortcutActionNextField', hintKey: 'shortcutHintTypedText', bindings: [{ key: named('Tab') }] },
    { id: 'previousField', group: 'page', actionKey: 'shortcutActionPreviousField', hintKey: 'shortcutHintTypedText', bindings: [{ shift: true, key: named('Tab') }] },
+   { id: 'bold',          group: 'page', actionKey: 'shortcutActionBold', hintKey: 'shortcutHintTypedText', bindings: [{ ctrl: true, key: letter('b') }] },
+   { id: 'italic',        group: 'page', actionKey: 'shortcutActionItalic', hintKey: 'shortcutHintTypedText', bindings: [{ ctrl: true, key: letter('i') }] },
 
    { id: 'cut',   group: 'clipboard', actionKey: 'shortcutActionCut', bindings: [{ ctrl: true, key: letter('x') }] },
    { id: 'copy',  group: 'clipboard', actionKey: 'shortcutActionCopy', bindings: [{ ctrl: true, key: letter('c') }] },

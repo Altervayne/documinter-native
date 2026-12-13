@@ -12,7 +12,7 @@ import { useEffect, useRef, useState, useSyncExternalStore } from 'react'
 import type { KeyboardEvent, MouseEvent, RefObject } from 'react'
 
 // -- Context Imports --
-import { useTypstEditing, type TypstTextEditing } from '../contexts/TypstEditingContext'
+import { useTypstEditing, type TypstHistoryCaret, type TypstTextEditing } from '../contexts/TypstEditingContext'
 
 // -- Utils Imports --
 import { caretKeyResult, type CaretSelection } from '../lib/typst/caretNavigation'
@@ -30,6 +30,7 @@ import type { EchoCaret } from '../lib/typst/echoSpike/echoPlan'
 import type { CopyTrail } from '../lib/typst/copyRegions'
 import type { CanvasMode } from '../lib/typst/editPermissions'
 import type { NodeId, TypstDocument } from '../lib/typst/model/types'
+import type { PendingMarks } from '../lib/typst/model/textMarks'
 
 // #########
 // # TYPES #
@@ -41,6 +42,16 @@ import type { NodeId, TypstDocument } from '../lib/typst/model/types'
 export interface TypedText {
    text: string
    over: TypstDocument
+   /** Text typed with a pending mark is ahead of the shown page in a face the page has not drawn at the caret. */
+   isMarked?: true
+}
+
+/** The field picker "{" opened at the caret: what was typed after the brace, which stays off the field, the active
+ *  row, and the caret's box on screen when it opened. */
+export interface PagePickerState {
+   query:  string
+   active: number
+   anchor: { left: number; top: number; width: number; height: number }
 }
 
 /** Where the caret stands in its field: the selection, the page it was placed on (which printing draws it), a
@@ -55,6 +66,10 @@ export interface TextCaretState {
    preedit?:  string
    /** Set by a split or a join, which moved the caret into a field no echo was drawn for: the echo goes. */
    isStructural?: true
+   /** Bold or italic toggled at a collapsed caret, for the text typed next there; a caret move drops it. */
+   pendingMarks?: PendingMarks
+   /** The open field picker; a caret move or an edit closes it. */
+   picker?: PagePickerState
 }
 
 export interface TextCaretStore {
@@ -75,6 +90,8 @@ export interface EditedField {
    defaultPage: number
    /** The document `modelText` was read from. */
    document:    TypstDocument
+   /** The text as typed holds text in a mark the shown page does not draw at the caret (TypedText.isMarked). */
+   isMarked?:   true
 }
 
 /** What the page draws of the caret: its box, each line's share of the selection, whether the selection is one chip,
@@ -144,7 +161,7 @@ export function liveFieldOf(field: EditedField, state: TextCaretState | null): E
    if (state?.typed === undefined) return field
    const { typed, target } = state
    if (typed.over !== field.document || typed.text === field.modelText || !sameTarget(target, field.target)) return field
-   return { ...field, modelText: typed.text }
+   return { ...field, modelText: typed.text, ...(typed.isMarked === true ? { isMarked: true as const } : {}) }
 }
 
 /** The stored caret when it is the field's, clamped to its text; else a caret at the field's end (typing started
@@ -157,6 +174,21 @@ export function resolvedCaretState(field: EditedField, state: TextCaretState | n
    const clamp = (offset: number): number => Math.min(Math.max(offset, 0), field.modelText.length)
    const { anchor, caret } = state.selection
    return { ...state, selection: { anchor: clamp(anchor), caret: { ...caret, offset: clamp(caret.offset) } } }
+}
+
+/** The caret as an undo step keeps it: where it stands in the field as typed. */
+export function historyCaretOf(field: EditedField, state: TextCaretState | null): TypstHistoryCaret {
+   const { target, selection, page } = resolvedCaretState(field, state)
+   return { target, selection, page }
+}
+
+/** Puts the caret an undo or a redo restored into the store, or, given none, keeps the caret where it stands. Either
+ *  way the field's text changed under the echo, which drops, and no typed text stays ahead of the document. */
+export function restoreTextCaret(store: TextCaretStore, caret: TypstHistoryCaret | null): void {
+   const previous = store.get()
+   const placed = caret ?? previous
+   if (placed === null) return
+   store.set({ target: placed.target, selection: placed.selection, page: placed.page, serial: (previous?.serial ?? 0) + 1, isStructural: true })
 }
 
 function printingOfState(field: EditedField, state: TextCaretState): FieldPrinting | null {
@@ -233,7 +265,8 @@ function entryAtPointer(root: HTMLElement, printing: FieldPrinting, clientX: num
 
 export function useTypstTextEditing({ scrollRef, mode, shownResult, shownDocument }: TextEditingOptions): TypstTextEditingControls {
    const editing = useTypstEditing()
-   const [store] = useState(createTextCaretStore)
+   const [ownStore] = useState(createTextCaretStore)
+   const store = editing.textCaret ?? ownStore
    const inputRef = useRef<HTMLElement>(null)
    const isClickTakenRef = useRef(false)
    const { document } = editing

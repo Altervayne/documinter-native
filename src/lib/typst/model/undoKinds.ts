@@ -28,6 +28,11 @@ export function typstTextUndoKind(nodeId: NodeId, field: TextFieldRef): string {
    return `typst-text:${nodeId}:${fieldKey(field)}`
 }
 
+/** Whether an undo kind is text typed in a field (see typstTextUndoKind). */
+export function isTypstTextUndoKind(kind: string): boolean {
+   return kind.startsWith('typst-text:')
+}
+
 export function typstPropertyUndoKind(nodeId: NodeId, property: string): string {
    return `typst-prop:${nodeId}:${property}`
 }

@@ -58,6 +58,7 @@ import { rowTarget } from './rules/ruleSubject'
 import { selectMenuEntries } from './selectMenuEntries'
 import { shortcutText } from '../shortcuts/shortcutText'
 import { masterOfNode } from './templateMode'
+import { isTypableNode } from './typableFields'
 
 // -- Component Imports --
 import { TypstBlockIcon } from '../../atoms/TypstBlockIcon'
@@ -355,7 +356,8 @@ function verbEntries(target: MenuTarget): ContextMenuEntry[] {
          id:       'edit',
          label:    isRaw ? t.typstCanvasEditSource : t.typstPanelEditInWindow,
          icon:     <SquarePen size={ICON} />,
-         shortcut: shortcutText('editInWindow', t),
+         // Enter types into text typed on the page: the window is this row's alone there.
+         ...(isTypableNode(document, nodeId, mode) ? {} : { shortcut: shortcutText('editInWindow', t) }),
          onSelect: () => commands.openEditor(nodeId, anchorRect),
       })
    }

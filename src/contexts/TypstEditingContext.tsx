@@ -23,13 +23,26 @@ import type { CanvasReadoutStore } from '../lib/typst/canvasReadout'
 import type { GuidePreview } from '../lib/typst/guideView'
 import type { NewGuideAsk, NewGuideRequest } from '../lib/typst/newGuideDefaults'
 import type { TextFieldRef } from '../lib/typst/model/textEdits'
+import type { CaretSelection } from '../lib/typst/caretNavigation'
+import type { TextCaretStore } from '../hooks/useTypstTextEditing'
+
+/** Where the text caret stood: the field, the selection in it and the page it was drawn on. */
+export interface TypstHistoryCaret {
+   target:    TypstTextEditing
+   selection: CaretSelection
+   page:      number
+}
 
 /** How one commit is recorded in the undo history. `coalesce: false` for a structural edit. `defersRender` for a key
  *  typed on the page: the edit is committed at once (the undo history, the mirror the next edit composes on, the
- *  compile ahead of the render) and React renders it after the next paint, with the keys typed meanwhile. */
+ *  compile ahead of the render) and React renders it after the next paint, with the keys typed meanwhile. `opensStep`
+ *  starts a step the next like edit merges into (a word's first letter). `caret` is
+ *  the text caret before the edit, which an undo of it puts back. */
 export interface TypstCommitOptions {
    coalesce?:     boolean
+   opensStep?:    boolean
    defersRender?: boolean
+   caret?:        TypstHistoryCaret
 }
 
 /** The node whose editor window is open, the screen rect it opens beside, and the source line to focus
@@ -206,6 +219,9 @@ export interface TypstTabState {
    /** The text typed on the page, null when none is: the selected node is then only selected. It ends with a change
     *  of selection, of tab or of template mode, and once its field is no longer typed on the page (an undo). */
    textEditing:      TypstTextEditing | null
+   /** The caret of the text typed on the page, a store of its own: a caret move never renders the tab. Where the
+    *  seam holds none, the page's text editing makes its own. */
+   textCaret?:       TextCaretStore
 }
 
 /** What the surfaces do to the document and to the tab's editing state. */
@@ -393,6 +409,7 @@ function tabStateOf(editing: TypstEditing): TypstTabState {
       pen:               editing.pen,
       selectedPoint:     editing.selectedPoint,
       textEditing:       editing.textEditing,
+      textCaret:         editing.textCaret,
    }
 }
 
