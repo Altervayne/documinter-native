@@ -7,7 +7,7 @@ import { createRoot, type Root } from 'react-dom/client'
 import { useAppShortcuts, type AppShortcutActions } from '../../hooks/useAppShortcuts'
 import { LENGTH_UNITS } from '../lengthUnits'
 import { tabStepOf } from '../typst/caretNavigation'
-import { canvasShortcutOf, textMarkKeyOf, type CanvasShortcut } from '../typst/canvasShortcuts'
+import { canvasShortcutOf, isTextLinkKey, textMarkKeyOf, type CanvasShortcut } from '../typst/canvasShortcuts'
 import { FIT_WIDTH, percentZoom, zoomShortcutOf, type ZoomCommand } from '../typst/canvasZoom'
 import { guideNudgeDirection, guideNudgeStepMm } from '../typst/guideGesture'
 import { isNodeDeleteKey } from '../typst/nodeDeleteKey'
@@ -355,6 +355,19 @@ describe('the text mark keys', () => {
          }
       })
    }
+})
+
+describe('the link key', () => {
+   it('link: every binding opens the link editor on every layout that can press it, and AltGr and Shift open nothing', () => {
+      for (const chord of shortcutById('link').bindings) {
+         for (const { layout, init } of keydownsOf(chord, { fallbackLetters: true })) {
+            const press = (extra: KeyboardEventInit): boolean => isTextLinkKey(new KeyboardEvent('keydown', { bubbles: true, cancelable: true, ...init, ...extra }))
+            expect(press({}), `link ${layout}`).toBe(true)
+            expect(press({ altKey: true }), `link ${layout} AltGr`).toBe(false)
+            expect(press({ shiftKey: true }), `link ${layout} Shift`).toBe(false)
+         }
+      }
+   })
 })
 
 describe('the pointer chords', () => {

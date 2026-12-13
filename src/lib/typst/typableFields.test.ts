@@ -18,6 +18,11 @@ import type { FlowNode, TypstDocument } from './model/types'
 
 /** The Typst fixture with a quote with and without a source, a callout, a checklist, a Repeat holding a paragraph, an
  *  empty list, and slots in the page template: one in a locked page item, one in the footer. */
+function withLock(document: TypstDocument, itemId: string, lock: 'locked' | 'position'): TypstDocument {
+   const [master, ...rest] = document.masters
+   return { ...document, masters: [{ ...master, items: (master.items ?? []).map(item => (item.id === itemId ? { ...item, lock } : item)) }, ...rest] }
+}
+
 function typingDocument(): TypstDocument {
    const fixture = buildTypstFixture()
    const master = fixture.masters[0]
@@ -69,23 +74,28 @@ describe('typableFieldsOf', () => {
       expect(isTypableNode(document, 'locked-slot', 'content')).toBe(true)
    })
 
-   it('keeps the window for text in a grid cell, a placed item or the page template, and for other leaves', () => {
+   it('types text in a grid cell and a placed item in content mode, the page item unless its frame is locked', () => {
       const document = typingDocument()
-      for (const nodeId of ['cell-text', 'placed-text', 'header-text', 'footer-text', 'stamp-text', 'code', 'raw', 'cell-image', 'grid', 'missing']) {
+      for (const nodeId of ['cell-text', 'placed-text', 'stamp-text']) expect(typableFieldsOf(document, nodeId, 'content'), nodeId).toEqual([{ kind: 'richText' }])
+      expect(typableFieldsOf(withLock(document, 'stamp', 'locked'), 'stamp-text', 'content')).toEqual([])
+   })
+
+   it('keeps the window for header and footer text in content mode, and for other leaves', () => {
+      const document = typingDocument()
+      for (const nodeId of ['header-text', 'footer-text', 'code', 'raw', 'cell-image', 'grid', 'missing']) {
          expect(typableFieldsOf(document, nodeId, 'content'), nodeId).toEqual([])
       }
    })
 
-   it('types the text of a Repeat\'s template, nested Repeats included, but not a grid cell inside it', () => {
+   it('types the text of a Repeat\'s template, nested Repeats and a grid cell inside it included', () => {
       const document = copiesDocument()
-      expect(typableFieldsOf(document, 'repeat-text', 'content')).toEqual([{ kind: 'richText' }])
-      expect(typableFieldsOf(document, 'inner-text', 'content')).toEqual([{ kind: 'richText' }])
-      expect(typableFieldsOf(document, 'held-text', 'content')).toEqual([])
+      for (const nodeId of ['repeat-text', 'inner-text', 'held-text']) expect(typableFieldsOf(document, nodeId, 'content'), nodeId).toEqual([{ kind: 'richText' }])
    })
 
-   it('types nothing in template mode', () => {
+   it('types the page template in template mode, header and footer text and a locked frame\'s text included, and no flow', () => {
       const document = typingDocument()
-      for (const nodeId of ['paragraph', 'slot', 'footer-slot', 'locked-slot']) expect(isTypableNode(document, nodeId, 'template'), nodeId).toBe(false)
+      for (const nodeId of ['header-text', 'footer-text', 'footer-slot', 'locked-slot', 'stamp-text']) expect(isTypableNode(document, nodeId, 'template'), nodeId).toBe(true)
+      for (const nodeId of ['paragraph', 'slot', 'cell-text', 'placed-text']) expect(isTypableNode(document, nodeId, 'template'), nodeId).toBe(false)
    })
 })
 
@@ -210,11 +220,18 @@ describe('endFieldOf', () => {
       expect(endFieldOf(document, 'bare-quote', 'content')).toEqual({ kind: 'richText' })
    })
 
+   it('ends a page item\'s text and a band\'s in the mode that types it', () => {
+      const document = typingDocument()
+      expect(endFieldOf(document, 'placed-text', 'content')).toEqual({ kind: 'richText' })
+      expect(endFieldOf(document, 'footer-text', 'template')).toEqual({ kind: 'richText' })
+      expect(endFieldOf(document, 'footer-text', 'content')).toBeNull()
+   })
+
    it('has no end where nothing is typed on the page, or in a list with no item', () => {
       const document = typingDocument()
       expect(endFieldOf(document, 'empty-list', 'content')).toBeNull()
       expect(endFieldOf(document, 'cell-image', 'content')).toBeNull()
-      expect(endFieldOf(document, 'placed-text', 'content')).toBeNull()
+      expect(endFieldOf(document, 'placed', 'content')).toBeNull()
    })
 })
 
@@ -259,7 +276,7 @@ function bodyGeometry(document: TypstDocument, nodeId: string, page: number, top
 describe('readingOrder', () => {
    it('reads the template slots by place, then the flow as it stands, an image of the flow where it sits', () => {
       expect(labels(readingOrder(walkedDocument(), []))).toEqual([
-         'locked-slot', 'footer-slot', 'title', 'heading', 'paragraph', 'flow-image', 'list-a', 'list-a-1', ...TABLE_STOPS, 'slot', 'quote', 'quote/source', 'bare-quote', 'bare-quote/source',
+         'stamp-text', 'locked-slot', 'footer-slot', 'title', 'heading', 'paragraph', 'flow-image', 'cell-text', 'list-a', 'list-a-1', 'placed-text', ...TABLE_STOPS, 'slot', 'quote', 'quote/source', 'bare-quote', 'bare-quote/source',
          'callout', 'check-a', 'repeat-text', 'skill-a', 'skill-b',
       ])
    })
@@ -275,7 +292,7 @@ describe('readingOrder', () => {
          bodyGeometry(document, 'footer-slot', 0, 780), bodyGeometry(document, 'slot', 1, 50),
       ]
       const order = labels(readingOrder(document, pages))
-      expect(order.slice(0, 2)).toEqual(['locked-slot', 'heading'])
+      expect(order.filter(label => label !== 'stamp-text').slice(0, 2)).toEqual(['locked-slot', 'heading'])
       expect(order.indexOf('footer-slot')).toBeGreaterThan(order.indexOf('paragraph'))
       expect(order.indexOf('footer-slot')).toBeLessThan(order.indexOf('slot'))
    })
@@ -303,7 +320,7 @@ describe('readingOrder', () => {
 describe('tabOrder', () => {
    it('walks every typable field in Focused, images skipped', () => {
       expect(labels(tabOrder(walkedDocument(), 'focused', []))).toEqual([
-         'locked-slot', 'footer-slot', 'title', 'heading', 'paragraph', 'list-a', 'list-a-1', ...TABLE_STOPS, 'slot', 'quote', 'quote/source', 'bare-quote', 'bare-quote/source',
+         'stamp-text', 'locked-slot', 'footer-slot', 'title', 'heading', 'paragraph', 'cell-text', 'list-a', 'list-a-1', 'placed-text', ...TABLE_STOPS, 'slot', 'quote', 'quote/source', 'bare-quote', 'bare-quote/source',
          'callout', 'check-a', 'repeat-text', 'skill-a', 'skill-b',
       ])
    })
@@ -316,8 +333,8 @@ describe('tabOrder', () => {
 
    it('lands a slot with its text selected and any other field with the caret at its start', () => {
       const order = tabOrder(walkedDocument(), 'focused', [])
-      expect(tabLanding(order[0])).toBe('select')
-      expect(tabLanding(order[2])).toBe('start')
+      expect(tabLanding(order[order.findIndex(stop => stop.nodeId === 'locked-slot')])).toBe('select')
+      expect(tabLanding(order[order.findIndex(stop => stop.nodeId === 'title')])).toBe('start')
    })
 })
 
@@ -327,11 +344,11 @@ describe('tabTarget', () => {
 
    it('moves to the next field in Focused, back with Shift+Tab, and wraps at both ends', () => {
       const document = walkedDocument()
-      expect(tabTarget(document, 'focused', [], paragraph, 1)).toMatchObject({ nodeId: 'columns-list', field: { itemId: 'list-a' } })
+      expect(tabTarget(document, 'focused', [], paragraph, 1)).toMatchObject({ nodeId: 'cell-text' })
       expect(tabTarget(document, 'focused', [], paragraph, -1)).toMatchObject({ nodeId: 'heading' })
       expect(tabTarget(document, 'focused', [], { nodeId: 'gone', field: { kind: 'richText' } }, 1)).toBeNull()
-      expect(tabTarget(document, 'focused', [], { nodeId: 'list-slot', field: { kind: 'listItem', itemId: 'skill-b' } }, 1)).toMatchObject({ nodeId: 'locked-slot' })
-      expect(tabTarget(document, 'focused', [], { nodeId: 'locked-slot', field: { kind: 'richText' } }, -1)).toMatchObject({ nodeId: 'list-slot', field: { itemId: 'skill-b' } })
+      expect(tabTarget(document, 'focused', [], { nodeId: 'list-slot', field: { kind: 'listItem', itemId: 'skill-b' } }, 1)).toMatchObject({ nodeId: 'stamp-text' })
+      expect(tabTarget(document, 'focused', [], { nodeId: 'stamp-text', field: { kind: 'richText' } }, -1)).toMatchObject({ nodeId: 'list-slot', field: { itemId: 'skill-b' } })
    })
 
    it('moves slot to slot in Standard and Pro, wrapping', () => {
@@ -429,7 +446,7 @@ describe('the copies of a repeat', () => {
 
    it('reads one stop per copy, nested copies included, in the order the copies print', () => {
       expect(places(readingOrder(document, pages))).toEqual([
-         'paragraph@-', 'repeat-text@0', 'inner-text@0.0', 'inner-text@0.1', 'repeat-text@1', 'inner-text@1.0',
+         'paragraph@-', 'repeat-text@0', 'inner-text@0.0', 'inner-text@0.1', 'repeat-text@1', 'inner-text@1.0', 'held-text@-',
       ])
    })
 
@@ -442,7 +459,7 @@ describe('the copies of a repeat', () => {
       const from = { nodeId: 'inner-text', field: { kind: 'richText' as const }, copy: [0, 1] }
       expect(tabTarget(document, 'focused', pages, from, 1)).toMatchObject({ nodeId: 'repeat-text', copy: [1] })
       expect(tabTarget(document, 'focused', pages, from, -1)).toMatchObject({ nodeId: 'inner-text', copy: [0, 0] })
-      expect(tabTarget(document, 'focused', pages, { ...from, copy: [1, 0] }, 1)).toMatchObject({ nodeId: 'paragraph', copy: null })
+      expect(tabTarget(document, 'focused', pages, { ...from, copy: [1, 0] }, 1)).toMatchObject({ nodeId: 'held-text', copy: null })
    })
 
    it('reads each print of a repeated row\'s cell, and tabs from one to the cell beside it in the same print', () => {

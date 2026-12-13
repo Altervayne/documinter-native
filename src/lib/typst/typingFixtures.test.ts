@@ -7,13 +7,14 @@ import { expectGolden, GATE_FOLDER } from './pressGate/goldenFolder'
 import { nodeTable } from './sourceMap'
 import { bundleFiles } from './sourceWriter'
 import { textLeafTable } from './textLeafTable'
-import { buildBlanksDocument, buildCellsDocument, buildMemoirDocument, cellsEnvelope, typingFixture, type TypingFixtureName } from './typingFixtures'
+import { buildBandsDocument, buildBlanksDocument, buildCellsDocument, buildMemoirDocument, cellsEnvelope, typingFixture, type TypingFixtureName } from './typingFixtures'
 import type { TypstDocument } from './model/types'
 
 // The typing fixtures as the preview compiles them: each one's bundle (its files, its node table, and its leaf table
 // with every leaf's model text beside it, but for the 100-page memoir, which is only timed) written to a checked-in
 // folder, before and after its recorded edit, the cells fixture (a title over a table of plain text), and the blanks
-// fixture (every kind of empty field) with its caret markers and without them (no line probes either). The native
+// fixture (every kind of empty field) with its caret markers and without them (no line probes either), and the bands
+// fixture (header and footer text, grid cells and page items). The native
 // suite (typst_text_geometry_tests.rs) compiles them, walks their text geometry, round-trips every character boundary
 // and writes what it walked to typing-geometry/captured/, which caretGeometry.test.ts reads back. Images are embedded, so the native suite registers none. Run with
 // UPDATE_PRESS_GATE=1 to write the folder again after a deliberate change.
@@ -70,6 +71,7 @@ describe('the typing fixtures', () => {
          if (isRoundTripped) files.set(`${name}-edited.json`, encoder.encode(bundleJson(editText(document, edit).document, envelope, true)))
       }
       files.set('cells.json', encoder.encode(bundleJson(buildCellsDocument(), cellsEnvelope(), true)))
+      files.set('bands.json', encoder.encode(bundleJson(buildBandsDocument(), cellsEnvelope(), true)))
       files.set('blanks.json', encoder.encode(bundleJson(buildBlanksDocument(), cellsEnvelope(), true)))
       files.set('blanks-unmarked.json', encoder.encode(bundleJson(buildBlanksDocument(), cellsEnvelope(), true, false)))
       expectGolden(BUNDLE_FOLDER, files)

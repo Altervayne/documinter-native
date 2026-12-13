@@ -1,9 +1,10 @@
 /*
  * Which text of a Typst document is typed on the page itself: a paragraph, a heading, a callout, a quote's passage
- * and source, the items of a list or a checklist, the title, and the header and body cells of a table, in the main
- * flow outside a grid cell or a placed item; and a slot wherever it sits, in content mode. Text in a Repeat's
- * template and the cells of a repeated table row are typed in any copy and edit every copy. The rest keeps its editor
- * window: a click selects it, Enter opens the window. Framework free.
+ * and source, the items of a list or a checklist, the title, and the header and body cells of a table, wherever they
+ * sit in the mode's reach (editPermissions.ts): the main flow, grid cells and placed items in content mode (a slot
+ * always, a page item's text unless its frame is locked), and in template mode the page template's content, header
+ * and footer text included. Text in a Repeat's template and the cells of a repeated table row are typed in any copy
+ * and edit every copy. The rest keeps its editor window: a click selects it, Enter opens the window. Framework free.
  */
 
 // -- Utils Imports --
@@ -63,9 +64,6 @@ export function isCellField(field: TextFieldRef): boolean {
 
 const TYPABLE_LEAF_TYPES: ReadonlySet<LeafType> = new Set<LeafType>(['p', 'h2', 'h3', 'h4', 'callout', 'quote', 'list', 'checklist', 'table'])
 
-// Text inside one of these is typed in its window: a grid cell and a placed item.
-const WINDOW_HOLDER_KINDS: ReadonlySet<string> = new Set(['grid', 'placed'])
-
 // An image inside one of these is no reading stop: an arrow passes it.
 const IMAGE_HOLDER_KINDS: ReadonlySet<string> = new Set(['grid', 'placed', 'repeat'])
 
@@ -79,16 +77,11 @@ function itemIdsOf(items: readonly ListItem[]): string[] {
 
 /** The text node (a leaf or the title) at `nodeId` when it is typed on the page in `mode`, else null. */
 function typableLeaf(document: TypstDocument, nodeId: NodeId, mode: CanvasMode): FlowNode | null {
-   if (mode !== 'content') return null
    const location = findNode(document, nodeId)
    if (location === null) return null
    const { node } = location
    const isText = node.kind === 'title' || (node.kind === 'block' && TYPABLE_LEAF_TYPES.has(node.type))
-   if (!isText || !canEditContent(document, nodeId, mode)) return null
-   if (isSlot(node)) return node
-   if (location.region !== 'flow') return null
-   const isHeld = location.ancestors.some(id => WINDOW_HOLDER_KINDS.has(findNode(document, id)?.node.kind ?? ''))
-   return isHeld ? null : node
+   return isText && canEditContent(document, nodeId, mode) ? node : null
 }
 
 /** Where a printing of a field starts: its page, then the top of its first line, then its left edge; with its copy

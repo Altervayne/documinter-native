@@ -39,6 +39,8 @@ function documentAt(density: CatalogDensity): TypstDocument {
    const fixture = buildTypstFixture()
    return {
       ...fixture,
+      // The fixture's stamp text is typable page item text; these tests walk the flow's fields.
+      masters: fixture.masters.map(master => ({ ...master, items: [] })),
       ...(density === 'standard' ? {} : { density }),
       flow: [
          paragraph('first', 'Hello world'),

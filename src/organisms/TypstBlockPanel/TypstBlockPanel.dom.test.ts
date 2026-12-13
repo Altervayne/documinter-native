@@ -238,7 +238,7 @@ describe('the section order', () => {
    it('speaks for a placed item and its lone paragraph in one order, the kind Placed item', () => {
       show(withData(flowDocument([frame(paragraph()), leaf('anchor', 'p')])), 'box')
       expect(headerKind()).toBe('Placed item')
-      expect(sections()).toEqual(['content', 'slot', 'layout', 'placement', 'frame', 'frameStyle', 'data', 'link'])
+      expect(sections()).toEqual(['slot', 'layout', 'placement', 'frame', 'frameStyle', 'data', 'link'])
       expect(labels(section('placement'))).toEqual(['Position', 'Anchor', 'Offset X', 'Offset Y', 'Layer'])
       expect(labels(section('frame'))).toEqual(['Width', 'Height', 'Rotation', 'Align content'])
       expect(labels(section('data')).filter(label => label === 'Visibility')).toHaveLength(1)
@@ -248,7 +248,7 @@ describe('the section order', () => {
    it('adds Page template to a page item in template mode, and the item and its slot share one name', () => {
       show(pageItemDocument(paragraph({ richText: [], slot: { label: 'Recipient address', placeholder: '', overflow: 'warn' } })), 'box', 'master')
       expect([headerKind(), headerName()]).toEqual(['Page item', 'Recipient address'])
-      expect(sections()).toEqual(['content', 'slot', 'layout', 'placement', 'frame', 'frameStyle', 'template', 'link'])
+      expect(sections()).toEqual(['slot', 'layout', 'placement', 'frame', 'frameStyle', 'template', 'link'])
       expect(labels(section('slot'))).toEqual(['Placeholder', 'Overflow'])
       expect(labels(section('template'))).toEqual(['Lock', 'Shows on'])
       expect(container.textContent?.endsWith('Changes apply to every page that uses this template.')).toBe(true)
@@ -272,7 +272,7 @@ describe('the section order', () => {
    it('speaks French', () => {
       show(flowDocument([frame(paragraph()), leaf('anchor', 'p')]), 'box', null, 'fr')
       expect(headerKind()).toBe('Élément placé')
-      expect(sectionTitles()).toEqual(['Contenu', 'Zone à remplir', 'Mise en page', 'Emplacement', 'Cadre', 'Style du cadre', 'Lien'])
+      expect(sectionTitles()).toEqual(['Zone à remplir', 'Mise en page', 'Emplacement', 'Cadre', 'Style du cadre', 'Lien'])
    })
 })
 
@@ -494,11 +494,12 @@ describe('every field of the panel before its reorganization', () => {
       })
    }
 
-   it('keeps the content of text typed in a window and filled template content', () => {
+   it('keeps the content of flow text while the page template is edited, and leaves it out of page item text typed on the page', () => {
       show(withData(flowDocument([frame(paragraph()), leaf('anchor', 'p')])), 'box')
-      expect(section('content').querySelector('[data-rich="true"]')).not.toBeNull()
+      expect(sections()).not.toContain('content')
       show(pageItemDocument(paragraph()), 'box')
-      expect(sections()).toEqual(['content'])
+      expect(sections()).toEqual([])
+      show(flowDocument([paragraph()]), 'text', 'master')
       expect(section('content').querySelector('[data-rich="true"]')).not.toBeNull()
       expect(container.querySelector('button[title="Rename"]')).toBeNull()
    })

@@ -404,17 +404,12 @@ describe('a move out of a Repeat', () => {
 })
 
 describe('the field picker in a template', () => {
-   it('marks the Content field of a template block with its array and This item', () => {
+   it('leaves out the Content field of every text block of a template: it is typed on the page, in a placed item and a grid cell too', () => {
       render(buildExhibitorDocument({ badge: true }))
-      // A paragraph of the template is typed on the page, in any copy: its Content field goes.
-      select('card-description')
-      expect(panel().querySelector('.typst-content-field')).toBeNull()
-      select('card-badge-text')
-      const host = find('.typst-content-field', panel())
-      expect(host.getAttribute('data-field-scope')).toBe('exhibitors')
-      expect(host.getAttribute('data-field-scope-kind')).toBe('item')
-      select('paper-weights-text')
-      expect(find('.typst-content-field', panel()).getAttribute('data-field-scope-kind')).toBe('grid')
+      for (const nodeId of ['card-description', 'card-badge-text', 'paper-weights-text']) {
+         select(nodeId)
+         expect(panel().querySelector('.typst-content-field'), nodeId).toBeNull()
+      }
    })
 
    it('lists This item first, with the item number, the item\'s fields by their own key', () => {

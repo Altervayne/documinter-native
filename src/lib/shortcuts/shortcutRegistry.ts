@@ -33,7 +33,7 @@ export type ShortcutId =
    | 'newDocument' | 'settings' | 'backToDocuments' | 'save' | 'export' | 'undo' | 'redo'
    | 'toggleWysiwyg' | 'toggleMarkdown' | 'toggleTypstCanvas' | 'toggleTypstSource'
    | 'nodeMenu' | 'editInWindow' | 'duplicate' | 'moveUp' | 'moveDown' | 'bringForward' | 'sendBackward' | 'bringToFront' | 'sendToBack'
-   | 'delete' | 'rulers' | 'penTool' | 'pickStacked' | 'nextField' | 'previousField' | 'bold' | 'italic'
+   | 'delete' | 'rulers' | 'penTool' | 'pickStacked' | 'nextField' | 'previousField' | 'bold' | 'italic' | 'link'
    | 'cut' | 'copy' | 'paste'
    | 'zoomIn' | 'zoomOut' | 'zoomFitWidth' | 'zoomActual'
    | 'guides' | 'guideDelete' | 'guideNudge' | 'guideNudgeTen' | 'guideLetGo'
@@ -113,6 +113,7 @@ export const SHORTCUTS: readonly ShortcutDefinition[] = [
    { id: 'previousField', group: 'page', actionKey: 'shortcutActionPreviousField', hintKey: 'shortcutHintTypedText', bindings: [{ shift: true, key: named('Tab') }] },
    { id: 'bold',          group: 'page', actionKey: 'shortcutActionBold', hintKey: 'shortcutHintTypedText', bindings: [{ ctrl: true, key: letter('b') }] },
    { id: 'italic',        group: 'page', actionKey: 'shortcutActionItalic', hintKey: 'shortcutHintTypedText', bindings: [{ ctrl: true, key: letter('i') }] },
+   { id: 'link',          group: 'page', actionKey: 'shortcutActionLink', hintKey: 'shortcutHintTypedText', bindings: [{ ctrl: true, key: letter('k') }] },
 
    { id: 'cut',   group: 'clipboard', actionKey: 'shortcutActionCut', bindings: [{ ctrl: true, key: letter('x') }] },
    { id: 'copy',  group: 'clipboard', actionKey: 'shortcutActionCopy', bindings: [{ ctrl: true, key: letter('c') }] },

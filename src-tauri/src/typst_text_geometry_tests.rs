@@ -310,6 +310,58 @@ fn walks_a_cell_again_once_a_character_is_typed_in_it() {
 }
 
 // ####################
+// # BANDS, GRID CELLS, PAGE ITEMS
+// ####################
+
+#[test]
+fn walks_header_footer_grid_cell_and_page_item_text() {
+  let (pages, fields) = walked(&bundle("bands"));
+  assert_eq!(pages.len(), 2, "the document prints on two pages");
+  let printed_on = |node: &str| -> Vec<usize> { fields.iter().filter(|field| field.node == node && field.field == "body").map(|field| field.page).collect() };
+  for node in ["running-head", "footer-text", "stamp-text"] {
+    assert_eq!(printed_on(node), vec![0, 1], "{node} prints on every page");
+  }
+  for node in ["cell-text", "note-text", "closing", "title"] {
+    assert_eq!(printed_on(node), vec![0], "{node} prints once, on the first page");
+  }
+  assert_eq!(printed_on("second"), vec![1]);
+  for node in ["running-head", "footer-text", "stamp-text", "cell-text", "note-text"] {
+    let printed = fields.iter().filter(|field| field.node == node && field.field == "body");
+    for field in printed {
+      assert!(!field.lines.is_empty() && field.lines.iter().all(|line| !line.clusters.is_empty()), "{node} is walked on page {}", field.page);
+    }
+  }
+  let left = |node: &str| first_line(&fields, node, "body").clusters[0].2;
+  assert!(left("footer-text") < 60.0 && left("cell-text") < 60.0, "a cell's text starts at its column");
+  assert!(left("stamp-text") > left("running-head") - 100.0 && left("note-text") > 0.0);
+}
+
+#[test]
+fn gives_an_empty_band_line_cell_and_page_item_line_a_caret() {
+  let (_pages, fields) = walked(&bundle("bands"));
+  for node in ["first-head", "cell-blank", "note-blank"] {
+    blank_line(&fields, node, "body");
+  }
+  let printed: Vec<usize> = fields.iter().filter(|field| field.node == "footer-blank").map(|field| field.page).collect();
+  assert_eq!(printed, vec![0, 1], "an empty footer cell prints its marker on every page");
+  for field in fields.iter().filter(|field| field.node == "footer-blank") {
+    assert_eq!(field.lines.len(), 1);
+    assert_eq!(field.lines[0].clusters.len(), 1);
+    assert_eq!((field.lines[0].clusters[0].0, field.lines[0].clusters[0].1), (0, 0));
+  }
+  let (filled, empty) = (first_line(&fields, "cell-text", "body"), blank_line(&fields, "cell-blank", "body"));
+  assert!((filled.top - empty.top).abs() < 0.6, "the two cells of a row share their top");
+  assert!(empty.clusters[0].2 > filled.clusters[0].2 + 50.0, "the empty cell starts at its own column");
+  let (text, blank) = (first_line(&fields, "note-text", "body"), blank_line(&fields, "note-blank", "body"));
+  assert!(blank.top > text.baseline, "the empty line of a page item sits below the text above it");
+}
+
+#[test]
+fn round_trips_every_boundary_of_band_cell_and_page_item_text() {
+  assert_round_trips("bands");
+}
+
+// ####################
 // # EMPTY FIELDS
 // ####################
 

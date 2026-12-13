@@ -158,7 +158,7 @@ function Canvas({ drawn }: { drawn: Drawn }) {
    })
    const canvasKeys = useTypstCanvasKeys({ scrollRef, canvasMenu, isBusy: false })
    useCopySelectionFollow({ document: drawn.document, ok: drawn.ok, clickMap: drawn.clickMap }, document)
-   const pulse = useLinkedRingPulse(drawn.document, editing.selectedId)
+   const pulse = useLinkedRingPulse(drawn.document, editing.selectedId, editing.textEditing !== null)
    const arrayMenu = useTypstArrayMenu(scrollRef, drawn)
    useEffect(() => { stage.editing = editing })
    const noCopy = repeatsPrintingNoCopy(document)
@@ -464,6 +464,21 @@ describe('an edit in a copy', () => {
       // Another selection ends the flash.
       click(region('card-stand', 1))
       expect(all('[data-linked-ring].is-pulse')).toEqual([])
+   })
+
+   it('leaves the linked rings still while text is typed in the template, and flashes again for an edit after', () => {
+      render(buildExhibitorDocument())
+      click(region('card-name', 1))
+      act(() => { editing().startEditing({ nodeId: 'card-name', field: { kind: 'richText' }, copy: [1] }) })
+      expect(editing().textEditing).not.toBeNull()
+      act(() => { editing().commit(typstPropertyUndoKind('card-name', 'align'), document => updateLeaf(document, 'card-name', { align: 'center' })) })
+      land()
+      expect(all('[data-linked-ring]').length).toBeGreaterThan(0)
+      expect(all('[data-linked-ring].is-pulse')).toEqual([])
+      act(() => { editing().stopEditing() })
+      act(() => { editing().commit(typstPropertyUndoKind('card-name', 'align'), document => updateLeaf(document, 'card-name', { align: 'right' })) })
+      land()
+      expect(attributes('[data-linked-ring].is-pulse', 'data-linked-ring')).toEqual(['0', '2'])
    })
 })
 

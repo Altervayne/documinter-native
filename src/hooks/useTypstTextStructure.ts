@@ -125,7 +125,8 @@ export function useTypstTextStructureKeys({ store, field, inputRef }: TextStruct
       const state = resolvedCaretState(live, store.get())
       const at: FieldAt = { nodeId: live.target.nodeId, field: live.target.field }
       const mint = repeatableIds()
-      const joinOf = (document: TypstDocument): JoinOutcome => (step === -1 ? joinWithPrevious(document, at, mint()) : joinWithNext(document, at, mint()))
+      const mode = canvasModeOf(editing.templateMode)
+      const joinOf = (document: TypstDocument): JoinOutcome => (step === -1 ? joinWithPrevious(document, at, mint(), mode) : joinWithNext(document, at, mint(), mode))
       // Typing changes no structure, so the shown document tells what the press does; the join itself runs on the
       // freshest one, where the text typed into a quote's source decides between a step and an edit.
       const planned = joinOf(editing.document)

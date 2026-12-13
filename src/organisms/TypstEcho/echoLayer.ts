@@ -88,6 +88,17 @@ function pageElementOf(canvas: HTMLElement | null, page: number): HTMLElement | 
    return canvas?.querySelector<HTMLElement>(`[data-page-index="${page}"]`) ?? null
 }
 
+/**
+ * How many printings the echo must agree with: the printings of the caret's own copy. Another copy of a repeat
+ * catches up when the page lands, and a repeated row's cell (`print` set) is one printing per row; a field printed
+ * more than once in the caret's copy (a band on every page) still counts every printing, which the gate refuses.
+ */
+function printingsInEchoScope(fields: readonly FieldGeometry[], nodeId: string, key: string, copy: readonly number[] | undefined, print: number | undefined): number {
+   if (print !== undefined) return 1
+   const trail = copy?.join('.')
+   return printingsOf(fields, nodeId, key).filter(printing => printing[0].copy?.join('.') === trail).length
+}
+
 function removeSession(session: EchoSession | null): void {
    if (session === null) return
    session.observer.disconnect()
@@ -208,7 +219,7 @@ export function createEchoLayer(mode: EchoMode): EchoLayer | null {
          refuse(edited, key, 'none: no printing')
          return
       }
-      const printings = printingsOf(fields, nodeId, edited.key).length
+      const printings = printingsInEchoScope(fields, nodeId, edited.key, copy ?? undefined, print)
       const plan = planEcho(printing, printings, shownText, edited.modelText)
       if (typeof plan === 'string') {
          if (plan === 'nothing pending') clear()

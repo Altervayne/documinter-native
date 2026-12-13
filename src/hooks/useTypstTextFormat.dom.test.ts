@@ -9,11 +9,13 @@ import { LangProvider } from '../contexts/LangContext'
 import { TypstEditingProvider, useTypstEditing, type TypstEditing, type TypstTextEditing } from '../contexts/TypstEditingContext'
 import { useTypstEditingState } from './useTypstEditingState'
 import { useTypstTextEditing, type TextCaretStore } from './useTypstTextEditing'
-import { useTypstTextFormat } from './useTypstTextFormat'
+import { useTypstTextFormat, type TypstTextFormat } from './useTypstTextFormat'
 import { useTypstTextKeys } from './useTypstTextKeys'
 import { FIT_WIDTH } from '../lib/typst/canvasZoom'
 import { flowDocument, leaf } from '../lib/typst/emitTestDocuments'
 import { buildPressFixture } from '../lib/typst/model/fixtures'
+import { editRichText } from '../lib/typst/model/textEdits'
+import { fieldChipRun } from '../lib/inline'
 import { findNode } from '../lib/typst/model/nodeIndex'
 import { TypstTextInput } from '../molecules/TypstTextInput'
 import type { BlockNode, OperationResult, TypstDocument } from '../lib/typst/model/types'
@@ -36,7 +38,7 @@ function startDocument(withData: boolean): TypstDocument {
 let container: HTMLDivElement
 let root: Root
 let scrollRef: RefObject<HTMLDivElement | null>
-const stage: { editing: TypstEditing | null; store: TextCaretStore | null; document: TypstDocument | null } = { editing: null, store: null, document: null }
+const stage: { editing: TypstEditing | null; store: TextCaretStore | null; document: TypstDocument | null; format: TypstTextFormat | null; commits: { caret?: unknown; coalesce?: boolean }[] } = { editing: null, store: null, document: null, format: null, commits: [] }
 
 function Canvas() {
    const editing = useTypstEditing()
@@ -47,6 +49,7 @@ function Canvas() {
       stage.editing = editing
       stage.store = text.store
       stage.document = editing.document
+      stage.format = format
    })
    const input = createElement(TypstTextInput, { store: text.store, field: text.field, inputRef: text.inputRef, canvasRef: scrollRef, documentKey: 'tab', takeText: format.takeText })
    const onKeyDown = (event: ReactKeyboardEvent<HTMLDivElement>): void => { textKeys(event) }
@@ -59,7 +62,8 @@ function Harness({ withData }: { withData: boolean }) {
    const editing: TypstEditing = {
       ...state,
       document,
-      commit: (_undoKind, operation: (document: TypstDocument) => OperationResult) => {
+      commit: (_undoKind, operation: (document: TypstDocument) => OperationResult, options) => {
+         stage.commits.push({ caret: options?.caret, coalesce: options?.coalesce })
          const result = operation(document)
          setDocument(result.document)
          return result.touched
@@ -104,6 +108,11 @@ function typeText(text: string): void {
    }
 }
 
+function formatOf(): TypstTextFormat {
+   if (stage.format === null) throw new Error('no format')
+   return stage.format
+}
+
 function runs(): BlockNode['richText'] {
    return (findNode(stage.document as TypstDocument, 'paragraph')?.node as BlockNode).richText
 }
@@ -111,6 +120,7 @@ function runs(): BlockNode['richText'] {
 beforeEach(() => {
    globalThis.IS_REACT_ACT_ENVIRONMENT = true
    scrollRef = createRef<HTMLDivElement>()
+   stage.commits = []
    container = document.createElement('div')
    document.body.appendChild(container)
    root = createRoot(container)
@@ -150,6 +160,77 @@ describe('bold and italic on the page', () => {
       place(0, 3)
       expect(keyDown({ key: 'b', code: 'KeyB', ctrlKey: true, altKey: true })).toBe(false)
       expect(runs()).toEqual([{ text: 'Bonjour' }])
+   })
+})
+
+describe('links on the page', () => {
+   const CTRL_K = { key: 'k', code: 'KeyK', ctrlKey: true }
+
+   it('opens the link editor over the selection with Ctrl+K, and leaves Ctrl+Alt and Shift to the layout', () => {
+      mount()
+      place(0, 3)
+      expect(keyDown({ ...CTRL_K, altKey: true })).toBe(false)
+      expect(keyDown({ ...CTRL_K, shiftKey: true })).toBe(false)
+      expect(stage.store?.get()?.linkEditor).toBeUndefined()
+      expect(keyDown(CTRL_K)).toBe(true)
+      expect(stage.store?.get()?.linkEditor).toEqual({ start: 0, end: 3, href: null })
+   })
+
+   it('links the selection as one undo step that keeps the caret it started from, and closes the editor', () => {
+      mount()
+      place(0, 3)
+      const before = stage.store?.get()?.selection
+      keyDown(CTRL_K)
+      act(() => { expect(formatOf().applyLink('example.com')).toBe(true) })
+      expect(runs()).toEqual([{ text: 'Bon', link: 'https://example.com' }, { text: 'jour' }])
+      expect(stage.commits).toEqual([{ caret: expect.objectContaining({ selection: before }), coalesce: false }])
+      expect(stage.store?.get()?.linkEditor).toBeUndefined()
+   })
+
+   it('takes no address that is blank or holds a space', () => {
+      mount()
+      place(0, 3)
+      keyDown(CTRL_K)
+      expect(formatOf().applyLink('  ')).toBe(false)
+      expect(formatOf().applyLink('not an address')).toBe(false)
+      expect(runs()).toEqual([{ text: 'Bonjour' }])
+      expect(stage.commits).toEqual([])
+   })
+
+   it('opens over the whole link when the caret stands in one, edits it and removes it', () => {
+      mount()
+      act(() => stage.editing?.commit('test', document => editRichText(document, 'paragraph', { kind: 'richText' }, () => [{ text: 'Go ' }, { text: 'here', link: 'https://a.test' }, { text: ' now' }])))
+      stage.commits = []
+      place(5)
+      keyDown(CTRL_K)
+      expect(stage.store?.get()?.linkEditor).toEqual({ start: 3, end: 7, href: 'https://a.test' })
+      expect(stage.store?.get()?.selection).toMatchObject({ anchor: 3, caret: { offset: 7 } })
+      act(() => { formatOf().applyLink('https://b.test') })
+      expect(runs()).toEqual([{ text: 'Go ' }, { text: 'here', link: 'https://b.test' }, { text: ' now' }])
+      place(5)
+      keyDown(CTRL_K)
+      act(() => formatOf().removeLink())
+      expect(runs()).toEqual([{ text: 'Go here now' }])
+      expect(stage.commits).toHaveLength(2)
+   })
+
+   it('opens nowhere at a caret outside a link, and closes with a caret move', () => {
+      mount()
+      place(3)
+      expect(keyDown(CTRL_K)).toBe(true)
+      expect(stage.store?.get()?.linkEditor).toBeUndefined()
+      place(0, 3)
+      keyDown(CTRL_K)
+      place(2)
+      expect(stage.store?.get()?.linkEditor).toBeUndefined()
+   })
+
+   it('refuses a range holding only a chip', () => {
+      mount(true)
+      act(() => stage.editing?.commit('test', document => editRichText(document, 'paragraph', { kind: 'richText' }, () => [{ text: 'Hi ' }, fieldChipRun('client.name')])))
+      place(3, 4)
+      keyDown(CTRL_K)
+      expect(stage.store?.get()?.linkEditor).toBeUndefined()
    })
 })
 

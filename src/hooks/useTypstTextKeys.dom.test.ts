@@ -41,6 +41,7 @@ const REGIONS: ClickRegion[] = [
    { id: 'cell-text', page: 0, x: 300, y: 100, width: 240, height: 20 },
    { id: 'table', page: 0, x: 60, y: 130, width: 480, height: 80 },
    { id: 'stamp-text', page: 0, x: 400, y: 20, width: 100, height: 20 },
+   { id: 'raw', page: 0, x: 60, y: 230, width: 480, height: 30 },
 ]
 
 const idleLoads: PageLoadScheduler = { attach: () => {}, detach: () => {}, watch: () => () => {}, loadNow: () => {}, loadAtIdle: () => () => {} }
@@ -294,10 +295,10 @@ describe('the three states of text on the page', () => {
 
    it('opens the window with Enter on text not typed on the page; a letter there does nothing', () => {
       render()
-      clickRegion('cell-text')
+      clickRegion('raw')
       expect(keyDown(canvas(), { key: 'a', code: 'KeyA' }).defaultPrevented).toBe(false)
       keyDown(canvas(), { key: 'Enter', code: 'Enter' })
-      expect([editing().editor?.nodeId, editing().textEditing]).toEqual(['cell-text', null])
+      expect([editing().editor?.nodeId, editing().textEditing]).toEqual(['raw', null])
    })
 })
 

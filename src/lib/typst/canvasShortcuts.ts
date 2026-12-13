@@ -5,7 +5,8 @@
  * front, To back), P (the pen), and a plain key's text, which starts typing into a text block. They are bound on the
  * page canvas only and stand down by its rules (surfaceKeys.ts). Letters are read by their character, else by their
  * place where the layout types no Latin letter there, so AZERTY or Cyrillic finds Ctrl+D where it sits. From the
- * page's own text input only the menu keys are taken; Ctrl+B and Ctrl+I there toggle bold and italic. Framework free.
+ * page's own text input only the menu keys are taken; Ctrl+B and Ctrl+I there toggle bold and italic, Ctrl+K opens the
+ * link editor. Framework free.
  */
 
 // -- Utils Imports --
@@ -102,6 +103,13 @@ export function textMarkKeyOf(event: CanvasShortcutEvent): 'bold' | 'italic' | n
    if (isLetterKey(event, 'b', 'KeyB')) return 'bold'
    if (isLetterKey(event, 'i', 'KeyI')) return 'italic'
    return null
+}
+
+/** Ctrl or Command with K: the link editor of text typed on the page. Ctrl with Alt is AltGr and Shift is the Documint
+ *  editor's Markdown toggle, so neither opens it. */
+export function isTextLinkKey(event: CanvasShortcutEvent): boolean {
+   if (event.isComposing || event.defaultPrevented || !(event.ctrlKey || event.metaKey) || event.altKey || event.shiftKey) return false
+   return isLetterKey(event, 'k', 'KeyK')
 }
 
 /** True for the page's own text input, or an element inside it. */

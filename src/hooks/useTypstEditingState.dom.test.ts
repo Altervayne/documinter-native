@@ -317,7 +317,7 @@ describe('typing on the page as tab state', () => {
    it('never starts where the field is not typed on the page', () => {
       const typst = buildTypstFixture()
       render('tab', typst)
-      act(() => state.startEditing({ nodeId: 'cell-text', field: RICH_TEXT, copy: null }))
+      act(() => state.startEditing({ nodeId: 'header-text', field: RICH_TEXT, copy: null }))
       act(() => state.startEditing({ nodeId: 'paragraph', field: { kind: 'attribution' }, copy: null }))
       expect([state.selectedId, state.textEditing]).toEqual([null, null])
    })

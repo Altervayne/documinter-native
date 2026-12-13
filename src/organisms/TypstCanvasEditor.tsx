@@ -141,6 +141,7 @@ import { TypstPendingChip } from '../molecules/TypstPendingChip'
 import { TypstTextSelection } from '../molecules/TypstTextSelection'
 import { TypstTextInput } from '../molecules/TypstTextInput'
 import { TypstFormatBar } from '../molecules/TypstFormatBar'
+import { TypstLinkEditor } from '../molecules/TypstLinkEditor'
 import { TypstKindLabel } from '../molecules/TypstKindLabel'
 import { TypstPagePicker } from '../molecules/TypstPagePicker'
 
@@ -403,7 +404,7 @@ export function TypstCanvasEditor({ documentKey, meta }: TypstCanvasEditorProps)
    const held = useTypstHeldMarks(documentKey, typst, served, editing, regionRect)
    // A copy that no longer prints gives the selection back to its repeat; an edit landing flashes the linked rings.
    useCopySelectionFollow(result !== null && resultDocument !== null ? { document: resultDocument, ok: result.ok, clickMap: result.clickMap } : null, typst)
-   const ringPulse = useLinkedRingPulse(lastGoodDocument, selectedId)
+   const ringPulse = useLinkedRingPulse(lastGoodDocument, selectedId, editing.textEditing !== null)
    const blockMove = useTypstBlockMove({ operations, canvasRef: scrollRef, mode, held })
    // The guides shown on a page, as boxes with no thickness a gesture snaps to.
    const guideBoxesOn = (page: number): readonly PageRect[] => {
@@ -849,8 +850,10 @@ export function TypstCanvasEditor({ documentKey, meta }: TypstCanvasEditorProps)
                            hosts={textHosts}
                            hasFields={chips?.hasFields === true}
                            onToggleMark={format.toggleMark}
+                           onLink={format.openLinkEditor}
                            onInsertField={format.openPicker}
                         />
+                        <TypstLinkEditor store={text.store} field={editedField} hosts={textHosts} onApply={format.applyLink} onRemove={format.removeLink} onCancel={format.closeLinkEditor} />
                         <TypstPagePicker store={text.store} format={format} />
                      </>
                   )}

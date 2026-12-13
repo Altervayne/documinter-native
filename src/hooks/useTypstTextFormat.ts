@@ -1,6 +1,8 @@
 /*
- * Bold, italic and data chips on text typed on the page. Ctrl+B and Ctrl+I toggle a mark over the selection in one
- * undo step; at a collapsed caret they hold it pending for the text typed next. "{" on a document with data opens the
+ * Bold, italic, links and data chips on text typed on the page. Ctrl+B and Ctrl+I toggle a mark over the selection in
+ * one undo step; at a collapsed caret they hold it pending for the text typed next. Ctrl+K and the format bar's Link
+ * open the link editor over the selection, or over the whole link a collapsed caret stands in; applying or removing
+ * is one undo step, and the editor lives in the caret store, so a caret move closes it. "{" on a document with data opens the
  * field picker at the caret: what is typed after the brace filters it and stays off the field, so nothing on the page
  * moves; the arrows move, Enter or Tab insert, "}" inserts an exact match and otherwise, like Escape, leaves "{" and
  * the filter as typed text (the "}" not typed), a space right after the brace types both, Backspace on an empty
@@ -18,9 +20,9 @@ import { useTypstEditing } from '../contexts/TypstEditingContext'
 import { historyCaretOf, liveFieldOf, resolvedCaretState, type EditedField, type PagePickerState, type TextCaretState, type TextCaretStore } from './useTypstTextEditing'
 
 // -- Utils Imports --
-import { textMarkKeyOf } from '../lib/typst/canvasShortcuts'
-import { editText, insertFieldChip } from '../lib/typst/model/textEdits'
-import { caretHasMark, toggleTextMark, togglePendingMark, type TextMark } from '../lib/typst/model/textMarks'
+import { PAGE_TEXT_INPUT_ATTRIBUTE, isTextLinkKey, textMarkKeyOf } from '../lib/typst/canvasShortcuts'
+import { editText, insertFieldChip, richTextOf } from '../lib/typst/model/textEdits'
+import { caretHasMark, isLinkableRange, linkExtentAt, linkInRange, linkTargetOf, setTextLink, toggleTextMark, togglePendingMark, type TextMark } from '../lib/typst/model/textMarks'
 import { innermostArray, repeatSourcesAt } from '../lib/typst/model/pressScope'
 import { typstTextUndoKind } from '../lib/typst/model/undoKinds'
 import { choosableEntries, fieldPickerModel, fieldScopeKindAt, findExactEntry, matchRank, type FieldPickerEntry, type FieldPickerModel } from '../lib/typst/press/fieldPicker'
@@ -51,11 +53,18 @@ export interface PagePickerView {
 }
 
 export interface TypstTextFormat {
-   /** Ctrl+B and Ctrl+I, and the open picker's keys; true when one took the key. */
+   /** Ctrl+B, Ctrl+I and Ctrl+K, and the open picker's keys; true when one took the key. */
    formatKeys: (event: KeyboardEvent<HTMLElement>) => boolean
    /** Typed text the picker takes instead of the field; true when it took it. */
    takeText:   (text: string) => boolean
    toggleMark: (mark: TextMark) => void
+   /** Opens the link editor over the selection, or over the link a collapsed caret is in; false when there is no text
+    *  to link there. */
+   openLinkEditor:  () => boolean
+   /** Links the editor's range to the address typed; false when it is not an address. */
+   applyLink:       (input: string) => boolean
+   removeLink:      () => void
+   closeLinkEditor: () => void
    /** Opens the picker at the caret, as the format bar's Insert field does; false on a document with no data. */
    openPicker: () => boolean
    /** The open picker, from the caret state the caller read; null when none is open. */
@@ -77,6 +86,11 @@ function rangeOf(state: TextCaretState): { start: number; end: number } {
 
 function withoutPicker(state: TextCaretState): TextCaretState {
    const { picker: _picker, ...rest } = state
+   return rest
+}
+
+function withoutLinkEditor(state: TextCaretState): TextCaretState {
+   const { linkEditor: _linkEditor, ...rest } = state
    return rest
 }
 
@@ -123,6 +137,60 @@ export function useTypstTextFormat({ store, field: shownField, scrollRef }: Text
       editing.commit(typstTextUndoKind(nodeId, ref), document => toggleTextMark(document, nodeId, ref, start, end, mark), {
          coalesce: false, caret: historyCaretOf(field, store.get()),
       })
+   }
+
+   /** Gives the focus back to the page's text input once the link editor's own field is done with it. */
+   function refocusPage(): void {
+      scrollRef.current?.querySelector<HTMLElement>(`[${PAGE_TEXT_INPUT_ATTRIBUTE}]`)?.focus({ preventScroll: true })
+   }
+
+   function openLinkEditor(): boolean {
+      const at = current()
+      if (at === null) return false
+      const { field, state } = at
+      const { nodeId, field: ref } = field.target
+      const content = richTextOf(editing.document, nodeId, ref)
+      if (content === null) return false
+      const { start, end } = rangeOf(state)
+      if (start !== end) {
+         if (!isLinkableRange(content, start, end)) return false
+         const { picker: _picker, pendingMarks: _pending, ...rest } = state
+         store.set({ ...rest, linkEditor: { start, end, href: linkInRange(content, start, end) } })
+         return true
+      }
+      const extent = linkExtentAt(content, start)
+      if (extent === null) return false
+      const { picker: _picker, pendingMarks: _pending, ...rest } = state
+      const selection: CaretSelection = { anchor: extent.start, caret: { offset: extent.end, prefersEnd: false, goalX: null } }
+      store.set({ ...rest, selection, serial: state.serial + 1, linkEditor: { start: extent.start, end: extent.end, href: extent.href } })
+      return true
+   }
+
+   function closeLinkEditor(): void {
+      const state = store.get()
+      if (state !== null) store.set(withoutLinkEditor(state))
+      refocusPage()
+   }
+
+   /** Sets the editor's range to `href`, or clears it, in one undo step that keeps the caret the edit started from. */
+   function setLink(href: string | null): void {
+      const at = current()
+      const editor = at?.state.linkEditor
+      if (at === null || editor === undefined) return
+      const { field, state } = at
+      const { nodeId, field: ref } = field.target
+      editing.commit(typstTextUndoKind(nodeId, ref), document => setTextLink(document, nodeId, ref, editor.start, editor.end, href), {
+         coalesce: false, caret: historyCaretOf(field, store.get()),
+      })
+      store.set({ ...withoutLinkEditor(state), serial: state.serial + 1 })
+      refocusPage()
+   }
+
+   function applyLink(input: string): boolean {
+      const href = linkTargetOf(input)
+      if (href === null) return false
+      setLink(href)
+      return true
    }
 
    /** Replaces the selection with `insert` as typed text and closes the picker. */
@@ -223,6 +291,11 @@ export function useTypstTextFormat({ store, field: shownField, scrollRef }: Text
          if (at === null) return false
          const picker = at.state.picker
          if (picker !== undefined) return pickerKeys(event, at.field, at.state, picker)
+         if (isTextLinkKey(event.nativeEvent)) {
+            event.preventDefault()
+            if (!event.repeat) openLinkEditor()
+            return true
+         }
          const mark = textMarkKeyOf(event.nativeEvent)
          if (mark === null) return false
          event.preventDefault()
@@ -246,6 +319,10 @@ export function useTypstTextFormat({ store, field: shownField, scrollRef }: Text
          return true
       },
       toggleMark,
+      openLinkEditor,
+      applyLink,
+      removeLink:      () => setLink(null),
+      closeLinkEditor,
       openPicker,
       pickerOf: state => {
          if (shownField === null || state === null) return null

@@ -63,7 +63,7 @@ describe('text typed on the page', () => {
    })
 
    it('keeps the Content section of text typed in a window: a placed item that is no slot', () => {
-      const document = flowDocument([{ ...frame([paragraph()]), id: 'box' }])
+      const document = flowDocument([{ ...frame([leaf('inner', 'callout')]), id: 'box' }])
       expect(ids(document, 'box', content)).toContain('content')
    })
 })
@@ -113,8 +113,9 @@ describe('the section order', () => {
 
    it('adds Page template to a page item in template mode, after Frame style', () => {
       const document = flowDocument([leaf('flow', 'p')], { masters: [testMaster({ items: [{ ...frame([paragraph()]), align: 'top-left' }] })] })
-      expect(ids(document, 'box')).toEqual(['content', 'slot', 'layout', 'placement', 'frame', 'frameStyle', 'template', 'link'])
-      expect(ids(document, 'text')).toEqual(['content', 'slot', 'layout', 'template', 'link'])
+      // The item's text is typed on the page in template mode, so no Content field shows.
+      expect(ids(document, 'box')).toEqual(['slot', 'layout', 'placement', 'frame', 'frameStyle', 'template', 'link'])
+      expect(ids(document, 'text')).toEqual(['slot', 'layout', 'template', 'link'])
    })
 
    it('gives a shape item a Shape section above Placement, and no content, slot or frame style: it holds nothing and its paint is its own', () => {
@@ -160,7 +161,8 @@ describe('the section order', () => {
       expect(ids(document, 'box', { isFilled: true, hasFields: true, mode: 'content' })).toEqual([])
       expect(filledContentOf(document, 'box').text?.id).toBe('text')
       const open = flowDocument([leaf('flow', 'p')], { masters: [testMaster({ items: [{ ...frame([paragraph()]), align: 'top-left' }] })] })
-      expect(ids(open, 'box', { isFilled: true, hasFields: false, mode: 'content' })).toEqual(['content'])
+      // A page item's plain text is typed on the page too.
+      expect(ids(open, 'box', { isFilled: true, hasFields: false, mode: 'content' })).toEqual([])
       const locked = flowDocument([leaf('flow', 'p')], { masters: [testMaster({ items: [{ ...frame([paragraph()]), align: 'top-left', lock: 'locked' }] })] })
       expect(ids(locked, 'box', { isFilled: true, hasFields: false, mode: 'content' })).toEqual([])
    })

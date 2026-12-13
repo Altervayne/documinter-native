@@ -1,6 +1,6 @@
 /*
  * The format bar over a selection of text typed on the page: Bold and Italic, lit while all of the selected text has
- * them, then Insert field on a document with data. It shows over a selection of text only, never at a collapsed caret,
+ * them, Link (lit over linked text), then Insert field on a document with data. It shows over a selection of text only, never at a collapsed caret,
  * over a chip selected whole, or while the field picker is open. Drawn into the page the selection starts on, at that
  * page's scale, and a press on it keeps the focus in the page's text input.
  */
@@ -10,7 +10,7 @@ import { useSyncExternalStore } from 'react'
 import { createPortal } from 'react-dom'
 
 // -- Icon Imports --
-import { Bold, Braces, Italic } from 'lucide-react'
+import { Bold, Braces, Italic, Link } from 'lucide-react'
 
 // -- Hook / Context Imports --
 import { liveFieldOf, resolvedCaretState, textCaretView, useTextCaretState, type EditedField, type TextCaretStore } from '../hooks/useTypstTextEditing'
@@ -21,7 +21,7 @@ import { ToolbarButton } from './TypstFloatingToolbar'
 
 // -- Utils Imports --
 import { richTextOf } from '../lib/typst/model/textEdits'
-import { hasMarkThroughout, type TextMark } from '../lib/typst/model/textMarks'
+import { hasMarkThroughout, isLinkableRange, linkInRange, type TextMark } from '../lib/typst/model/textMarks'
 import { shortcutText } from '../lib/shortcuts/shortcutText'
 
 // -- Type Imports --
@@ -39,6 +39,7 @@ interface TypstFormatBarProps {
    /** The document has data fields: Insert field shows. */
    hasFields:    boolean
    onToggleMark: (mark: TextMark) => void
+   onLink:       () => void
    onInsertField: () => void
 }
 
@@ -53,7 +54,7 @@ const BAR_OFFSET_PX = 44
 // # COMPONENT #
 // #############
 
-export function TypstFormatBar({ store, field, hosts, hasFields, onToggleMark, onInsertField }: TypstFormatBarProps) {
+export function TypstFormatBar({ store, field, hosts, hasFields, onToggleMark, onLink, onInsertField }: TypstFormatBarProps) {
    const { t } = useLang()
    const caretState = useTextCaretState(store)
    const pageHosts = useSyncExternalStore(hosts.subscribe, hosts.get, hosts.get)
@@ -62,7 +63,7 @@ export function TypstFormatBar({ store, field, hosts, hasFields, onToggleMark, o
    const host = first === undefined ? undefined : pageHosts.get(first.page)
    // The title carries no marks, so it has the field picker alone.
    const hasMarks = field.target.field.kind !== 'title'
-   if (first === undefined || host === undefined || view.isChip || caretState?.picker !== undefined || (!hasMarks && !hasFields)) return null
+   if (first === undefined || host === undefined || view.isChip || caretState?.picker !== undefined || caretState?.linkEditor !== undefined || (!hasMarks && !hasFields)) return null
 
    const live = liveFieldOf(field, caretState)
    const { anchor, caret } = resolvedCaretState(live, caretState).selection
@@ -71,6 +72,7 @@ export function TypstFormatBar({ store, field, hosts, hasFields, onToggleMark, o
    const content = richTextOf(field.document, field.target.nodeId, field.target.field) ?? []
    const isOn = (mark: TextMark): boolean => hasMarkThroughout(content, start, end, mark)
    const onPage = view.selection.filter(rect => rect.page === first.page)
+   const canLink = hasMarks && isLinkableRange(content, start, end)
    const left = Math.min(...onPage.map(rect => rect.x))
    const right = Math.max(...onPage.map(rect => rect.x + rect.width))
    const { scale } = host
@@ -90,6 +92,9 @@ export function TypstFormatBar({ store, field, hosts, hasFields, onToggleMark, o
             <>
                <ToolbarButton icon={<Bold size={14} />} label={t.formatBold} title={`${t.formatBold} (${shortcutText('bold', t)})`} active={isOn('bold')} onClick={() => onToggleMark('bold')} />
                <ToolbarButton icon={<Italic size={14} />} label={t.formatItalic} title={`${t.formatItalic} (${shortcutText('italic', t)})`} active={isOn('italic')} onClick={() => onToggleMark('italic')} />
+               {canLink && (
+                  <ToolbarButton icon={<Link size={14} />} label={t.formatLink} title={`${t.formatLink} (${shortcutText('link', t)})`} active={linkInRange(content, start, end) !== null} onClick={onLink} />
+               )}
             </>
          )}
          {hasFields && (

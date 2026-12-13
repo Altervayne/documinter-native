@@ -26,6 +26,7 @@ import { resolveParent, updateNodeById, updateParentList } from './treeUpdate'
 
 // -- Type Imports --
 import type { InlineContent, ListItem } from '../../../types'
+import type { CanvasMode } from '../editPermissions'
 import type { TextRange } from './ruleTypes'
 import type { BlockNode, FlowNode, NodeId, OperationResult, ParentRef, TypstDocument } from './types'
 
@@ -466,36 +467,37 @@ function joinFields(document: TypstDocument, earlier: FieldAt, later: FieldAt, n
 }
 
 /** The block beside a field's block, in the direction of `step`, and what a join with it does. */
-function joinAcross(document: TypstDocument, at: FieldAt, step: -1 | 1, newId: () => string): JoinOutcome {
+function joinAcross(document: TypstDocument, at: FieldAt, step: -1 | 1, newId: () => string, mode: CanvasMode): JoinOutcome {
    const place = blockAt(document, at.nodeId)
    if (place === null) return NOTHING
    const beside = neighbourOf(document, place.parent, place.index, step)
    if (beside === null) return NOTHING
-   if (beside.kind !== 'block' || !isTypableNode(document, beside.id, 'content')) return { kind: 'neighbour', nodeId: beside.id }
+   if (beside.kind !== 'block' || !isTypableNode(document, beside.id, mode)) return { kind: 'neighbour', nodeId: beside.id }
    const field = step === -1 ? lastFieldOf(beside) : firstFieldOf(beside)
    if (field === null) return { kind: 'neighbour', nodeId: beside.id }
    const other: FieldAt = { nodeId: beside.id, field }
    return step === -1 ? joinFields(document, other, at, newId) : joinFields(document, at, other, newId)
 }
 
-function joinBeside(document: TypstDocument, at: FieldAt, step: -1 | 1, newId: () => string): JoinOutcome {
+function joinBeside(document: TypstDocument, at: FieldAt, step: -1 | 1, newId: () => string, mode: CanvasMode): JoinOutcome {
    const place = blockAt(document, at.nodeId)
    if (place === null || isSlot(place.node) || isCellField(at.field) || contentOf(place.node, at.field) === null) return NOTHING
    const quote = quoteStep(document, place.node, at.field, step)
    if (quote !== null) return quote
    const inBlock = fieldBeside(place.node, at.field, step)
-   if (inBlock === null) return joinAcross(document, at, step, newId)
+   if (inBlock === null) return joinAcross(document, at, step, newId, mode)
    const other: FieldAt = { nodeId: at.nodeId, field: inBlock }
    return step === -1 ? joinFields(document, other, at, newId) : joinFields(document, at, other, newId)
 }
 
-/** Backspace at the start of a field: the field joins the one before it in its block or its container. `newId` mints
- *  the fresh text range ids a join needs. */
-export function joinWithPrevious(document: TypstDocument, at: FieldAt, newId: () => string): JoinOutcome {
-   return joinBeside(document, at, -1, newId)
+/** Backspace at the start of a field: the field joins the one before it in its block or its container, never one
+ *  across a container's edge (a cell, a placed item, a page template region). `newId` mints the fresh text range ids a
+ *  join needs; `mode` is the canvas mode the neighbour must be typable in. */
+export function joinWithPrevious(document: TypstDocument, at: FieldAt, newId: () => string, mode: CanvasMode = 'content'): JoinOutcome {
+   return joinBeside(document, at, -1, newId, mode)
 }
 
 /** Delete at the end of a field: the field after it in its block or its container joins it. */
-export function joinWithNext(document: TypstDocument, at: FieldAt, newId: () => string): JoinOutcome {
-   return joinBeside(document, at, 1, newId)
+export function joinWithNext(document: TypstDocument, at: FieldAt, newId: () => string, mode: CanvasMode = 'content'): JoinOutcome {
+   return joinBeside(document, at, 1, newId, mode)
 }

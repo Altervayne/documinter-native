@@ -52,7 +52,7 @@ function Page() {
    return createElement('div', { ref: setElement, 'data-page-index': 0, 'data-page-width-pt': 600 })
 }
 
-function render(field: EditedField, hasFields = false, handlers = { onToggleMark: vi.fn(), onInsertField: vi.fn() }): typeof handlers {
+function render(field: EditedField, hasFields = false, handlers = { onToggleMark: vi.fn(), onLink: vi.fn(), onInsertField: vi.fn() }): typeof handlers {
    act(() => root.render(createElement(LangProvider, { lang: 'en', setLang: () => {}, children:
       createElement(Fragment, null, createElement(Page), createElement(TypstFormatBar, { store, field, hosts, hasFields, ...handlers })) })))
    return handlers
@@ -105,6 +105,18 @@ describe('the format bar', () => {
       expect(button('Bold').className).not.toContain('text-accent-text')
       act(() => button('Italic').click())
       expect(handlers.onToggleMark).toHaveBeenCalledWith('italic')
+   })
+
+   it('offers Link over text, lit over linked text, never over a chip alone, and hides while the editor is open', () => {
+      const handlers = render(fieldOf([{ text: 'Go ' }, { text: 'here', link: 'https://a.test' }, fieldChipRun('client.name')]))
+      select(0, 3)
+      expect(button('Link').className).not.toContain('text-accent-text')
+      select(3, 7)
+      expect(button('Link').className).toContain('text-accent-text')
+      act(() => button('Link').click())
+      expect(handlers.onLink).toHaveBeenCalledOnce()
+      select(0, 7, { linkEditor: { start: 0, end: 7, href: null } })
+      expect(bar()).toBeNull()
    })
 
    it('offers Insert field on a document with data only', () => {

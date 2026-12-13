@@ -36,11 +36,12 @@ interface PulseState {
 }
 
 /** The linked rings' flash: a serial that changes each time the page shows an edit of the selected node of a
- *  template or of the selected table printing a tree, null while there is none to play (another selection since, or a page showing no such edit). */
-export function useLinkedRingPulse(drawn: TypstDocument | null, selectedId: NodeId | null): number | null {
+ *  template or of the selected table printing a tree, null while there is none to play (another selection since, or a page showing no such edit).
+ *  Text typed on the page lands one compile after another, so no landing flashes while `isTyping`. */
+export function useLinkedRingPulse(drawn: TypstDocument | null, selectedId: NodeId | null, isTyping = false): number | null {
    const [state, setState] = useState<PulseState>({ drawn, selectedId, serial: 0, isOn: false })
    if (state.drawn !== drawn || state.selectedId !== selectedId) {
-      const edited = state.selectedId === selectedId && selectedId !== null && state.drawn !== null && drawn !== null
+      const edited = !isTyping && state.selectedId === selectedId && selectedId !== null && state.drawn !== null && drawn !== null
          && findNode(state.drawn, selectedId)?.node !== findNode(drawn, selectedId)?.node
          && (templateHolderOf(drawn, selectedId) !== null || isTreeHolder(drawn, selectedId))
       setState({ drawn, selectedId, serial: edited ? state.serial + 1 : state.serial, isOn: edited })

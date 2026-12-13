@@ -280,6 +280,51 @@ export function buildBlanksDocument(): TypstDocument {
    }
 }
 
+// #########
+// # BANDS #
+// #########
+
+/** Text in the places 5b opens last, over two pages: a running head and a footer grid on every page, an empty head
+ *  line on the first page only, a page item with a line of text, a grid in the flow with a filled cell and an empty
+ *  one, and a flow item holding a line of text and an empty one. */
+export function buildBandsDocument(): TypstDocument {
+   const cell = (id: string, body: FlowNode[]) => ({ id, body })
+   const placedBox = (id: string, body: FlowNode[], fields: Partial<PlacedNode> = {}): PlacedNode => (
+      { kind: 'placed', id, dx: millimeters(0), dy: millimeters(0), width: millimeters(60), body, ...fields }
+   )
+   return {
+      styles:   { base: 'plain', text: { lang: 'fr', sizePt: 10.5 } },
+      masters:  [{
+         id: 'bands-page', name: 'Page', paper: 'a5', margins: { top: 25, right: 18, bottom: 25, left: 18 },
+         header: [paragraph('running-head', [{ text: 'Atelier Brune, devis' }], { align: 'center' })],
+         footer: [{
+            kind: 'grid', id: 'footer-grid', columns: [{ kind: 'fr', value: 1 }, { kind: 'fr', value: 1 }],
+            cells: [
+               cell('footer-left', [paragraph('footer-text', [{ text: 'Règlement à trente jours' }])]),
+               cell('footer-right', [paragraph('footer-blank', [])]),
+            ],
+         }],
+         items: [placedBox('stamp', [paragraph('stamp-text', [{ text: 'Brouillon' }])], { align: 'top-right', dx: millimeters(-4), dy: millimeters(4) })],
+         first: { header: [paragraph('first-head', [])] },
+      }],
+      flow:     [
+         { kind: 'title', id: 'title', richText: [{ text: 'Devis de l\'atelier' }] },
+         {
+            kind: 'grid', id: 'columns', columns: [{ kind: 'fr', value: 1 }, { kind: 'fr', value: 1 }], columnGap: millimeters(6),
+            cells: [
+               cell('cell-filled', [paragraph('cell-text', [{ text: 'Coffret en noyer' }])]),
+               cell('cell-empty', [paragraph('cell-blank', [])]),
+            ],
+         },
+         placedBox('note', [paragraph('note-text', [{ text: 'Livraison en mai' }]), paragraph('note-blank', [])], { dy: millimeters(4) }),
+         paragraph('closing', [{ text: 'Merci de votre confiance.' }]),
+         { kind: 'break', id: 'second-break', break: 'page' },
+         paragraph('second', [{ text: 'Deuxième page.' }]),
+      ],
+      assets:   {},
+   }
+}
+
 /** The envelope the cells fixture is emitted with. */
 export function cellsEnvelope(): TypstEnvelope {
    return frenchEnvelope('Devis')

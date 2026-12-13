@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest'
 import { fieldChipRun } from '../../inline'
 import { buildTypstFixture } from './fixtures'
 import { editRichText, richTextOf } from './textEdits'
-import { applyPendingMarks, caretHasMark, hasMarkThroughout, toggleTextMark, togglePendingMark } from './textMarks'
+import { applyPendingMarks, caretHasMark, hasMarkThroughout, isLinkableRange, linkExtentAt, linkInRange, linkTargetOf, setTextLink, toggleTextMark, togglePendingMark } from './textMarks'
 import type { InlineContent } from '../../../types'
 import type { TypstDocument } from './types'
 
@@ -72,5 +72,51 @@ describe('the pending mark at a collapsed caret', () => {
       const document = withParagraph([{ text: 'abXYcd' }])
       const result = applyPendingMarks(document, 'paragraph', BODY, 2, 4, { bold: true })
       expect(paragraphOf(result.document)).toEqual([{ text: 'ab' }, { text: 'XY', bold: true }, { text: 'cd' }])
+   })
+})
+
+describe('links', () => {
+   const URL_A = 'https://a.test'
+
+   it('sets a link over a range, replacing the one already there, and clears it', () => {
+      const document = withParagraph([{ text: 'Go ' }, { text: 'here', link: URL_A, bold: true }, { text: ' now' }])
+      const relinked = setTextLink(document, 'paragraph', BODY, 1, 5, 'https://b.test')
+      expect(relinked.touched).toEqual(['paragraph'])
+      expect(paragraphOf(relinked.document)).toEqual([{ text: 'G' }, { text: 'o ', link: 'https://b.test' }, { text: 'he', link: 'https://b.test', bold: true }, { text: 're', link: URL_A, bold: true }, { text: ' now' }])
+      const cleared = setTextLink(document, 'paragraph', BODY, 3, 7, null)
+      expect(paragraphOf(cleared.document)).toEqual([{ text: 'Go ' }, { text: 'here', bold: true }, { text: ' now' }])
+   })
+
+   it('leaves a chip unlinked and refuses a range of chips, an empty range and a range outside the text', () => {
+      const chip = fieldChipRun('client.name')
+      const document = withParagraph([{ text: 'To ' }, chip, { text: ' you' }])
+      expect(paragraphOf(setTextLink(document, 'paragraph', BODY, 0, 8, URL_A).document)).toEqual([{ text: 'To ', link: URL_A }, chip, { text: ' you', link: URL_A }])
+      for (const [start, end] of [[3, 4], [2, 2], [0, 99]]) {
+         expect(setTextLink(document, 'paragraph', BODY, start, end, URL_A).touched, `${start}-${end}`).toEqual([])
+      }
+      expect(isLinkableRange(paragraphOf(document) ?? [], 3, 4)).toBe(false)
+   })
+
+   it('refuses the title', () => {
+      const document = withParagraph([{ text: 'Hello' }])
+      expect(setTextLink(document, 'paragraph', { kind: 'title' }, 0, 3, URL_A).touched).toEqual([])
+   })
+
+   it('finds the link a caret stands in or at the end of, across the runs of one address', () => {
+      const content: InlineContent = [{ text: 'Go ' }, { text: 'he', link: URL_A }, { text: 're', link: URL_A, bold: true }, { text: ' now' }]
+      expect(linkExtentAt(content, 3)).toBeNull()
+      expect(linkExtentAt(content, 4)).toEqual({ start: 3, end: 7, href: URL_A })
+      expect(linkExtentAt(content, 7)).toEqual({ start: 3, end: 7, href: URL_A })
+      expect(linkExtentAt(content, 8)).toBeNull()
+      expect(linkInRange(content, 0, 3)).toBeNull()
+      expect(linkInRange(content, 0, 5)).toBe(URL_A)
+   })
+
+   it('reads an address: blank or spaced refused, a bare web address given https', () => {
+      expect(linkTargetOf('  ')).toBeNull()
+      expect(linkTargetOf('a b')).toBeNull()
+      expect(linkTargetOf(' example.com ')).toBe('https://example.com')
+      expect(linkTargetOf('mailto:me@example.com')).toBe('mailto:me@example.com')
+      expect(linkTargetOf('#section')).toBe('#section')
    })
 })

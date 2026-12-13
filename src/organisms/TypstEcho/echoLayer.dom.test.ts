@@ -306,6 +306,54 @@ describe('a burst of keys with compiles landing late', () => {
    })
 })
 
+describe('a field printed more than once', () => {
+   beforeEach(() => {
+      layer.dispose()
+      const gated = createEchoLayer('gated')
+      if (gated === null) throw new Error('no layer')
+      layer = gated
+      layer.attach(document.body.firstElementChild as HTMLElement)
+   })
+
+   /** The two-line paragraph printed once per entry of `prints`: its copy and its page. */
+   function printedFieldOf(shownText: string, modelText: string, prints: { copy?: number[]; page: number }[], copy: number[] | null): EditedField {
+      const [geometry] = twoLineGeometryOf(shownText)
+      return { ...fieldOf(shownText, modelText), target: { ...fieldOf('', '').target, copy }, fields: prints.map(print => ({ ...geometry, ...print })) }
+   }
+
+   it('is echoed in the copy typed in when each copy prints it once', () => {
+      const prints = [{ copy: [0], page: 0 }, { copy: [1], page: 0 }]
+      layer.draw(printedFieldOf(BURST_START, `${BURST_START}a`, prints, [1]), 1)
+      expect(layer.caret()).not.toBeNull()
+   })
+
+   it('is echoed in a repeated row\'s print', () => {
+      const prints = [{ copy: [0], page: 0 }, { copy: [0], page: 0 }]
+      const field = printedFieldOf(BURST_START, `${BURST_START}a`, prints, [0])
+      layer.draw({ ...field, target: { ...field.target, print: 0 } }, 1)
+      expect(layer.caret()).not.toBeNull()
+   })
+
+   it('keeps refusing when the caret\'s own copy prints it again, a band on every page', () => {
+      const prints = [{ copy: [1], page: 0 }, { copy: [1], page: 1 }]
+      layer.draw(printedFieldOf(BURST_START, `${BURST_START}a`, prints, [1]), 1)
+      expect(layer.caret()).toBeNull()
+   })
+
+   it('judges the landing on the caret\'s copy alone', async () => {
+      const prints = [{ copy: [0], page: 0 }, { copy: [1], page: 0 }]
+      layer.draw(printedFieldOf(BURST_START, `${BURST_START}a`, prints, [1]), 1)
+      // The other copy lands a rewrapped line; the caret's copy lands the line as echoed.
+      const landed = printedFieldOf(`${BURST_START}a`, `${BURST_START}a`, prints, [1])
+      const [other, own] = landed.fields
+      layer.follow({ ...landed, fields: [{ ...other, lines: [other.lines[0]] }, own] })
+      showSurface()
+      await settleFrames()
+      await settleFrames()
+      expect(layer.caret()).toBeNull()
+   })
+})
+
 describe('the setting a field learns', () => {
    /** The two-line paragraph shown as `text`, its last line moved right by `shiftPt` and, with `isRewrapped`, split
     *  in two. */

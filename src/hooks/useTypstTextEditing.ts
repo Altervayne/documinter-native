@@ -16,7 +16,9 @@ import { useTypstEditing, type TypstHistoryCaret, type TypstTextEditing } from '
 
 // -- Utils Imports --
 import { caretKeyResult, type CaretSelection } from '../lib/typst/caretNavigation'
-import { regionNodeId } from '../lib/typst/model/nodeIndex'
+import { movableTargetOf } from '../lib/typst/editPermissions'
+import { findNode, regionNodeId } from '../lib/typst/model/nodeIndex'
+import { isSlot } from '../lib/typst/model/slotSetting'
 import { geometryKeyOf, modelFieldOf } from '../lib/typst/pageTextField'
 import {
    caretRectAt, fieldRange, isChipRange, offsetAtPoint, offsetInPrinting, printingOfCaret, rebaseBetween, selectionRects, wordAt,
@@ -54,6 +56,14 @@ export interface PagePickerState {
    anchor: { left: number; top: number; width: number; height: number }
 }
 
+/** The link editor open over [start, end) of the field: the address of the first link there, or null when the text is
+ *  not linked yet. */
+export interface LinkEditorState {
+   start: number
+   end:   number
+   href:  string | null
+}
+
 /** Where the caret stands in its field: the selection, the page it was placed on (which printing draws it), a
  *  serial that moves with every caret move, which restarts the caret's blink, and the field's text as typed while
  *  the document lags it. `preedit` is the text of an open composition, which stays off the field until it ends. */
@@ -70,6 +80,8 @@ export interface TextCaretState {
    pendingMarks?: PendingMarks
    /** The open field picker; a caret move or an edit closes it. */
    picker?: PagePickerState
+   /** The open link editor; a caret move or an edit closes it. */
+   linkEditor?: LinkEditorState
 }
 
 export interface TextCaretStore {
@@ -283,6 +295,18 @@ export function useTypstTextEditing({ scrollRef, mode, shownResult, shownDocumen
       return editing.linesMode !== nodeId && isTypableNode(document, nodeId, mode)
    }
 
+   /** Whether a press on the node's text puts the caret. Text of a page item (a placed item) selects the item first and
+    *  takes the caret on the next press, once the item or something inside it is selected, so the item can still be
+    *  grabbed by its text; a slot in content mode and every other text take the caret at once. */
+   function takesCaret(nodeId: string): boolean {
+      if (!isTypedOnPage(nodeId)) return false
+      const item = movableTargetOf(document, nodeId)
+      const node = findNode(document, nodeId)?.node
+      if (item === null || (mode === 'content' && node !== undefined && isSlot(node))) return true
+      const { selectedId } = editing
+      return selectedId !== null && movableTargetOf(document, selectedId) === item
+   }
+
    /** Moves the caret; text typed in the same field and not rendered yet stays with it. */
    function write(target: TypstTextEditing, selection: CaretSelection, page: number): void {
       const previous = store.get()
@@ -330,7 +354,7 @@ export function useTypstTextEditing({ scrollRef, mode, shownResult, shownDocumen
       pressText: (regionId, copy, event) => {
          if (event.button !== 0 || shownDocument === null) return false
          const nodeId = regionNodeId(document, regionId)
-         if (!isTypedOnPage(nodeId)) return false
+         if (!takesCaret(nodeId)) return false
          const point = pagePointOf(event.currentTarget.closest('[data-page-index]'), event.clientX, event.clientY)
          if (point === null) return false
          const textOf = (node: string, key: string): string | null => modelFieldOf(shownDocument, node, key)?.text ?? null
@@ -377,7 +401,7 @@ export function useTypstTextEditing({ scrollRef, mode, shownResult, shownDocumen
          }
          return true
       },
-      isTextRegion: regionId => isTypedOnPage(regionNodeId(document, regionId)),
+      isTextRegion: regionId => takesCaret(regionNodeId(document, regionId)),
       takeClick: () => {
          const isTaken = isClickTakenRef.current
          isClickTakenRef.current = false

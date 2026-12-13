@@ -1,8 +1,9 @@
 /*
- * Bold and italic on text typed on the page. A toggle over a range turns the mark on when some of its text lacks it,
+ * Bold, italic and links on text typed on the page. A toggle over a range turns the mark on when some of its text lacks it,
  * else off, and leaves every chip as it is: a chip keeps the marks it prints its value with. With a collapsed caret
  * nothing in the model changes; the mark is held as pending, for the text typed next at the caret, and only while it
- * differs from what that text would take anyway (the marks of the character before the caret).
+ * differs from what that text would take anyway (the marks of the character before the caret). A link is set or
+ * cleared over a range of text, never on a chip.
  */
 
 // -- Utils Imports --
@@ -18,6 +19,13 @@ import type { NodeId, OperationResult, TypstDocument } from './types'
 // #########
 
 export type TextMark = 'bold' | 'italic'
+
+/** A link's text in a field: where it starts and ends and where it points. */
+export interface LinkExtent {
+   start: number
+   end:   number
+   href:  string
+}
 
 /** The marks the text typed next at a collapsed caret takes, each only where it differs from the caret's own. */
 export type PendingMarks = Partial<Record<TextMark, boolean>>
@@ -50,9 +58,65 @@ function markRange(content: InlineContent, start: number, end: number, marks: Pe
    return mergeRuns([...sliceContent(content, 0, start), ...inside, ...sliceContent(content, end, contentLength(content))])
 }
 
+/** A link is an address with a scheme, a page anchor or a path; anything else is read as a web address. */
+const HAS_TARGET_SCHEME = /^([a-z][a-z0-9+.-]*:|#|\/)/i
+
 // ##############
 // # PUBLIC API #
 // ##############
+
+/** The address a link editor's text stands for: trimmed, a web address given bare takes https://. Null when blank or
+ *  holding a space, which no address does. */
+export function linkTargetOf(input: string): string | null {
+   const trimmed = input.trim()
+   if (trimmed === '' || /\s/.test(trimmed)) return null
+   return HAS_TARGET_SCHEME.test(trimmed) ? trimmed : `https://${trimmed}`
+}
+
+/** Whether [start, end) holds text a link can take: some character that is not a chip. */
+export function isLinkableRange(content: InlineContent, start: number, end: number): boolean {
+   return isValidRange(content, start, end) && !sliceContent(content, start, end).every(isChip)
+}
+
+/** The address of the first link in the text of [start, end), or null when none of it is linked. */
+export function linkInRange(content: InlineContent, start: number, end: number): string | null {
+   if (!isValidRange(content, start, end)) return null
+   return sliceContent(content, start, end).find(run => !isChip(run) && run.link !== undefined)?.link ?? null
+}
+
+/** The link the caret stands in or at the end of, widened over the neighbouring runs that point to the same address
+ *  (a link with a bold word is several runs); null when the character before `offset` is not linked text. */
+export function linkExtentAt(content: InlineContent, offset: number): LinkExtent | null {
+   const spans: { run: InlineRun; start: number; end: number }[] = []
+   let runStart = 0
+   for (const run of content) {
+      spans.push({ run, start: runStart, end: runStart + run.text.length })
+      runStart += run.text.length
+   }
+   const isLinked = (index: number, href: string): boolean => !isChip(spans[index].run) && spans[index].run.link === href
+   const hit = spans.findIndex(span => !isChip(span.run) && span.run.link !== undefined && offset > span.start && offset <= span.end)
+   if (hit < 0) return null
+   const href = spans[hit].run.link as string
+   let first = hit
+   let last = hit
+   while (first > 0 && isLinked(first - 1, href)) first -= 1
+   while (last < spans.length - 1 && isLinked(last + 1, href)) last += 1
+   return { start: spans[first].start, end: spans[last].end, href }
+}
+
+/** Links the text of [start, end) to `href`, or clears its links when `href` is null. Chips stay as they are. Refused
+ *  on the title, a plain-text field, an empty range, a range outside the text and a range holding only chips. */
+export function setTextLink(document: TypstDocument, nodeId: NodeId, field: TextFieldRef, start: number, end: number, href: string | null): OperationResult {
+   return editRichText(document, nodeId, field, content => {
+      if (!isLinkableRange(content, start, end)) return null
+      const inside = sliceContent(content, start, end).map(run => {
+         if (isChip(run) || run.link === (href ?? undefined)) return run
+         const { link: _previous, ...rest } = run
+         return href === null ? rest : { ...rest, link: href }
+      })
+      return mergeRuns([...sliceContent(content, 0, start), ...inside, ...sliceContent(content, end, contentLength(content))])
+   })
+}
 
 /** Whether every character of [start, end) that is not a chip carries the mark; false when only chips sit there. */
 export function hasMarkThroughout(content: InlineContent, start: number, end: number, mark: TextMark): boolean {
