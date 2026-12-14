@@ -1,5 +1,21 @@
-@import url('https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;600&family=Inter:wght@400;500;600;700&display=swap');
 @import "tailwindcss";
+
+/* The chrome's fonts are the variable files the Typst compiler and the HTML export also use, so the app
+   draws the same glyphs offline. Upright only: italic is synthesized, as in the export. */
+@font-face {
+  font-family: 'Inter';
+  font-style: normal;
+  font-weight: 100 900;
+  font-display: block;
+  src: url('../src-tauri/fonts/Inter[opsz,wght].ttf') format('truetype');
+}
+@font-face {
+  font-family: 'JetBrains Mono';
+  font-style: normal;
+  font-weight: 100 800;
+  font-display: block;
+  src: url('../src-tauri/fonts/JetBrainsMono[wght].ttf') format('truetype');
+}
 
 /* ##############################################################################
    react-piqua-color theme mapping
@@ -393,6 +409,7 @@ html[data-theme="light"][data-band="mono"] {
     color: var(--color-text);
     font-family: var(--font-sans);
     font-size: 14px;
+    font-optical-sizing: none;
     -webkit-font-smoothing: antialiased;
   }
   #root {
