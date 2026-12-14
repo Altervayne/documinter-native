@@ -1,10 +1,13 @@
 /*
- * The keys that leave a text field for another while text is typed on the page. An arrow at the edge of its field goes
- * to the neighbouring field in reading order (an image on the way is selected, and the next arrow goes past it), and
- * Tab and Shift+Tab walk the fields the document's density level names. It runs before the caret's own keys and takes
- * only what they would leave unmoved. The field to go to comes from the document's order, so a field on a page whose
- * fields the shown compile did not walk is entered all the same: its page is asked for (fieldPages.ts), the caret is
- * drawn there once the compile bringing it lands, and the field is scrolled into view when it is off screen.
+ * The keys that leave a text field for another while text is typed on the page, in content mode and in template mode
+ * over the fields each types. Left and Right at the edge of a field go to the neighbouring field in reading order (an
+ * image on the way is selected, and the next arrow goes past it); Up and Down at its first or last line go to the
+ * field printed nearest above or below, at the x the run of them aims for (verticalCrossing.ts). Tab and Shift+Tab
+ * walk the fields the document's density level names (in template mode, every field of the template), except in a
+ * list item, whose Tab indents it (the structure keys). It runs before the caret's own keys and takes only what they would leave unmoved. The field to go to comes
+ * from the document's order, so a field on a page whose fields the shown compile did not walk is entered all the
+ * same: its page is asked for (fieldPages.ts), the caret is drawn there once the compile bringing it lands, and the
+ * field is scrolled into view when it is off screen.
  */
 
 // -- React Imports --
@@ -19,7 +22,8 @@ import { densityOf } from '../lib/typst/model/density'
 import { noteCrossingPage } from '../lib/typst/fieldPages'
 import { geometryKeyOf, modelFieldOf } from '../lib/typst/pageTextField'
 import { caretRectAt, printingOfCaret, rebaseBetween } from '../lib/typst/textGeometry'
-import { readingOrder, stopIndexOf, tabLanding, tabTarget, type FieldStop } from '../lib/typst/typableFields'
+import { readingOrder, stopIndexOf, tabLanding, tabTarget, type FieldStop, type ReadingStop } from '../lib/typst/typableFields'
+import { verticalNeighbour } from '../lib/typst/verticalCrossing'
 
 // -- Type Imports --
 import type { ClickRegion, FieldGeometry, TypstPreviewResult } from '../lib/typst/compilePreview'
@@ -122,6 +126,8 @@ export function revealPageBox(scroller: HTMLElement, box: PageBox): void {
 export function useTypstFieldCrossing({ text, mode, shownResult, shownDocument, documentKey }: FieldCrossingOptions): (event: KeyboardEvent<HTMLElement>) => boolean {
    const editing = useTypstEditing()
    const { document } = editing
+   // Template mode crosses the fields of the template it edits.
+   const templateId = mode === 'template' ? editing.templateMode : null
 
    /** Enters a field. Without a printing in the shown compile, the field's node box gives its page, whose fields are
     *  asked for. */
@@ -146,11 +152,16 @@ export function useTypstFieldCrossing({ text, mode, shownResult, shownDocument, 
       return true
    }
 
-   /** The neighbouring stop in reading order, entered or (an image) selected. */
+   /** The neighbouring stop, entered or (an image) selected: in reading order, or printed nearest above or below for a
+    *  vertical crossing that leaves from a line. */
    function crossTo(fromNodeId: NodeId, from: TypstTextEditing | null, crossing: CaretCrossing, surface: HTMLElement): boolean {
-      const order = readingOrder(document, shownResult?.textGeometry ?? [])
+      const pages = shownResult?.textGeometry ?? []
+      const order = readingOrder(document, pages, mode, templateId)
       const index = from === null ? order.findIndex(stop => stop.nodeId === fromNodeId && stop.kind === 'image') : stopIndexOf(order, from)
-      const next = index === -1 ? undefined : order[index + crossing.step]
+      const { line, goalX } = crossing
+      let next: ReadingStop | undefined
+      if (index !== -1 && line !== undefined && goalX !== null) next = verticalNeighbour(document, order, index, line, goalX, crossing.step, pages, shownResult?.clickMap ?? [])
+      else if (index !== -1) next = order[index + crossing.step]
       if (next === undefined) return false
       if (next.kind === 'image') {
          editing.select(next.nodeId)
@@ -164,7 +175,6 @@ export function useTypstFieldCrossing({ text, mode, shownResult, shownDocument, 
    }
 
    return event => {
-      if (mode !== 'content') return false
       const surface = event.currentTarget
       const edited = text.field
       if (edited === null) {
@@ -176,8 +186,9 @@ export function useTypstFieldCrossing({ text, mode, shownResult, shownDocument, 
       }
       const tabStep = tabStepOf(event)
       if (tabStep !== null) {
+         if (edited.target.field.kind === 'listItem') return false
          event.preventDefault()
-         const stop = tabTarget(document, densityOf(document), shownResult?.textGeometry ?? [], edited.target, tabStep)
+         const stop = tabTarget(document, densityOf(document), shownResult?.textGeometry ?? [], edited.target, tabStep, mode, templateId)
          if (stop !== null) {
             const end = tabLanding(stop) === 'select' ? Number.POSITIVE_INFINITY : 0
             enter(stop, landing => ({ anchor: 0, caret: { offset: Math.min(end, landing.field.modelText.length), prefersEnd: false, goalX: null } }), 1, surface)

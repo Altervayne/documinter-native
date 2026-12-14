@@ -1,6 +1,8 @@
 /*
- * Enter, and Backspace or Delete at a field's edge, while text is typed on the page (textStructure.ts). A split or a
- * join is one undo step of its own, never merged with the typing around it; the caret goes to the start of the new
+ * Enter, Backspace or Delete at a field's edge, and Tab in a list item, while text is typed on the page
+ * (textStructure.ts, listIndent.ts). Tab takes a list item one level in and Shift+Tab one level out, the caret kept
+ * at its offset in the item; an item that cannot go leaves the key doing nothing. A split, a join or an indent is one
+ * undo step of its own, never merged with the typing around it; the caret goes to the start of the new
  * field or to the seam, drawn once the shown compile places it, and the caret state is marked structural so no echo
  * of the field it left stands. A neighbour holding no typed text is selected by the first press and deleted by the
  * second, the caret then back where it was. A block a join may not take (rules, a data binding, a quote's source) is
@@ -21,7 +23,9 @@ import { nodeOperationsOf } from './useTypstNodeOperations'
 import { historyCaretOf, liveFieldOf, resolvedCaretState, type EditedField, type TextCaretState, type TextCaretStore } from './useTypstTextEditing'
 
 // -- Utils Imports --
+import { tabStepOf } from '../lib/typst/caretNavigation'
 import { canDelete } from '../lib/typst/editPermissions'
+import { canIndentItem, indentItem } from '../lib/typst/model/listIndent'
 import { linkText } from '../lib/typst/model/textEdits'
 import { joinWithNext, joinWithPrevious, splitTextField, type FieldAt, type JoinOutcome, type StructureEdit, type TextSpot } from '../lib/typst/model/textStructure'
 import { TYPST_STRUCTURE_UNDO_KIND } from '../lib/typst/model/undoKinds'
@@ -151,6 +155,20 @@ export function useTypstTextStructureKeys({ store, field, inputRef }: TextStruct
       else if (fresh.kind === 'caret') land(editing, store, state, live.target, fresh.caret)
    }
 
+   /** Tab (`step` 1) or Shift+Tab (`step` -1) in a list item: the item one level in or out, the caret where it was. */
+   function indentAtCaret(shown: EditedField, step: 1 | -1): void {
+      const live = liveFieldOf(shown, store.get())
+      const { nodeId, field: ref } = live.target
+      if (ref.kind !== 'listItem' || !canIndentItem(editing.document, nodeId, ref.itemId, step)) return
+      const state = resolvedCaretState(live, store.get())
+      const touched = editing.commit(TYPST_STRUCTURE_UNDO_KIND, document => indentItem(document, nodeId, ref.itemId, step), {
+         coalesce: false, caret: historyCaretOf(live, store.get()),
+      })
+      if (touched.length === 0) return
+      const { anchor, caret } = state.selection
+      store.set({ target: live.target, selection: { anchor, caret: { ...caret, goalX: null } }, page: state.page, serial: state.serial + 1, isStructural: true })
+   }
+
    /** The second press on a primed neighbour: it goes, and the caret returns to the edge it left. */
    function deletePrimed(event: KeyboardEvent<HTMLElement>, neighbour: PrimedNeighbour): boolean {
       const mode = canvasModeOf(editing.templateMode)
@@ -173,6 +191,12 @@ export function useTypstTextStructureKeys({ store, field, inputRef }: TextStruct
          if (primed === null || editing.selectedId !== primed.nodeId || !isEdgeDeleteKey(event) || event.ctrlKey) return false
          if (!event.repeat) return deletePrimed(event, primed)
          event.preventDefault()
+         return true
+      }
+      const tabStep = tabStepOf(event)
+      if (tabStep !== null && field.target.field.kind === 'listItem') {
+         event.preventDefault()
+         indentAtCaret(field, tabStep)
          return true
       }
       if (event.key === 'Enter') {

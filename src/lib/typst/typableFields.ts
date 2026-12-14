@@ -12,6 +12,7 @@ import { sameCopy } from './copyRegions'
 import { canEditContent } from './editPermissions'
 import { findNode, walkDocument } from './model/nodeIndex'
 import { rowBindingAt } from './model/pressScope'
+import { holdsTemplate } from './model/repeatPlacement'
 import { isSlot } from './model/slotSetting'
 import { geometryKeyOf } from './pageTextField'
 import { printingsIn } from './textGeometry'
@@ -24,7 +25,7 @@ import type { FieldGeometry } from './compilePreview'
 import type { CopyTrail } from './copyRegions'
 import type { CanvasMode } from './editPermissions'
 import type { TextFieldRef } from './model/textEdits'
-import type { BlockNode, FlowNode, LeafType, NodeId, TypstDocument } from './model/types'
+import type { BlockNode, FlowNode, GridNode, LeafType, NodeId, TypstDocument } from './model/types'
 
 // #########
 // # TYPES #
@@ -40,6 +41,8 @@ export interface FieldStop {
    print?:   number
    isSlot:   boolean
    isInList: boolean
+   /** Text of the page template (a band or a page item) rather than of the main flow. */
+   isTemplate: boolean
 }
 
 /** An image of the flow: the caret never enters it, an arrow selects it. */
@@ -85,13 +88,24 @@ function typableLeaf(document: TypstDocument, nodeId: NodeId, mode: CanvasMode):
 }
 
 /** Where a printing of a field starts: its page, then the top of its first line, then its left edge; with its copy
- *  and which of the copy's printings it is. */
+ *  and which of the copy's printings it is. `cells` holds, for each grid around the field (outermost first), the top
+ *  of its row and the left of its cell, read before `top` and `left`. */
 interface PrintingKey {
    page:  number
    top:   number
    left:  number
    copy:  CopyTrail | null
    print: number
+   cells: number[]
+}
+
+/** A grid cell around a node: the grid, the cell, the cell's row, and how much of a copy trail names the grid's own
+ *  copy (the repeats around it, and the grid itself when it repeats its row). */
+interface GridPlace {
+   gridId:    NodeId
+   cellId:    NodeId
+   row:       number
+   copyDepth: number
 }
 
 const REGION_RANK: Readonly<Record<string, number>> = { header: 0, items: 1, footer: 2 }
@@ -168,12 +182,53 @@ export function startFieldOf(document: TypstDocument, nodeId: NodeId, mode: Canv
 // # READING ORDER #
 // ##################
 
-function fieldStop(node: FlowNode, field: TextFieldRef): FieldStop {
-   return { kind: 'field', nodeId: node.id, field, copy: null, isSlot: isSlot(node), isInList: field.kind === 'listItem' }
+function fieldStop(node: FlowNode, field: TextFieldRef, isTemplate: boolean): FieldStop {
+   return { kind: 'field', nodeId: node.id, field, copy: null, isSlot: isSlot(node), isInList: field.kind === 'listItem', isTemplate }
+}
+
+/** The row of each cell of a grid, by the cell's index: cells fill the rows left to right, a span taking its columns
+ *  in the rows it covers. */
+function gridRowsOf(grid: GridNode): number[] {
+   const columns = Math.max(1, grid.columns.length)
+   const taken = new Set<string>()
+   const rows: number[] = []
+   let slot = 0
+   for (const cell of grid.cells) {
+      while (taken.has(`${Math.floor(slot / columns)}:${slot % columns}`)) slot += 1
+      const row = Math.floor(slot / columns)
+      const column = slot % columns
+      for (let down = 0; down < (cell.rowSpan ?? 1); down += 1) {
+         for (let across = 0; across < Math.min(cell.colSpan ?? 1, columns - column); across += 1) taken.add(`${row + down}:${column + across}`)
+      }
+      rows.push(row)
+   }
+   return rows
+}
+
+/** The grid cells around each node held in one, outermost first. */
+function gridPlacesOf(document: TypstDocument): Map<NodeId, GridPlace[]> {
+   const cells = new Map<NodeId, GridPlace>()
+   const places = new Map<NodeId, GridPlace[]>()
+   walkDocument(document, ({ node, ancestors }) => {
+      if (node.kind === 'grid') {
+         const rows = gridRowsOf(node)
+         const copyDepth = [...ancestors, node.id].filter(id => {
+            const holder = findNode(document, id)?.node
+            return holder !== undefined && holdsTemplate(holder)
+         }).length
+         node.cells.forEach((cell, index) => cells.set(cell.id, { gridId: node.id, cellId: cell.id, row: rows[index] ?? 0, copyDepth }))
+      }
+      const around = ancestors.flatMap(id => {
+         const place = cells.get(id)
+         return place === undefined ? [] : [place]
+      })
+      if (around.length > 0) places.set(node.id, around)
+   })
+   return places
 }
 
 /** Every printing of each field the compile placed, by node and field key, in page order. */
-function printingKeys(pages: readonly FieldGeometry[]): Map<string, PrintingKey[]> {
+function printingKeys(pages: readonly FieldGeometry[], document: TypstDocument): Map<string, PrintingKey[]> {
    const groups = new Map<string, FieldGeometry[]>()
    for (const geometry of pages) {
       const identity = `${geometry.node}\u0000${geometry.field}`
@@ -188,11 +243,12 @@ function printingKeys(pages: readonly FieldGeometry[]): Map<string, PrintingKey[
          const first = printing[0]
          const line = first.lines[0]
          const copy = first.copy ?? null
-         printed.push({ page: first.page, top: line?.top ?? 0, left: line?.clusters[0]?.[2] ?? 0, copy, print: printed.filter(key => sameCopy(key.copy, copy)).length })
+         printed.push({ page: first.page, top: line?.top ?? 0, left: line?.clusters[0]?.[2] ?? 0, copy, print: printed.filter(key => sameCopy(key.copy, copy)).length, cells: [] })
       }
       keys.set(identity, printed)
    }
    levelCellRows(keys)
+   levelGridRows(keys, gridPlacesOf(document))
    return keys
 }
 
@@ -219,8 +275,44 @@ function levelCellRows(keys: Map<string, PrintingKey[]>): void {
    }
 }
 
+/** The fields in grid cells read row by row and cell by cell whatever the height of the text in each: each printing
+ *  takes, for every grid around it, its row's topmost top and its cell's leftmost left on that page in that copy. */
+function levelGridRows(keys: Map<string, PrintingKey[]>, places: ReadonlyMap<NodeId, GridPlace[]>): void {
+   const rowTops = new Map<string, number>()
+   const cellLefts = new Map<string, number>()
+   const scopeOf = (place: GridPlace, key: PrintingKey): string => [key.page, key.copy?.slice(0, place.copyDepth).join('.') ?? ''].join('\u0000')
+   const rowOf = (place: GridPlace, key: PrintingKey): string => [place.gridId, place.row, scopeOf(place, key)].join('\u0000')
+   const cellOf = (place: GridPlace, key: PrintingKey): string => [place.cellId, scopeOf(place, key)].join('\u0000')
+   const placesOf = (identity: string): GridPlace[] => places.get(identity.split('\u0000')[0]) ?? []
+   for (const [identity, printed] of keys) {
+      for (const key of printed) {
+         for (const place of placesOf(identity)) {
+            const row = rowOf(place, key)
+            const cell = cellOf(place, key)
+            rowTops.set(row, Math.min(rowTops.get(row) ?? key.top, key.top))
+            cellLefts.set(cell, Math.min(cellLefts.get(cell) ?? key.left, key.left))
+         }
+      }
+   }
+   for (const [identity, printed] of keys) {
+      const around = placesOf(identity)
+      if (around.length === 0) continue
+      keys.set(identity, printed.map(key => ({
+         ...key,
+         cells: around.flatMap(place => [rowTops.get(rowOf(place, key)) ?? key.top, cellLefts.get(cellOf(place, key)) ?? key.left]),
+      })))
+   }
+}
+
 function comparePrintings(first: PrintingKey, second: PrintingKey): number {
-   return (first.page - second.page) || (first.top - second.top) || (first.left - second.left)
+   if (first.page !== second.page) return first.page - second.page
+   const firstPath = [...first.cells, first.top, first.left]
+   const secondPath = [...second.cells, second.top, second.left]
+   for (let index = 0; index < Math.min(firstPath.length, secondPath.length); index += 1) {
+      const difference = firstPath[index] - secondPath[index]
+      if (difference !== 0) return difference
+   }
+   return 0
 }
 
 /** The printings a stop is read at: every print of a repeated row's cell, else the first printing in each copy. */
@@ -231,13 +323,15 @@ function printingsOfStop(stop: FieldStop, keys: ReadonlyMap<string, PrintingKey[
    return printed.filter((candidate, index) => printed.findIndex(other => sameCopy(other.copy, candidate.copy)) === index)
 }
 
-/** The stops in the model's order: the template's slots by region and place, then the flow as it reads. */
-function modelOrder(document: TypstDocument): ReadingStop[] {
+/** The stops in the model's order: the template's fields by region and place, then the flow as it reads. With
+ *  `templateId`, only the fields of that page template. */
+function modelOrder(document: TypstDocument, mode: CanvasMode, templateId: NodeId | null): ReadingStop[] {
    const template: { stops: FieldStop[]; rank: number; dy: number; dx: number }[] = []
    const flow: ReadingStop[] = []
    walkDocument(document, ({ node, region, ancestors }) => {
       if (node.kind !== 'block' && node.kind !== 'title') return
-      const stops = typableFieldsOf(document, node.id, 'content').map(field => fieldStop(node, field))
+      if (templateId !== null && (region === 'flow' || ancestors[0] !== templateId)) return
+      const stops = typableFieldsOf(document, node.id, mode).map(field => fieldStop(node, field, region !== 'flow'))
       if (region !== 'flow') {
          if (stops.length === 0) return
          const holder = ancestors.map(id => findNode(document, id)?.node).findLast(candidate => candidate?.kind === 'placed')
@@ -249,7 +343,7 @@ function modelOrder(document: TypstDocument): ReadingStop[] {
          return
       }
       const isHeld = ancestors.some(id => IMAGE_HOLDER_KINDS.has(findNode(document, id)?.node.kind ?? ''))
-      if (node.kind === 'block' && node.type === 'image' && !isHeld) flow.push({ kind: 'image', nodeId: node.id })
+      if (mode === 'content' && node.kind === 'block' && node.type === 'image' && !isHeld) flow.push({ kind: 'image', nodeId: node.id })
    })
    const placed = template
       .map((entry, index) => ({ entry, index }))
@@ -258,15 +352,16 @@ function modelOrder(document: TypstDocument): ReadingStop[] {
 }
 
 /**
- * Every print of a field the caret can stand in, and every image of the flow, in the order a page reads: by the page
- * and the top of each printing in `pages` (the shown compile's text geometry), so fields on other pages, template
- * slots and the copies of a repeat fall where they print. A field the compile has not printed (an empty field) keeps
- * its place in the model's order, after the stops of the one before it.
+ * Every print of a field the caret can stand in in `mode`, and in content mode every image of the flow, in the order
+ * a page reads: by the page and the top of each printing in `pages` (the shown compile's text geometry), so fields on
+ * other pages, template slots and the copies of a repeat fall where they print, and a grid's cells read row by row. A
+ * field the compile has not printed (an empty field) keeps its place in the model's order, after the stops of the one
+ * before it. With `templateId`, only the fields of that page template (the one template mode edits).
  */
-export function readingOrder(document: TypstDocument, pages: readonly FieldGeometry[]): ReadingStop[] {
-   const model = modelOrder(document)
+export function readingOrder(document: TypstDocument, pages: readonly FieldGeometry[], mode: CanvasMode = 'content', templateId: NodeId | null = null): ReadingStop[] {
+   const model = modelOrder(document, mode, templateId)
    if (pages.length === 0) return model
-   const keys = printingKeys(pages)
+   const keys = printingKeys(pages, document)
    const printed = model.flatMap((stop, index) => {
       if (stop.kind !== 'field') return []
       const isRepeated = isRepeatedCell(document, stop.nodeId, stop.field)
@@ -296,18 +391,25 @@ export interface StopPlace {
    print?: number
 }
 
-/** The fields a Tab visits at a level, in order. Focused: every typable field, images skipped. Standard and Pro: the
- *  slots only, a list slot at its first item, and every cell of the table `within` (the one the caret is in) in the
- *  caret's copy. */
-export function tabOrder(document: TypstDocument, level: CatalogDensity, pages: readonly FieldGeometry[], within?: StopPlace): FieldStop[] {
-   const fields = readingOrder(document, pages).filter(isFieldStop)
-   if (level === 'focused') return fields
+/** The stops of `fields` a Tab visits. In template mode: every one. Focused: the slots and the text of the flow, not
+ *  the fixed text of page items. Standard and Pro: the slots only, a list slot at its first item, and every cell of
+ *  the table `within` (the one the caret is in) in the caret's copy. */
+function tabStopsOf(fields: readonly FieldStop[], level: CatalogDensity, mode: CanvasMode, within?: StopPlace): FieldStop[] {
+   if (mode === 'template') return [...fields]
+   if (level === 'focused') return fields.filter(stop => stop.isSlot || !stop.isTemplate)
    const isFirstOfList = (stop: FieldStop, index: number): boolean => {
       const previous = fields[index - 1]
       return !(previous?.nodeId === stop.nodeId && sameCopy(previous.copy, stop.copy))
    }
    const isWithin = (stop: FieldStop): boolean => within !== undefined && stop.nodeId === within.nodeId && sameCopy(stop.copy, within.copy ?? null) && isCellField(stop.field)
    return fields.filter((stop, index) => (stop.isSlot && (!stop.isInList || isFirstOfList(stop, index))) || isWithin(stop))
+}
+
+/** The fields a Tab visits at a level in a mode, in reading order (`tabStopsOf`); `templateId` as `readingOrder`. */
+export function tabOrder(
+   document: TypstDocument, level: CatalogDensity, pages: readonly FieldGeometry[], within?: StopPlace, mode: CanvasMode = 'content', templateId: NodeId | null = null,
+): FieldStop[] {
+   return tabStopsOf(readingOrder(document, pages, mode, templateId).filter(isFieldStop), level, mode, within)
 }
 
 /** The index of the stop the caret stands at: the stop of its copy and print, else the field's first stop. */
@@ -319,21 +421,32 @@ export function stopIndexOf(stops: readonly ReadingStop[], place: StopPlace): nu
 
 /**
  * Where Tab (or Shift+Tab, `step` -1) goes from a field, wrapping at the ends; null when Tab does nothing there. In
- * Standard and Pro that is a paragraph, a heading, a callout, a quote that is no slot and any list item: Tab keeps
- * its own meaning in a list, which 5b gives (an indent), and nothing until then. A cell always has a Tab: the next cell
- * in row order, then the field after the table.
+ * content mode at Standard and Pro that is a paragraph, a heading, a callout, a quote that is no slot and any list
+ * item (a list item's Tab indents it, outside this order). A cell always has a Tab: the next cell in row order, then
+ * the field after the table. From a field Tab does not visit (the fixed text of a page item in Focused), it goes to
+ * the next stop after it in reading order. `templateId` as `readingOrder`.
  */
 export function tabTarget(
    document: TypstDocument, level: CatalogDensity, pages: readonly FieldGeometry[], from: StopPlace, step: 1 | -1,
+   mode: CanvasMode = 'content', templateId: NodeId | null = null,
 ): FieldStop | null {
    const node = findNode(document, from.nodeId)?.node
    if (node === undefined || node.kind !== 'block') return null
    const isCell = isCellField(from.field)
-   if (level !== 'focused' && !isCell && (!isSlot(node) || from.field.kind === 'listItem')) return null
-   const order = tabOrder(document, level, pages, isCell ? from : undefined)
+   if (mode === 'content' && level !== 'focused' && !isCell && (!isSlot(node) || from.field.kind === 'listItem')) return null
+   const fields = readingOrder(document, pages, mode, templateId).filter(isFieldStop)
+   const order = tabStopsOf(fields, level, mode, isCell ? from : undefined)
+   if (order.length === 0) return null
    const index = stopIndexOf(order, from)
-   if (index === -1) return null
-   return order[(index + step + order.length) % order.length]
+   if (index !== -1) return order[(index + step + order.length) % order.length]
+   const at = stopIndexOf(fields, from)
+   if (at === -1) return null
+   const visited = new Set(order)
+   for (let distance = 1; distance <= fields.length; distance += 1) {
+      const stop = fields[(at + step * distance + fields.length * distance) % fields.length]
+      if (visited.has(stop)) return stop
+   }
+   return null
 }
 
 /** A slot or a cell lands with its text selected, any other field with the caret at its start. */

@@ -264,7 +264,7 @@ function leaveItem(document: TypstDocument, node: BlockNode, parent: ParentRef, 
 }
 
 /** The items with the siblings after `itemId` moved under it, so stepping it out keeps them after it. */
-function withFollowersAdopted(items: ListItem[], itemId: string): ListItem[] {
+export function withFollowersAdopted(items: ListItem[], itemId: string): ListItem[] {
    const index = items.findIndex(item => item.id === itemId)
    if (index === -1) return items.map(item => ({ ...item, children: withFollowersAdopted(item.children, itemId) }))
    const item = items[index]

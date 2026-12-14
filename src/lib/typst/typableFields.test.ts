@@ -310,6 +310,29 @@ describe('readingOrder', () => {
       expect(order.indexOf('flow-image')).toBe(order.indexOf('paragraph') + 1)
    })
 
+   it('reads a grid row by row, each cell whole, whatever the height of the text in its cells', () => {
+      const text = (id: string): FlowNode => ({ kind: 'block', id, type: 'p', richText: [{ text: id }] })
+      const base = walkedDocument()
+      const document: TypstDocument = {
+         ...base,
+         flow: [{
+            kind: 'grid', id: 'rows', columns: [{ kind: 'fr', value: 1 }, { kind: 'fr', value: 1 }],
+            cells: [
+               { id: 'cell-a', body: [text('a1'), text('a2')] }, { id: 'cell-b', body: [text('b1'), text('b2')] },
+               { id: 'cell-c', body: [text('c1')] }, { id: 'cell-d', body: [text('d1')] },
+            ],
+         }],
+      }
+      const at = (nodeId: string, top: number, left: number): FieldGeometry => {
+         const geometry = bodyGeometry(document, nodeId, 0, top)
+         return { ...geometry, lines: geometry.lines.map(line => ({ ...line, clusters: [[0, 1, left, 5]] })) }
+      }
+      // The right cell's second paragraph prints above the left cell's second one, and the second row's right cell a
+      // little higher than its left.
+      const pages = [at('a1', 100, 10), at('a2', 130, 12), at('b1', 100.5, 200), at('b2', 115, 200), at('c1', 150.4, 10), at('d1', 150, 200)]
+      expect(labels(readingOrder(document, pages)).filter(label => /^[a-d]\d$/.test(label))).toEqual(['a1', 'a2', 'b1', 'b2', 'c1', 'd1'])
+   })
+
    it('carries the copy of a repeat a field first prints in', () => {
       const document = walkedDocument()
       const geometry: FieldGeometry = { ...bodyGeometry(document, 'slot', 0, 10), copy: [2] }
@@ -318,9 +341,9 @@ describe('readingOrder', () => {
 })
 
 describe('tabOrder', () => {
-   it('walks every typable field in Focused, images skipped', () => {
+   it('walks the slots and the flow\'s text in Focused, images and the fixed text of page items skipped', () => {
       expect(labels(tabOrder(walkedDocument(), 'focused', []))).toEqual([
-         'stamp-text', 'locked-slot', 'footer-slot', 'title', 'heading', 'paragraph', 'cell-text', 'list-a', 'list-a-1', 'placed-text', ...TABLE_STOPS, 'slot', 'quote', 'quote/source', 'bare-quote', 'bare-quote/source',
+         'locked-slot', 'footer-slot', 'title', 'heading', 'paragraph', 'cell-text', 'list-a', 'list-a-1', 'placed-text', ...TABLE_STOPS, 'slot', 'quote', 'quote/source', 'bare-quote', 'bare-quote/source',
          'callout', 'check-a', 'repeat-text', 'skill-a', 'skill-b',
       ])
    })
@@ -347,8 +370,28 @@ describe('tabTarget', () => {
       expect(tabTarget(document, 'focused', [], paragraph, 1)).toMatchObject({ nodeId: 'cell-text' })
       expect(tabTarget(document, 'focused', [], paragraph, -1)).toMatchObject({ nodeId: 'heading' })
       expect(tabTarget(document, 'focused', [], { nodeId: 'gone', field: { kind: 'richText' } }, 1)).toBeNull()
-      expect(tabTarget(document, 'focused', [], { nodeId: 'list-slot', field: { kind: 'listItem', itemId: 'skill-b' } }, 1)).toMatchObject({ nodeId: 'stamp-text' })
-      expect(tabTarget(document, 'focused', [], { nodeId: 'stamp-text', field: { kind: 'richText' } }, -1)).toMatchObject({ nodeId: 'list-slot', field: { itemId: 'skill-b' } })
+      expect(tabTarget(document, 'focused', [], { nodeId: 'list-slot', field: { kind: 'listItem', itemId: 'skill-b' } }, 1)).toMatchObject({ nodeId: 'locked-slot' })
+      expect(tabTarget(document, 'focused', [], { nodeId: 'locked-slot', field: { kind: 'richText' } }, -1)).toMatchObject({ nodeId: 'list-slot', field: { itemId: 'skill-b' } })
+   })
+
+   it('goes from the fixed text of a page item in Focused to the stop after it in reading order, and back to the one before', () => {
+      const document = walkedDocument()
+      const stamp = { nodeId: 'stamp-text', field: { kind: 'richText' } } as const
+      expect(tabTarget(document, 'focused', [], stamp, 1)).toMatchObject({ nodeId: 'locked-slot' })
+      expect(tabTarget(document, 'focused', [], stamp, -1)).toMatchObject({ nodeId: 'list-slot', field: { itemId: 'skill-b' } })
+   })
+
+   it('walks every typable field of the page template in template mode, whatever the level, and none of the flow', () => {
+      const document = walkedDocument()
+      for (const level of ['focused', 'standard', 'pro'] as const) {
+         expect(labels(tabOrder(document, level, [], undefined, 'template', document.masters[0].id)), level).toEqual(['header-text', 'stamp-text', 'locked-slot', 'footer-text', 'footer-slot'])
+      }
+      expect(labels(tabOrder(document, 'standard', [], undefined, 'template'))).toContain('wide-first-header')
+      const header = { nodeId: 'header-text', field: { kind: 'richText' } } as const
+      const masterId = document.masters[0].id
+      expect(tabTarget(document, 'standard', [], header, 1, 'template', masterId)).toMatchObject({ nodeId: 'stamp-text' })
+      expect(tabTarget(document, 'standard', [], header, -1, 'template', masterId)).toMatchObject({ nodeId: 'footer-slot' })
+      expect(tabTarget(document, 'standard', [], { nodeId: 'paragraph', field: { kind: 'richText' } }, 1, 'template', masterId)).toBeNull()
    })
 
    it('moves slot to slot in Standard and Pro, wrapping', () => {

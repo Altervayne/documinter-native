@@ -14,6 +14,7 @@ import { fieldPagesWanted, noteCrossingPage, noteFieldPagesWalked, onFieldPagesM
 import { textCaretView, useTypstTextEditing, type TypstTextEditingControls } from './useTypstTextEditing'
 import { useTypstTextKeys } from './useTypstTextKeys'
 import type { CatalogDensity } from '../lib/typst/blockKinds'
+import type { CanvasMode } from '../lib/typst/editPermissions'
 import type { FieldGeometry, TypstPreviewResult } from '../lib/typst/compilePreview'
 import type { TextFieldRef } from '../lib/typst/model/textEdits'
 import type { FlowNode, OperationResult, TypstDocument } from '../lib/typst/model/types'
@@ -92,10 +93,16 @@ function nearResultOf(document: TypstDocument): TypstPreviewResult {
    }
 }
 
-function Surface({ document, shownResult = resultOf(document) }: { document: TypstDocument; shownResult?: TypstPreviewResult }) {
+interface SurfaceProps {
+   document:     TypstDocument
+   shownResult?: TypstPreviewResult
+   mode?:        CanvasMode
+}
+
+function Surface({ document, shownResult = resultOf(document), mode = 'content' }: SurfaceProps) {
    const editing = useTypstEditing()
-   const text = useTypstTextEditing({ scrollRef, mode: 'content', shownResult, shownDocument: document })
-   const crossKeys = useTypstFieldCrossing({ text, mode: 'content', shownResult, shownDocument: document, documentKey: 'tab' })
+   const text = useTypstTextEditing({ scrollRef, mode, shownResult, shownDocument: document })
+   const crossKeys = useTypstFieldCrossing({ text, mode, shownResult, shownDocument: document, documentKey: 'tab' })
    const textKeys = useTypstTextKeys({ scrollRef, caretKeys: text.caretKeys, crossKeys })
    useEffect(() => {
       stage.editing = editing
@@ -104,7 +111,7 @@ function Surface({ document, shownResult = resultOf(document) }: { document: Typ
    return createElement('div', { ref: scrollRef, 'data-typst-canvas': '', tabIndex: -1, onKeyDown: (event: ReactKeyboardEvent<HTMLDivElement>) => { textKeys(event) } })
 }
 
-function Harness({ document, shownResult }: { document: TypstDocument; shownResult?: TypstPreviewResult }) {
+function Harness({ document, shownResult, mode }: SurfaceProps) {
    const state = useTypstEditingState('tab', document)
    const editing: TypstEditing = {
       ...state,
@@ -119,7 +126,7 @@ function Harness({ document, shownResult }: { document: TypstDocument; shownResu
       showGuides: true,
       setShowGuides: () => {},
    }
-   return createElement(TypstEditingProvider, { value: editing, children: createElement(Surface, { document, shownResult }) })
+   return createElement(TypstEditingProvider, { value: editing, children: createElement(Surface, { document, shownResult, mode }) })
 }
 
 function mount(density: CatalogDensity): void {
@@ -222,6 +229,21 @@ describe('an arrow at the edge of a field', () => {
       press({ key: 'ArrowUp' })
       expect(typedIn()).toBe('second')
       expect(caret()).toMatchObject({ offset: 5, goalX: 10, page: 0 })
+   })
+
+   it('keeps the goal x over a run of Up and Down, inside a field, across fields and onto the next page, until a horizontal move', () => {
+      mount('standard')
+      startTyping('first', 2)
+      press({ key: 'ArrowDown' })
+      expect([typedIn(), caret().offset, caret().goalX]).toEqual(['second', 2, 20])
+      press({ key: 'ArrowDown' })
+      expect([typedIn(), caret().offset, caret().goalX]).toEqual(['second', 7, 20])
+      press({ key: 'ArrowDown' })
+      expect([typedIn(), caret().offset, caret().goalX, caret().page]).toEqual(['third', 2, 20, 1])
+      press({ key: 'ArrowRight' })
+      expect([caret().offset, caret().goalX]).toEqual([3, null])
+      press({ key: 'ArrowUp' })
+      expect([typedIn(), caret().offset, caret().goalX]).toEqual(['second', 8, 25])
    })
 
    it('leaves Shift to extend the selection inside the field', () => {
@@ -456,6 +478,44 @@ describe('the cells of a table', () => {
       expect([typedIn(), caret().offset]).toEqual(['lead', 4])
    })
 
+   it('goes Down to the cell below in the same column, then to the field under the table, and Up back into the column', () => {
+      mountTable('standard')
+      startInCell({ kind: 'tableHeader', column: 1 }, 2)
+      press({ key: 'ArrowDown' })
+      expect([inField()?.field, caret().offset]).toEqual([{ kind: 'tableCell', row: 0, column: 1 }, 2])
+      press({ key: 'ArrowDown' })
+      expect([typedIn(), caret().offset]).toEqual(['tail', 4])
+      press({ key: 'ArrowUp' })
+      expect([inField()?.field, caret().offset]).toEqual([{ kind: 'tableCell', row: 0, column: 1 }, 2])
+      press({ key: 'ArrowUp' })
+      expect([inField()?.field, caret().offset]).toEqual([{ kind: 'tableHeader', column: 1 }, 2])
+      press({ key: 'ArrowUp' })
+      expect([typedIn(), caret().offset]).toEqual(['lead', 4])
+   })
+
+   it('continues the column on the next page when the table breaks there', () => {
+      const shown: TypstDocument = {
+         ...tableDocumentAt('standard'),
+         flow: [{
+            kind: 'block', id: 'grid', type: 'table',
+            richHeaders: [[{ text: 'Item' }], [{ text: 'Price' }]],
+            richRows: [[[{ text: 'Pen' }], [{ text: 'Two euros' }]], [[{ text: 'Ink' }], [{ text: 'Five' }]]],
+         }],
+      }
+      const lines = [
+         cellLine(shown, { kind: 'tableCell', row: 0, column: 0 }, 'Pen', 760, 10),
+         cellLine(shown, { kind: 'tableCell', row: 0, column: 1 }, 'Two euros', 760, 110),
+         { ...cellLine(shown, { kind: 'tableCell', row: 1, column: 0 }, 'Ink', 20, 10), page: 1 },
+         { ...cellLine(shown, { kind: 'tableCell', row: 1, column: 1 }, 'Five', 20, 110), page: 1 },
+      ]
+      act(() => root.render(createElement(Harness, { document: shown, shownResult: { ok: true, pages: NONE, errors: NONE, warnings: NONE, clickMap: NONE, textGeometry: lines } })))
+      startInCell({ kind: 'tableCell', row: 0, column: 1 }, 1)
+      press({ key: 'ArrowDown' })
+      expect([inField()?.field, caret().offset, caret().page]).toEqual([{ kind: 'tableCell', row: 1, column: 1 }, 1, 1])
+      press({ key: 'ArrowUp' })
+      expect([inField()?.field, caret().page]).toEqual([{ kind: 'tableCell', row: 0, column: 1 }, 0])
+   })
+
    it('moves inside a cell first', () => {
       mountTable('standard')
       startInCell({ kind: 'tableCell', row: 0, column: 0 }, 1)
@@ -512,6 +572,33 @@ describe('the copies of a repeat', () => {
       expect(place()).toEqual(['note', [0]])
    })
 
+   it('goes Down and Up within the copy printed in the same column when the copies print side by side', () => {
+      const document = repeatDocument()
+      const at = (geometry: FieldGeometry, copy: number[], left: number): FieldGeometry => ({
+         ...geometry, copy, lines: geometry.lines.map(line => ({ ...line, clusters: line.clusters.map(([start, end, x, advance]) => [start, end, x + left, advance] as [number, number, number, number]) })),
+      })
+      const shownResult: TypstPreviewResult = {
+         ok: true, pages: NONE, errors: NONE, warnings: NONE, clickMap: NONE,
+         textGeometry: [
+            printed(document, 'first', 0, 10, [[0, 11]]),
+            at(printed(document, 'item', 0, 40, [[0, 4]]), [0], 0),
+            at(printed(document, 'item', 0, 40, [[0, 4]]), [1], 300),
+            at(printed(document, 'note', 0, 60, [[0, 4]]), [0], 0),
+            at(printed(document, 'note', 0, 60, [[0, 4]]), [1], 300),
+         ],
+      }
+      act(() => root.render(createElement(Harness, { document, shownResult })))
+      typeIn('item', [1], 1)
+      press({ key: 'ArrowDown' })
+      expect([...place(), caret().offset]).toEqual(['note', [1], 1])
+      press({ key: 'ArrowUp' })
+      press({ key: 'ArrowUp' })
+      expect([...place(), caret().offset]).toEqual(['first', null, 11])
+      typeIn('note', [0], 2)
+      press({ key: 'ArrowUp' })
+      expect([...place(), caret().offset]).toEqual(['item', [0], 2])
+   })
+
    it('crosses with an arrow from the last field of one copy to the first of the next', () => {
       const document = repeatDocument()
       act(() => root.render(createElement(Harness, { document, shownResult: repeatResult(document) })))
@@ -520,5 +607,52 @@ describe('the copies of a repeat', () => {
       expect([...place(), caret().offset]).toEqual(['item', [1], 0])
       press({ key: 'ArrowLeft' })
       expect([...place(), caret().offset]).toEqual(['note', [0], 4])
+   })
+})
+
+// ############
+// # TEMPLATE #
+// ############
+
+describe('template mode', () => {
+   function templateResult(document: TypstDocument): TypstPreviewResult {
+      return {
+         ok: true, pages: NONE, errors: NONE, warnings: NONE, clickMap: NONE,
+         textGeometry: [printed(document, 'header-text', 0, 10, [[0, 7]]), printed(document, 'first', 0, 40, [[0, 11]]), printed(document, 'footer-text', 0, 780, [[0, 4]])],
+      }
+   }
+
+   function mountTemplate(density: CatalogDensity): void {
+      const document = documentAt(density)
+      act(() => root.render(createElement(Harness, { document, shownResult: templateResult(document), mode: 'template' })))
+      act(() => editing().enterTemplate(document.masters[0].id))
+   }
+
+   it('tabs over the fields of the template being edited, at every level, wrapping, and never into the flow', () => {
+      for (const level of ['standard', 'focused'] as const) {
+         mountTemplate(level)
+         startTyping('header-text', 2)
+         press({ key: 'Tab' })
+         expect([typedIn(), caret().offset], level).toEqual(['footer-text', 0])
+         press({ key: 'Tab' })
+         expect(typedIn(), level).toBe('header-text')
+         press({ key: 'Tab', shiftKey: true })
+         expect(typedIn(), level).toBe('footer-text')
+         act(() => root.render(null))
+      }
+   })
+
+   it('crosses the template\'s fields with the arrows, Down to the field printed below whatever the flow holds between', () => {
+      mountTemplate('standard')
+      startTyping('header-text', 7)
+      press({ key: 'ArrowRight' })
+      expect([typedIn(), caret().offset]).toEqual(['footer-text', 0])
+      press({ key: 'ArrowLeft' })
+      expect([typedIn(), caret().offset]).toEqual(['header-text', 7])
+      startTyping('header-text', 2)
+      press({ key: 'ArrowDown' })
+      expect([typedIn(), caret().offset]).toEqual(['footer-text', 2])
+      press({ key: 'ArrowUp' })
+      expect([typedIn(), caret().offset]).toEqual(['header-text', 2])
    })
 })

@@ -177,10 +177,11 @@ describe('the arrows at a field\'s edge', () => {
       expect(crossing('ArrowRight', caretOf(PARAGRAPH.length - 1))).toBeNull()
    })
 
-   it('cross with Up on the first line and Down on the last, carrying the caret\'s x', () => {
+   it('cross with Up on the first line and Down on the last, carrying the caret\'s x and the line it leaves from', () => {
       const place = caretPlace(PRINTING, 5)
       const up = crossing('ArrowUp', caretOf(5))
-      expect(up).toEqual({ step: -1, isVertical: true, goalX: place?.x })
+      const first = PRINTING[0].lines[0]
+      expect(up).toEqual({ step: -1, isVertical: true, goalX: place?.x, line: { page: PRINTING[0].page, top: first.top, height: first.height } })
       const lastLine = caretOf(PARAGRAPH.length)
       expect(crossing('ArrowDown', lastLine)?.step).toBe(1)
       expect(crossing('ArrowUp', lastLine)).toBeNull()

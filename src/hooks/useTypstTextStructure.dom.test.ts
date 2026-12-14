@@ -4,8 +4,9 @@ import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import { act, createElement, createRef, useEffect, useState, type KeyboardEvent as ReactKeyboardEvent, type RefObject } from 'react'
 import { createRoot, type Root } from 'react-dom/client'
 
-import { TypstEditingProvider, useTypstEditing, type TypstEditing, type TypstTextEditing } from '../contexts/TypstEditingContext'
+import { TypstEditingProvider, useTypstEditing, type TypstEditing, type TypstHistoryCaret, type TypstTextEditing } from '../contexts/TypstEditingContext'
 import { useTypstEditingState } from './useTypstEditingState'
+import { useTypstFieldCrossing } from './useTypstFieldCrossing'
 import { useTypstTextEditing, type TextCaretStore } from './useTypstTextEditing'
 import { useTypstTextKeys } from './useTypstTextKeys'
 import { useTypstTextStructureKeys } from './useTypstTextStructure'
@@ -13,11 +14,11 @@ import { FIT_WIDTH } from '../lib/typst/canvasZoom'
 import { flowDocument, imageLeaf, leaf } from '../lib/typst/emitTestDocuments'
 import { findNode } from '../lib/typst/model/nodeIndex'
 import { TypstTextInput } from '../molecules/TypstTextInput'
-import type { InlineContent } from '../types'
+import type { InlineContent, ListItem } from '../types'
 import type { BlockNode, OperationResult, TypstDocument } from '../lib/typst/model/types'
 
-// Enter, Backspace and Delete at a field's edge over a stand-in canvas wired as TypstCanvasEditor wires its keys: the
-// typing keys with the structure keys, the page's text input, on a document with a heading, two paragraphs around an
+// Enter, Backspace and Delete at a field's edge, and Tab in a list item, over a stand-in canvas wired as
+// TypstCanvasEditor wires its keys: the typing keys with the crossing and structure keys, the page's text input, on a document with a heading, two paragraphs around an
 // image, and a slot. jsdom has no EditContext, so the input is the textarea.
 
 declare global {
@@ -46,14 +47,16 @@ interface Stage {
    store:    TextCaretStore | null
    document: TypstDocument | null
    commits:  { undoKind: string; coalesce: boolean | undefined }[]
+   carets:   (TypstHistoryCaret | null | undefined)[]
 }
-const stage: Stage = { editing: null, store: null, document: null, commits: [] }
+const stage: Stage = { editing: null, store: null, document: null, commits: [], carets: [] }
 
 function Canvas() {
    const editing = useTypstEditing()
    const text = useTypstTextEditing({ scrollRef, mode: 'content', shownResult: null, shownDocument: editing.document })
    const structureKeys = useTypstTextStructureKeys(text)
-   const textKeys = useTypstTextKeys({ scrollRef, caretKeys: text.caretKeys, structureKeys })
+   const crossKeys = useTypstFieldCrossing({ text, mode: 'content', shownResult: null, shownDocument: editing.document, documentKey: 'tab' })
+   const textKeys = useTypstTextKeys({ scrollRef, caretKeys: text.caretKeys, crossKeys, structureKeys })
    useEffect(() => {
       stage.editing = editing
       stage.store = text.store
@@ -72,7 +75,10 @@ function Harness() {
       document,
       commit: (undoKind, operation: (document: TypstDocument) => OperationResult, options) => {
          const result = operation(document)
-         if (result.touched.length > 0) stage.commits.push({ undoKind, coalesce: options?.coalesce })
+         if (result.touched.length > 0) {
+            stage.commits.push({ undoKind, coalesce: options?.coalesce })
+            stage.carets.push(options?.caret)
+         }
          setDocument(result.document)
          return result.touched
       },
@@ -136,6 +142,7 @@ beforeEach(() => {
    document.body.appendChild(container)
    root = createRoot(container)
    stage.commits = []
+   stage.carets = []
    documentOfHarness = startDocument
    act(() => root.render(createElement(Harness)))
 })
@@ -334,5 +341,66 @@ describe('a table cell and the title', () => {
       keyDown(input(), { key: 'Backspace' })
       expect(stage.commits).toEqual([])
       expect(stage.editing?.textEditing).toEqual(title)
+   })
+})
+
+// ########
+// # LIST #
+// ########
+
+describe('Tab in a list item', () => {
+   const item = (id: string, children: ListItem[] = []): ListItem => ({ id, richText: [{ text: `Item ${id}` }], children })
+   const listDocument = (items: ListItem[]): TypstDocument => ({
+      ...flowDocument([leaf('before', 'p', { richText: [{ text: 'Avant' }] }), leaf('steps', 'list', { items }), leaf('after', 'p', { richText: [{ text: 'Fin' }] })]),
+      density: 'focused',
+   })
+   const inItem = (itemId: string): TypstTextEditing => ({ nodeId: 'steps', field: { kind: 'listItem', itemId }, copy: null })
+
+   /** The list's items as ids, each followed by its own items. */
+   function shape(items: readonly ListItem[] | undefined): unknown[] {
+      return (items ?? []).map(entry => (entry.children.length === 0 ? entry.id : [entry.id, shape(entry.children)]))
+   }
+
+   it('indents the item under the one before it as one step of its own, the caret kept at its offset, and Shift+Tab takes it back out', () => {
+      renderWith(listDocument([item('a'), item('b'), item('c')]))
+      startTyping(inItem('b'), 3)
+      expect(keyDown(input(), { key: 'Tab' })).toBe(true)
+      expect(shape(block('steps')?.items)).toEqual([['a', ['b']], 'c'])
+      expect(stage.commits).toEqual([{ undoKind: 'typst-structure', coalesce: false }])
+      expect(stage.carets[0]).toMatchObject({ target: inItem('b'), selection: { anchor: 3, caret: { offset: 3 } } })
+      expect(stage.editing?.textEditing).toEqual(inItem('b'))
+      expect(caret()).toEqual({ nodeId: 'steps', offset: 3, isStructural: true })
+      expect(keyDown(input(), { key: 'Tab', shiftKey: true })).toBe(true)
+      expect(shape(block('steps')?.items)).toEqual(['a', 'b', 'c'])
+      expect(stage.commits).toHaveLength(2)
+      expect(caret()).toMatchObject({ nodeId: 'steps', offset: 3 })
+   })
+
+   it('takes the items after it along as its own when it goes out, so the list keeps its order', () => {
+      renderWith(listDocument([item('a', [item('b'), item('c')])]))
+      startTyping(inItem('b'), 0)
+      keyDown(input(), { key: 'Tab', shiftKey: true })
+      expect(shape(block('steps')?.items)).toEqual(['a', ['b', ['c']]])
+   })
+
+   it('does nothing at the first item of its level and at the top level, and never leaves the item for the next field', () => {
+      renderWith(listDocument([item('a'), item('b', [item('c')])]))
+      startTyping(inItem('a'), 2)
+      expect(keyDown(input(), { key: 'Tab' })).toBe(true)
+      expect(keyDown(input(), { key: 'Tab', shiftKey: true })).toBe(true)
+      startTyping(inItem('c'), 1)
+      keyDown(input(), { key: 'Tab' })
+      expect(stage.commits).toEqual([])
+      expect(shape(block('steps')?.items)).toEqual(['a', ['b', ['c']]])
+      expect(stage.editing?.textEditing).toEqual(inItem('c'))
+      expect(caret()).toMatchObject({ nodeId: 'steps', offset: 1 })
+   })
+
+   it('leaves Tab outside a list item to the crossing keys', () => {
+      renderWith(listDocument([item('a')]))
+      startTyping(field('before'), 2)
+      keyDown(input(), { key: 'Tab' })
+      expect(stage.editing?.textEditing).toEqual(inItem('a'))
+      expect(stage.commits).toEqual([])
    })
 })

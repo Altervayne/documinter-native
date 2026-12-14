@@ -11,6 +11,9 @@
 // -- Utils Imports --
 import { caretAt, caretPlace, codePointBoundaries, linesOf, offsetOnLine, rebaseBetween, wordStartsOf, type FieldPrinting } from './textGeometry'
 
+// -- Type Imports --
+import type { CaretLine } from './verticalCrossing'
+
 // #########
 // # TYPES #
 // #########
@@ -46,11 +49,12 @@ export interface CaretKeyField {
 }
 
 /** An arrow at a field's edge that goes on to the neighbouring field: the way it goes in reading order, whether it is
- *  Up or Down, and the x a vertical one carries over. */
+ *  Up or Down, the x a vertical one carries over, and the line a vertical one leaves from. */
 export interface CaretCrossing {
    step:       -1 | 1
    isVertical: boolean
    goalX:      number | null
+   line?:      CaretLine
 }
 
 /** A key's effect: the selection it leaves, `'stay'` for a caret key that moves nothing (an edge, no geometry), or
@@ -198,7 +202,9 @@ export function caretCrossing(event: CaretKeyEvent, selection: CaretSelection, f
          if (shownText === null || printing === null || event.ctrlKey || event.metaKey) return null
          const place = caretPlace(printing, rebaseBetween(modelText, shownText, selection.caret.offset), selection.caret.prefersEnd)
          if (place === null) return null
-         return { step: event.key === 'ArrowUp' ? -1 : 1, isVertical: true, goalX: selection.caret.goalX ?? place.x }
+         const entry = printing[place.entry]
+         const { top, height } = entry.lines[place.line]
+         return { step: event.key === 'ArrowUp' ? -1 : 1, isVertical: true, goalX: selection.caret.goalX ?? place.x, line: { page: entry.page, top, height } }
       }
       default:           return null
    }
