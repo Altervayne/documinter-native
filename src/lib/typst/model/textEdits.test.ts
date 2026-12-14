@@ -117,6 +117,18 @@ describe('links', () => {
       expect(linkInlineContent(content, 0, 99, 'https://a.fr')).toBeNull()
    })
 
+   it('typed text joins a link only between two of its characters, and keeps bold as before', () => {
+      const href = 'https://a.fr'
+      const content: InlineContent = [{ text: 'ab' }, { text: 'link', bold: true, link: href }, { text: 'cd' }]
+      const typed = (offset: number, insert = 'X'): InlineContent | null => spliceInlineContent(content, { offset, deleteLength: 0, insert })
+      expect(typed(2)).toEqual([{ text: 'abX' }, { text: 'link', bold: true, link: href }, { text: 'cd' }])
+      expect(typed(6)).toEqual([{ text: 'ab' }, { text: 'link', bold: true, link: href }, { text: 'X', bold: true }, { text: 'cd' }])
+      expect(typed(4)).toEqual([{ text: 'ab' }, { text: 'liXnk', bold: true, link: href }, { text: 'cd' }])
+      expect(typed(4, 'a b c')?.[1]).toEqual({ text: 'lia b cnk', bold: true, link: href })
+      const linkFirst: InlineContent = [{ text: 'go', link: href }]
+      expect(spliceInlineContent(linkFirst, { offset: 0, deleteLength: 0, insert: 'X' })).toEqual([{ text: 'X' }, { text: 'go', link: href }])
+   })
+
    it('refuses a link or a mark on the title, which carries none', () => {
       const document = buildTypstFixture()
       expect(linkText(document, 'title', { kind: 'title' }, 0, 3, 'https://a.fr').touched).toEqual([])

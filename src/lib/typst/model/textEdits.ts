@@ -3,7 +3,8 @@
  * and the insertion of a data chip at one position. Offsets are UTF-16 code units into the field's
  * flattened text, the unit the model and the source map's model side use, so a click resolved against an
  * older compile can be rebased through the edits recorded since. Inserted text takes the marks of the
- * character before it (the first run's at offset 0), its text range included, never its bound field or the
+ * character before it (the first run's at offset 0), its text range included, never its bound field, nor its link
+ * unless the text lands between two of the link's characters, nor the
  * chip's rules: a chip is one unit of text that a splice keeps or deletes whole and that typing next to it
  * never extends. A text range whose last run an edit deletes leaves the node's range table with it.
  */
@@ -89,6 +90,27 @@ export function runBefore(content: InlineContent, offset: number): InlineRun | u
    return content[0]
 }
 
+/** The marks typed text takes at `offset`: those of the run before it, except a link, which text takes only from
+ *  between two of its characters, never at its start or its end. */
+function typedTextMarks(content: InlineContent, offset: number): InlineRun {
+   const before = runBefore(content, offset)
+   if (before?.link === undefined) return marksForTypedText(before)
+   let runStart = 0
+   let after: InlineRun | undefined
+   for (const run of content) {
+      const runEnd = runStart + run.text.length
+      if (offset >= runStart && offset < runEnd) {
+         after = run
+         break
+      }
+      runStart = runEnd
+   }
+   const marks = marksForTypedText(before)
+   if (offset > 0 && after?.link === before.link) return marks
+   delete marks.link
+   return marks
+}
+
 function isValidSplice(splice: TextSplice, length: number): boolean {
    return Number.isInteger(splice.offset) && Number.isInteger(splice.deleteLength)
       && splice.offset >= 0 && splice.deleteLength >= 0 && splice.offset + splice.deleteLength <= length
@@ -104,7 +126,7 @@ export function spliceInlineContent(content: InlineContent, splice: TextSplice):
    if (!isValidSplice(splice, contentLength(content))) return null
    if (isNoOp(splice)) return content
    const { offset, deleteLength, insert } = splice
-   const inserted: InlineRun[] = insert.length === 0 ? [] : [{ ...marksForTypedText(runBefore(content, offset)), text: insert }]
+   const inserted: InlineRun[] = insert.length === 0 ? [] : [{ ...typedTextMarks(content, offset), text: insert }]
    return mergeRuns([
       ...sliceContent(content, 0, offset),
       ...inserted,
