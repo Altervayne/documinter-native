@@ -75,6 +75,7 @@ function fakeBinder(documents: Record<string, LoadedDocument>, load?: (id: strin
       getFolderAncestors: async () => [],
       importTin:          importTinFn,
       subscribe:          () => () => {},
+      subscribePreviews: () => () => {},
    } as unknown as BinderBackend
    return { backend, load: loadFn, save: saveFn, importTin: importTinFn }
 }

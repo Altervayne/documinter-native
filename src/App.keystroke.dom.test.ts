@@ -192,6 +192,7 @@ function fakeBinder(document: TypstDocument): BinderBackend {
       getFolderAncestors:  async () => [],
       importTin:           async () => ({ templates: 0, folders: 0, documents: 0 }),
       subscribe:           () => () => {},
+      subscribePreviews: () => () => {},
    } as unknown as BinderBackend
 }
 

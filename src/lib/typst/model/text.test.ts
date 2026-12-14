@@ -1,6 +1,6 @@
 import { describe, it, expect } from 'vitest'
 
-import { isEmptyTypstDocument, typstHeadingTitles, typstPreviewSections, typstSearchText } from './text'
+import { isEmptyTypstDocument, typstHeadingTitles, typstSearchText } from './text'
 import { leafAsBlock, leafPatchFromBlockPatch } from './leafBlock'
 import { buildPressFixture, buildTypstFixture, PNG_DATA_URL, PNG_KEY } from './fixtures'
 import type { BlockNode, TypstDocument } from './types'
@@ -22,15 +22,6 @@ describe('Typst document text', () => {
       const nested: BlockNode = { kind: 'block', id: 'nested-heading', type: 'h2', richText: [{ text: 'Inside' }] }
       const withNested = withFlow(fixture, [...fixture.flow, { kind: 'grid', id: 'g2', columns: [{ kind: 'fr', value: 1 }], cells: [{ id: 'c', body: [nested] }] }])
       expect(typstHeadingTitles(withNested)).toEqual(['Section', 'Inside'])
-   })
-
-   it('groups the preview under its headings, leaves before the first heading untitled', () => {
-      const fixture = buildTypstFixture()
-      const intro: BlockNode = { kind: 'block', id: 'intro', type: 'p', richText: [{ text: 'Intro' }] }
-      const sections = typstPreviewSections(withFlow(fixture, [intro, ...fixture.flow]))
-      expect(sections.map(section => section.title)).toEqual(['', 'Section'])
-      expect(sections[0].blocks.map(block => block.id)).toEqual(['intro'])
-      expect(sections[1].blocks.length).toBeLessThanOrEqual(8)
    })
 
    it('is empty only while every node is an empty title or an empty text leaf', () => {
@@ -82,7 +73,6 @@ describe('chips in the text the binder reads', () => {
       expect(text).toContain('Facture {Invoice number}')
       expect(text).toContain('{items[].#}')
       expect(text).not.toContain('\ufffc')
-      expect(typstPreviewSections(document)[0].blocks[0]).toMatchObject({ richText: [{ text: 'Client : ' }, { text: '{client.name}', bold: true }, { text: ', ' }, { text: '{client.city}' }] })
    })
 
    it('counts a document with a data layer as worth keeping, and keeps bindings out of the block editors', () => {

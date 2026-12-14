@@ -7,6 +7,7 @@
 
 // -- Utils Imports --
 import { reportError } from './errors'
+import { noteSavedTypstContent } from './typst/cardPreview/savedTypstContent'
 
 // -- Type Imports --
 import type { BinderBackend } from './binderBackend'
@@ -26,7 +27,8 @@ export interface SavedDocument {
 
 /** Writes a document, then reads back its record for the disk stamp. A failed write throws. A failed read
  *  after a good write is logged as degraded and returns `record: null`: the document is saved, only the stamp
- *  the watcher compares against is stale. */
+ *  the watcher compares against is stale. A Typst save notes the content written, which the page-one capture
+ *  matches its compile against. */
 export async function saveAndReadBack(
    backend:      Pick<BinderBackend, 'saveDocument' | 'getDocumentRecord'>,
    state:        DocState,
@@ -37,7 +39,11 @@ export async function saveAndReadBack(
 ): Promise<SavedDocument> {
    const savedId = await backend.saveDocument(state, presentation, existingId, folderId)
    try {
-      return { savedId, record: await backend.getDocumentRecord(savedId) }
+      const record = await backend.getDocumentRecord(savedId)
+      if (record !== null && state.kind === 'typst') {
+         noteSavedTypstContent(savedId, { typst: state.typst, title: record.meta.title, updatedAt: record.updatedAt })
+      }
+      return { savedId, record }
    } catch (error) {
       reportError('document.save.sync', error, context, { kind: 'degraded' })
       return { savedId, record: null }

@@ -2,6 +2,8 @@ import { describe, it, expect, beforeEach, vi } from 'vitest'
 
 import { loadSessionDocuments, saveAndReadBack, saveCopyToFolder, SaveAsCopyLeftError } from './documentPersistence'
 import { clearErrorLog, getErrorSnapshot } from './errors'
+import { clearSavedTypstContent, savedTypstContentOf } from './typst/cardPreview/savedTypstContent'
+import { buildTypstFixture } from './typst/model/fixtures'
 import type { BinderDocumentRecord, DocState } from '../types'
 import type { LoadedDocument } from './documentRecord'
 
@@ -25,6 +27,19 @@ describe('saveAndReadBack', () => {
       const [entry] = getErrorSnapshot().session
       expect(entry.operation).toBe('document.save.sync')
       expect(entry.kind).toBe('degraded')
+   })
+
+   it('notes the Typst content a save wrote, with the title and version the file holds', async () => {
+      clearSavedTypstContent()
+      const typst = buildTypstFixture()
+      const state = { kind: 'typst', meta: { title: 'Report', fields: [] }, typst } as DocState
+      const record = { ...RECORD, meta: { title: 'Report 1', fields: [] } } as BinderDocumentRecord
+      const backend = { saveDocument: vi.fn(async () => 'saved-id'), getDocumentRecord: vi.fn(async () => record) }
+
+      await saveAndReadBack(backend, state, PRESENTATION, undefined, undefined, {})
+
+      expect(savedTypstContentOf('saved-id')).toEqual({ typst, title: 'Report 1', updatedAt: RECORD.updatedAt })
+      expect(savedTypstContentOf('saved-id')?.typst).toBe(typst)
    })
 
    it('throws when the write itself fails', async () => {

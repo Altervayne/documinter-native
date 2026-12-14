@@ -7,7 +7,7 @@ import type { BinderViewMode } from '../../lib/appSettings'
 import { useLang } from '../../contexts/LangContext'
 import { selectedCardClassName, selectedRowClassName } from '../../lib/selectedRow'
 import { DocumentCardMeta } from './DocumentCardMeta'
-import { DocumentCardPreview } from './DocumentCardPreview'
+import { DocumentCardBand } from './DocumentCardBand'
 import { DocumentRowBody } from './DocumentRowBody'
 import { BinderContextMenu } from '../../molecules/BinderContextMenu'
 
@@ -92,12 +92,7 @@ export function DocumentCard({
                onContextMenu={openMenu}
                className={`group relative flex flex-col rounded-lg border bg-raised overflow-hidden cursor-grab active:cursor-grabbing transition-colors select-none ${cardOutlineClass} ${selectedCardClassName(isSelected)}`}
             >
-               <DocumentCardPreview
-                  meta={record.meta}
-                  previewSections={record.previewSections}
-                  docTheme={record.docTheme}
-                  docAccent={record.docAccent}
-               />
+               <DocumentCardBand record={record} />
 
                <DocumentCardMeta record={record} />
 

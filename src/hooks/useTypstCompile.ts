@@ -90,6 +90,8 @@ interface SettledResult {
    compiled:    TypstPreviewResult
    /** The Typst document the compile served; null for a Documint source that never got promoted. */
    document:    TypstDocument | null
+   /** The title a Typst source compiled with; null for a Documint source. */
+   title:       string | null
 }
 
 /** A Typst edit whose compile started ahead of the render: the tab, the document the edit was made on, and the one
@@ -129,6 +131,8 @@ export interface TypstCompileState {
    result:         TypstPreviewResult | null
    /** The Typst document `result` served, so a caller can tell whether it carries a given edit. */
    resultDocument: TypstDocument | null
+   /** The title `result` compiled with; null for a Documint source. */
+   resultTitle:    string | null
    /** The newest successful compile, kept through later failures so the pages never blank. */
    lastGoodResult: TypstPreviewResult | null
    /** The Typst document `lastGoodResult` served: the one its pages and node boxes were drawn from. */
@@ -244,11 +248,12 @@ export function useTypstCompile(documentKey: string, source: TypstCompileSource)
       }
 
       function apply(
-         documentKey: string, compiled: TypstPreviewResult, invokeStamp: InvokeStamp | null, emitMs: number | null, document: TypstDocument | null,
+         request: CompileRequest, compiled: TypstPreviewResult, invokeStamp: InvokeStamp | null, emitMs: number | null, document: TypstDocument | null,
       ): void {
+         const { documentKey } = request
          const appliedAtMs = nowMs()
          if (isPerfTraceEnabled()) appliedAtRef.current = appliedAtMs
-         setSettledResult({ documentKey, compiled, document })
+         setSettledResult({ documentKey, compiled, document, title: request.source.kind === 'typst' ? request.source.title : null })
          if (compiled.ok) setLastGoodByDocument(previous => new Map(previous).set(documentKey, { compiled, document }))
          if (compiled !== lastAppliedResult && isPerfTraceEnabled()) {
             // A compile started ahead of the render for this edit is the one the trace follows. An invoke that
@@ -328,7 +333,7 @@ export function useTypstCompile(documentKey: string, source: TypstCompileSource)
             // render that moves the caret to the new text and the swap of that page's image fall in the same frame.
             const decoding = outcome.priorityPage === null ? null : prefetchedDecodeOf(outcome.priorityPage.page)
             applyInOrder(decoding, () => {
-               apply(request.documentKey, outcome.compiled, outcome.invokeStamp, outcome.emitMs, outcome.document)
+               apply(request, outcome.compiled, outcome.invokeStamp, outcome.emitMs, outcome.document)
                scheduleSettle(request, outcome.compiled)
             })
          },
@@ -336,7 +341,7 @@ export function useTypstCompile(documentKey: string, source: TypstCompileSource)
             clearSlowTimer()
             // Emitting or promoting the document threw before the compiler ran: an app failure, shown in the pane.
             reportError('typst.compile.preview', error, { documentKind: request.source.kind })
-            applyInOrder(null, () => apply(request.documentKey, failedPreviewResult([String(error)]), null, null, request.source.kind === 'typst' ? request.source.document : null))
+            applyInOrder(null, () => apply(request, failedPreviewResult([String(error)]), null, null, request.source.kind === 'typst' ? request.source.document : null))
          },
          onIdle: () => {
             progress.set({ ...progress.get(), isCompiling: false, isCompileSlow: false })
@@ -423,6 +428,7 @@ export function useTypstCompile(documentKey: string, source: TypstCompileSource)
    const isSettledHere  = settledResult?.documentKey === documentKey
    const result         = isSettledHere ? settledResult.compiled : null
    const resultDocument = isSettledHere ? settledResult.document : null
+   const resultTitle    = isSettledHere ? settledResult.title : null
    const lastGood       = lastGoodByDocument.get(documentKey)
    const lastGoodResult = lastGood?.compiled ?? null
    const lastGoodDocument = lastGood?.document ?? null
@@ -447,7 +453,7 @@ export function useTypstCompile(documentKey: string, source: TypstCompileSource)
       requestCompileRef.current?.({ documentKey, source, t, lang, editedAtMs: null })
    }
 
-   return { result, resultDocument, lastGoodResult, lastGoodDocument, progress, recompile }
+   return { result, resultDocument, resultTitle, lastGoodResult, lastGoodDocument, progress, recompile }
 }
 
 // ############

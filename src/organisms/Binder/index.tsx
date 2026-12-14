@@ -25,7 +25,7 @@ import { BinderBreadcrumb } from './BinderBreadcrumb'
 import { BinderStripControls, BinderFilters } from './BinderControls'
 import { countActiveCriteria } from './searchFilters'
 import { DocumentCard } from './DocumentCard'
-import { DocumentCardPreview } from './DocumentCardPreview'
+import { DocumentCardBand } from './DocumentCardBand'
 import { DocumentCardMeta } from './DocumentCardMeta'
 import { DocumentRowBody } from './DocumentRowBody'
 import { SectionStrip } from '../MainMenu/SectionParts'
@@ -122,6 +122,8 @@ export function Binder({ openDocumentIds, activeDocumentId, initialFolder, refre
    // Live external-change subscription: when the watcher reconciles an Explorer edit, bumping the data
    // version re-reads nav + grid.
    useEffect(() => backend.subscribe(bumpData), [backend, bumpData])
+   // A page stored for a card (after a save) re-reads the records, so the card draws it without a reload.
+   useEffect(() => backend.subscribePreviews(bumpData), [backend, bumpData])
 
    // The list of templates is the Templates section's; this page only stores a new one from a document's menu.
    const templates = useTemplates(dataVersion, bumpData)
@@ -468,12 +470,7 @@ export function Binder({ openDocumentIds, activeDocumentId, initialFolder, refre
                   >
                      {isCards ? (
                         <>
-                           <DocumentCardPreview
-                              meta={activeDrag.record.meta}
-                              previewSections={activeDrag.record.previewSections}
-                              docTheme={activeDrag.record.docTheme}
-                              docAccent={activeDrag.record.docAccent}
-                           />
+                           <DocumentCardBand record={activeDrag.record} />
                            <DocumentCardMeta record={activeDrag.record} />
                         </>
                      ) : (

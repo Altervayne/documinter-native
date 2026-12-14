@@ -1431,6 +1431,8 @@ export async function createFilesystemBackend(binderRoot: string): Promise<Binde
    const muteThen = <Args extends unknown[], Result>(operation: (...args: Args) => Result) =>
       (...args: Args): Result => { mute(); return operation(...args) }
 
+   const previewListeners = new Set<() => void>()
+
    const notifyListeners = (): void => {
       // Coarse on purpose: the binder view just re-runs its list reads. Snapshot first so a listener that
       // unsubscribes during the loop cannot mutate the set mid-iteration.
@@ -1510,8 +1512,15 @@ export async function createFilesystemBackend(binderRoot: string): Promise<Binde
       collectBinderForTin, collectFolderSubtreeForTin,
       importTin: muteThen(importTin),
 
-      // Previews (cache writes under `.documinter`, already ignored by the watcher)
-      readDocumentPreview, writeDocumentPreview, clearDocumentPreview,
+      // Previews (cache writes under `.documinter`, already ignored by the watcher). A stored preview tells the
+      // preview listeners only, so an open Binder re-reads its records and a card draws the new page without a reload.
+      readDocumentPreview,
+      writeDocumentPreview: async (id, facts, png) => {
+         await writeDocumentPreview(id, facts, png)
+         for (const listener of [...previewListeners]) listener()
+      },
+      subscribePreviews: (listener) => { previewListeners.add(listener); return () => { previewListeners.delete(listener) } },
+      clearDocumentPreview,
 
       // Live external-change subscription. Returns an unsubscribe; the watch itself runs for the whole
       // Binder session and stops in dispose.

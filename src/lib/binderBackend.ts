@@ -56,6 +56,9 @@ export interface BinderBackend {
    /** Store a preview: the image first (temp file, then rename), then the row. `png` omitted updates the facts
     *  alone and keeps the stored image. A document that is not in the Binder stores nothing. */
    writeDocumentPreview(id: string, facts: DocumentPreviewFacts, png?: Uint8Array): Promise<void>
+   /** Fires after a preview is stored, so a view listing records re-reads them. Separate from `subscribe`, which
+    *  stays for external changes only. Returns an unsubscribe. */
+   subscribePreviews(listener: () => void): () => void
    /** Drop the stored image and row, so the document reads as unknown again. */
    clearDocumentPreview(id: string): Promise<void>
 

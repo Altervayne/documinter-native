@@ -18,13 +18,14 @@ import type { TypstPageDescriptor } from '../compilePreview'
 // # CONSTANTS #
 // #############
 
-/** The long side of a thumbnail, in pixels: sharp at twice the largest size a library draws it. */
-export const THUMBNAIL_LONG_SIDE_PX = 240
+/** The long side of a thumbnail, in pixels: sharp at twice the largest size a library draws it. A template saved
+ *  earlier keeps the 240 px image it was stored with. */
+export const THUMBNAIL_LONG_SIDE_PX = 480
 
-// The densities the native side accepts, in coarse steps.
-const PIXELS_PER_PT_STEP = 0.25
-const MIN_PIXELS_PER_PT = PIXELS_PER_PT_STEP
-const MAX_PIXELS_PER_PT = 16
+/** The densities the native side accepts, in coarse steps. */
+export const PIXELS_PER_PT_STEP = 0.25
+export const MIN_PIXELS_PER_PT = PIXELS_PER_PT_STEP
+export const MAX_PIXELS_PER_PT = 16
 
 // A page so large that even the lowest density draws it past this is kept with no thumbnail: its paper's outline
 // stands in for it.
@@ -51,6 +52,12 @@ export function pngDataUrl(bytes: Uint8Array): string {
    return `data:image/png;base64,${btoa(binary)}`
 }
 
+/** The PNG of the retained page `pageHash` at `pixelsPerPt`, rendered off the main thread. Throws when the native
+ *  side no longer holds the page (a newer compile evicted it) or the density is out of bounds. */
+export async function readPagePng(pageHash: string, pixelsPerPt: number): Promise<Uint8Array> {
+   return new Uint8Array(await invoke<ArrayBuffer>('typst_page_png', { pageHash, pixelsPerPt }))
+}
+
 /** Page `page` of a retained preview compile as a thumbnail data URL, or null off-desktop, for a page too large for
  *  one, or when the native side no longer holds the page. */
 export async function capturePageThumbnail(page: TypstPageDescriptor): Promise<string | null> {
@@ -58,8 +65,7 @@ export async function capturePageThumbnail(page: TypstPageDescriptor): Promise<s
    const pixelsPerPt = thumbnailPixelsPerPt(page)
    if (pixelsPerPt === null) return null
    try {
-      const bytes = await invoke<ArrayBuffer>('typst_page_png', { pageHash: page.hash, pixelsPerPt })
-      return pngDataUrl(new Uint8Array(bytes))
+      return pngDataUrl(await readPagePng(page.hash, pixelsPerPt))
    } catch (error) {
       reportError('template.thumbnail', error, { target: 'png' }, { kind: 'degraded' })
       return null

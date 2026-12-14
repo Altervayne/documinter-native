@@ -9,10 +9,18 @@ const MM = 72 / 25.4
 describe('thumbnailPixelsPerPt', () => {
    it('draws the long side near the thumbnail size, on the native side\'s steps', () => {
       const a4 = thumbnailPixelsPerPt({ widthPt: 210 * MM, heightPt: 297 * MM })
-      expect(a4).toBe(0.25)
+      expect(a4).toBe(0.5)
       const card = thumbnailPixelsPerPt({ widthPt: 85 * MM, heightPt: 55 * MM })
-      expect(card).toBe(1)
+      expect(card).toBe(2)
       expect(Math.abs(85 * MM * (card ?? 0) - THUMBNAIL_LONG_SIDE_PX)).toBeLessThan(40)
+   })
+
+   it('draws a page near 480 px on its long side, standing or lying', () => {
+      expect(THUMBNAIL_LONG_SIDE_PX).toBe(480)
+      for (const [width, height] of [[210, 297], [297, 210], [85, 55], [55, 85]]) {
+         const density = thumbnailPixelsPerPt({ widthPt: width * MM, heightPt: height * MM }) ?? 0
+         expect(Math.abs(Math.max(width, height) * MM * density - 480)).toBeLessThan(80)
+      }
    })
 
    it('turns a page lying wide the same as one standing', () => {

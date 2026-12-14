@@ -2566,7 +2566,14 @@ export default function App() {
                               />
                            ),
                            'typst-canvas': kind !== 'typst' ? null : (
-                              <TypstCanvasEditor documentKey={activeDocument.tabKey} meta={meta} />
+                              <TypstCanvasEditor
+                                 documentKey={activeDocument.tabKey}
+                                 meta={meta}
+                                 documentId={activeDocument.documentId}
+                                 syncedUpdatedAt={activeDocument.syncedUpdatedAt}
+                                 saveStatus={activeDocument.saveStatus}
+                                 previewStore={backend}
+                              />
                            ),
                            'typst-source': kind !== 'typst' ? null : (
                               <TypstSourcePane title={meta.title} />

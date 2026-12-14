@@ -6,7 +6,7 @@ import type { KeyboardEvent, MouseEvent, PointerEvent, ReactNode } from 'react'
 import { ScanEye } from 'lucide-react'
 
 // -- Type Imports --
-import type { DocMeta } from '../types'
+import type { DocMeta, SaveStatus } from '../types'
 import type { FlowNode, NodeId, TypstDocument } from '../lib/typst/model/types'
 import type { PageRect } from '../lib/typst/pageContentArea'
 import type { GuideLineView } from '../lib/typst/guideView'
@@ -19,6 +19,7 @@ import type { NoCopyReason } from '../lib/typst/press/hiddenNodes'
 import type { PageRepeatChrome } from '../lib/typst/press/repeatChrome'
 import type { ClientCandidates } from '../lib/typst/candidatesAtClient'
 import type { CandidateContext } from '../lib/typst/selectionCandidates'
+import type { PreviewStore } from '../lib/typst/cardPreview/previewWriter'
 
 // -- Lib / Context / Hook Imports --
 import { NOT_TAURI_SENTINEL } from '../lib/typst/compilePreview'
@@ -34,6 +35,7 @@ import { scrollToCenterWithin } from '../lib/treeNavigation'
 import { useLang } from '../contexts/LangContext'
 import { useTypstEditing } from '../contexts/TypstEditingContext'
 import { useTypstCompile } from '../hooks/useTypstCompile'
+import { useTypstPreviewCapture } from '../hooks/useTypstPreviewCapture'
 import { useTypstNodeCommands } from '../hooks/useTypstNodeCommands'
 import { useTypstNodeOperations } from '../hooks/useTypstNodeOperations'
 import { useTypstDeleteKey } from '../hooks/useTypstDeleteKey'
@@ -192,6 +194,12 @@ interface TypstCanvasEditorProps {
    /** The open tab's key, so compiled pages stay with the document they came from. */
    documentKey: string
    meta:        DocMeta
+   /** The tab's record and save state, and the Binder that stores its page one for the card; without a store
+    *  nothing is captured. */
+   documentId?:      string | null
+   syncedUpdatedAt?: string | null
+   saveStatus?:      SaveStatus
+   previewStore?:    PreviewStore | null
 }
 
 // #############
@@ -204,16 +212,23 @@ interface TypstCanvasEditorProps {
  *  as a double-click does except on text typed on the page, where it starts typing. A node revealed from a panel
  *  scrolls into view, once its region exists. Every edit is a node operation through the one commit path.
  *  Native-only: off-desktop the compiler is absent and a desktop-only note stands in. */
-export function TypstCanvasEditor({ documentKey, meta }: TypstCanvasEditorProps) {
+export function TypstCanvasEditor({
+   documentKey, meta, documentId = null, syncedUpdatedAt = null, saveStatus = 'clean', previewStore = null,
+}: TypstCanvasEditorProps) {
    const { t } = useLang()
    const editing = useTypstEditing()
    const { document: typst, selectedId, selectedCopy } = editing
    // While a column divider is dragged the page compiles the dragged widths, not the document: a preview, which
    // the release commits or Escape drops.
    const [columnPreview, setColumnPreview] = useState<TypstDocument | null>(null)
-   const { result, resultDocument, lastGoodResult, lastGoodDocument, progress, recompile } = useTypstCompile(
+   const { result, resultDocument, resultTitle, lastGoodResult, lastGoodDocument, progress, recompile } = useTypstCompile(
       documentKey,
       { kind: 'typst', document: columnPreview ?? typst, title: meta.title },
+   )
+   useTypstPreviewCapture(
+      { result, resultDocument, resultTitle },
+      { documentId, syncedUpdatedAt, saveStatus, typst, title: meta.title },
+      previewStore,
    )
    const operations = useTypstNodeOperations(selectedId)
    const commands = useTypstNodeCommands()

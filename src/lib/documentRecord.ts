@@ -9,7 +9,7 @@ import { migrateIds, migrateMeta, migrateFormatPageBreaks, migrateFormatBands } 
 import { normalizePresentation, type DocPresentationExtras } from './presentation'
 import { normalizeFormat, type DocFormat } from './format'
 import { cloneBlock } from './document'
-import { typstHeadingTitles, typstPreviewSections, typstSearchText } from './typst/model/text'
+import { typstHeadingTitles, typstSearchText } from './typst/model/text'
 import { isPressDocument } from './typst/press/isPressDocument'
 import type {
    DocMeta, DocState, Section, DocumentChrome, DocumentContent,
@@ -59,14 +59,15 @@ export interface DocumentRecordParams {
 }
 
 /** The derived card fields: a Documint document reads its sections, a Typst document its level-1
- *  headings and every text leaf. `press` is the one list fact a card shows beyond the kind: a Documint document is
- *  never Press, a Typst document is when it is filled from data. */
+ *  headings and every text leaf (its card draws the stored page, so it keeps no mini preview).
+ *  `press` is the one list fact a card shows beyond the kind: a Documint document is never Press, a Typst document
+ *  is when it is filled from data. */
 function derivedRecordFields(content: DocumentContent): { sectionTitles: string[]; contentText: string; previewSections: PreviewSection[]; press: boolean } {
    if (content.kind === 'typst') {
       return {
          sectionTitles:   typstHeadingTitles(content.typst),
          contentText:     typstSearchText(content.typst),
-         previewSections: typstPreviewSections(content.typst),
+         previewSections: [],
          press:           isPressDocument(content.typst),
       }
    }

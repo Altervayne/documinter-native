@@ -2,6 +2,9 @@ import { describe, it, expect, vi, beforeEach } from 'vitest'
 import type { DocumentPreviewFacts } from '../../types'
 
 import minimalMint from './fixtures/documint-minimal.mint?raw'
+import { buildMintFile, serializeMint } from './mintFile'
+import { buildTypstFixture } from '../typst/model/fixtures'
+import { createPreviewWriter } from '../typst/cardPreview/previewWriter'
 
 // A Binder with Notes.mint already indexed. The disk keeps bytes and logs write order, and the index is a small
 // in-memory one with a previews table, so the preview storage runs without Tauri.
@@ -291,5 +294,45 @@ describe('preview orphan sweep at reconcile', () => {
       const backend = await createFilesystemBackend(ROOT)
 
       expect((await backend.getDocumentRecord('notes-id'))?.preview).toEqual(facts)
+   })
+})
+
+describe('a page-one capture and the document file', () => {
+   it('leaves a Typst .mint byte for byte as it was', async () => {
+      const typstFile = serializeMint(buildMintFile({
+         id: 'letter-id', kind: 'typst', meta: { title: 'Letter', fields: [] }, typst: buildTypstFixture(),
+         docTheme: 'light', docAccent: '#2dcea8', createdAt: TIMESTAMP, updatedAt: TIMESTAMP,
+      }))
+      disk.texts.set(`${ROOT}/Letter.mint`, typstFile)
+      const backend = await createFilesystemBackend(ROOT)
+      const before = disk.texts.get(`${ROOT}/Letter.mint`)
+      const writer = createPreviewWriter(backend, async () => png)
+
+      await writer.capture({ documentId: 'letter-id', page: { hash: 'h1', widthPt: 595, heightPt: 842 }, pageCount: 2, forUpdatedAt: TIMESTAMP })
+      await writer.capture({ documentId: 'letter-id', page: { hash: 'h1', widthPt: 595, heightPt: 842 }, pageCount: 3, forUpdatedAt: TIMESTAMP })
+
+      expect(before).toBe(typstFile)
+      expect(disk.texts.get(`${ROOT}/Letter.mint`)).toBe(typstFile)
+      expect(await backend.readDocumentPreview('letter-id')).toEqual(png)
+      expect((await backend.getDocumentRecord('letter-id'))?.preview?.pageCount).toBe(3)
+   })
+})
+
+describe('a stored preview and an open Binder', () => {
+   it('tells the preview listeners, and not the external-change ones, when a preview is stored', async () => {
+      const backend = await createFilesystemBackend(ROOT)
+      const externalListener = vi.fn()
+      const previewListener = vi.fn()
+      backend.subscribe(externalListener)
+      const unsubscribe = backend.subscribePreviews(previewListener)
+
+      await backend.writeDocumentPreview('notes-id', facts, png)
+
+      expect(previewListener).toHaveBeenCalledTimes(1)
+      expect(externalListener).not.toHaveBeenCalled()
+      unsubscribe()
+      await backend.writeDocumentPreview('notes-id', { ...facts, pageCount: 4 })
+      expect(previewListener).toHaveBeenCalledTimes(1)
+      expect((await backend.getDocumentRecord('notes-id'))?.preview).toEqual({ ...facts, pageCount: 4 })
    })
 })

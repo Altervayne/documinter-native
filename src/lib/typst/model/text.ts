@@ -1,9 +1,8 @@
 /*
  * What the binder reads from a Typst document without opening it: the search text of every text it holds
- * (masters, cells and the title included), the level-1 headings standing in for section titles, a
- * card preview of the first leaves grouped under their headings, and whether the document holds anything
- * worth warning about before it is discarded. A data chip reads as its label in braces (its path when it
- * has none), never as the object replacement character it is stored as.
+ * (masters, cells and the title included), the level-1 headings standing in for section titles, and whether
+ * the document holds anything worth warning about before it is discarded. A data chip reads as its label in braces
+ * (its path when it has none), never as the object replacement character it is stored as.
  */
 
 // -- Utils Imports --
@@ -14,10 +13,9 @@ import { walkDocument, walkNodes } from './nodeIndex'
 import { leafAsBlock } from './leafBlock'
 
 // -- Type Imports --
-import type { Block, InlineContent, PreviewSection } from '../../../types'
+import type { Block, InlineContent } from '../../../types'
 import type { BlockNode, FlowNode, PressLayer, TypstDocument } from './types'
 
-const PREVIEW_BLOCK_COUNT = 8
 
 const TEXT_LEAF_TYPES: ReadonlySet<string> = new Set(['p', 'h2', 'h3', 'h4', 'callout', 'quote'])
 
@@ -41,7 +39,7 @@ function withReadableChips(node: FlowNode, press: PressLayer | undefined): FlowN
       : content)
 }
 
-/** A leaf as a Block with no image bytes and readable chips, for text extraction and the card preview. */
+/** A leaf as a Block with no image bytes and readable chips, for text extraction. */
 function leafWithoutBytes(leaf: BlockNode, press: PressLayer | undefined): Block {
    return leafAsBlock(withReadableChips(leaf, press) as BlockNode, {})
 }
@@ -70,30 +68,6 @@ export function typstHeadingTitles(document: TypstDocument): string[] {
       if (node.kind === 'block' && node.type === 'h2') titles.push(inlineText((withReadableChips(node, document.press) as BlockNode).richText))
    })
    return titles
-}
-
-/** The first leaves of the main flow (grid cells included), grouped under the level-1 heading above them;
- *  leaves before the first heading form an untitled group. Image bytes are left out. */
-export function typstPreviewSections(document: TypstDocument): PreviewSection[] {
-   const sections: PreviewSection[] = []
-   let current: PreviewSection | null = null
-   let count = 0
-   walkNodes(document.flow, { kind: 'flow' }, [], 'flow', location => {
-      const { node } = location
-      if (count >= PREVIEW_BLOCK_COUNT || node.kind !== 'block') return
-      if (node.type === 'h2') {
-         current = { title: inlineText((withReadableChips(node, document.press) as BlockNode).richText), blocks: [] }
-         sections.push(current)
-         return
-      }
-      if (current === null) {
-         current = { title: '', blocks: [] }
-         sections.push(current)
-      }
-      current.blocks.push(leafWithoutBytes(node, document.press))
-      count += 1
-   })
-   return sections
 }
 
 function isBlankNode(node: FlowNode): boolean {

@@ -56,6 +56,7 @@ function makeBackend(createFolder: Spies['createFolder']): BinderBackend {
       listTemplates:      async () => [],
       createFolder,
       subscribe:          () => () => {},
+      subscribePreviews:  () => () => {},
    } as unknown as BinderBackend
 }
 

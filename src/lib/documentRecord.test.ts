@@ -70,10 +70,8 @@ describe('buildDocumentRecord', () => {
       for (const text of ['Bonjour', 'Droite', 'En-t\u00eate', 'Pied', 'Brouillon', 'Rapport', '#lorem(5)', 'H1']) {
          expect(record.contentText).toContain(text)
       }
-      expect(record.previewSections.map(section => section.title)).toEqual(['Section'])
-      expect(record.previewSections[0].blocks.map(block => block.id)).toContain('paragraph')
-      // Image bytes never reach a card.
-      expect(record.previewSections[0].blocks.find(block => block.id === 'cell-image')?.src).toBe('')
+      // A Typst card draws its stored page, so the record keeps no mini preview.
+      expect(record.previewSections).toEqual([])
    })
 })
 
