@@ -1,7 +1,8 @@
 import type { DocMeta, InlineContent, ListItem, Section, Block } from '../types'
-import { esc } from './text'
+import { esc, safeImageSrc, isSafeLinkHref, finiteNumber } from './text'
 import { renderInlineContent, isEmptyContent } from './inline'
 import { blockAnchor } from './document'
+import { isValidCalloutHex } from './calloutColor'
 import { highlight } from './highlight'
 import { renderLatexToMathML, TEMML_STYLES } from './math'
 import { renderGraphToSvg, LIGHT_GRAPH_THEME, DARK_GRAPH_THEME } from './graph'
@@ -12,7 +13,7 @@ import { collectTableSources, resolveGraphSpec } from './graphTableData'
 import type { GraphTableCatalog } from './graphTableData'
 import { markerOrDefault, isOrderedMarker, markerListStyleType, markerMarkerClass } from './listMarkers'
 import {
-   resolveWatermarkLayout, effectiveWatermarkOpacity, renderWatermarkPatternSvg, watermarkTransform,
+   clampHeaderMaxHeight, resolveWatermarkLayout, effectiveWatermarkOpacity, renderWatermarkPatternSvg, watermarkTransform,
    headerJustifyContent, resolveHeaderBesideLayout, reconcileNav, reconcileNavEntries,
    collectAnchoredHandles,
    type DocPresentationExtras, type Watermark, type Header,
@@ -54,7 +55,7 @@ function richToHtml(richText: InlineContent | undefined): string {
 
 function withHandle(block: Block, html: string): string {
    if (!block.handle) return html
-   return `<div id="${blockAnchor(block)}" style="scroll-margin-top:1.5rem">${html}</div>`
+   return `<div id="${esc(blockAnchor(block))}" style="scroll-margin-top:1.5rem">${html}</div>`
 }
 
 function exportBlock(block: Block, options?: { imagePlaceholder?: boolean; theme?: 'light' | 'dark'; tables?: GraphTableCatalog }): string {
@@ -65,12 +66,12 @@ function exportBlock(block: Block, options?: { imagePlaceholder?: boolean; theme
    if (block.type === 'callout') {
       // A custom hex takes an inline-style path; the preset styles keep the plain class path, so a
       // callout that never touched the custom color exports byte-identical.
-      if (block.calloutColor) {
+      if (block.calloutColor && isValidCalloutHex(block.calloutColor)) {
          const surface   = getColors(options?.theme ?? 'light').cardBg
          const styleAttr = ` style="border-color:${block.calloutColor};background:color-mix(in srgb, ${block.calloutColor} 12%, ${surface})"`
          return withHandle(block, `<div class="callout"${styleAttr}>${richToHtml(block.richText)}</div>`)
       }
-      return withHandle(block, `<div class="callout ${block.style ?? 'info'}">${richToHtml(block.richText)}</div>`)
+      return withHandle(block, `<div class="callout ${esc(block.style ?? 'info')}">${richToHtml(block.richText)}</div>`)
    }
    if (block.type === 'quote') {
       // The figcaption is omitted for an absent or blank source, so the passage stands alone with no dash.
@@ -99,7 +100,7 @@ function exportBlock(block: Block, options?: { imagePlaceholder?: boolean; theme
          ? rendered.mathml
          : `<code class="doc-math-error">${esc(latex)}</code>`
       // Emit the inline font-size only for a non-default scale, so a default scale emits no style.
-      const scale     = block.mathScale
+      const scale     = block.mathScale === undefined ? undefined : finiteNumber(block.mathScale, 1)
       const styleAttr = scale !== undefined && scale !== 1 ? ` style="font-size:${scale}em"` : ''
       return withHandle(block, `<div class="doc-math"${styleAttr}>${inner}</div>`)
    }
@@ -191,7 +192,9 @@ function exportBlock(block: Block, options?: { imagePlaceholder?: boolean; theme
          const frameCss = imageMarkupFrameCss(block)
          return withHandle(block, `<div class="doc-image-markup"${frameCss === '' ? '' : ` style="${frameCss}"`}>${svg}</div>`)
       }
-      if (!block.src) {
+      // Only an allowed image data URL is written; anything else exports as no image.
+      const imageSrc = safeImageSrc(block.src)
+      if (!imageSrc) {
          // Preview snapshots strip image src. imagePlaceholder renders a muted placeholder; a full
          // export emits nothing.
          if (!options?.imagePlaceholder) return ''
@@ -203,17 +206,18 @@ function exportBlock(block: Block, options?: { imagePlaceholder?: boolean; theme
          : align === 'right'
             ? 'margin-left:auto;margin-right:0'
             : 'margin-left:auto;margin-right:auto'
-      const imgHeight = block.imageHeight
-         ? `height:${block.imageHeight}px;object-fit:cover;`
+      const imageHeightPx = finiteNumber(block.imageHeight, 0)
+      const imgHeight = imageHeightPx
+         ? `height:${imageHeightPx}px;object-fit:cover;`
          : 'height:auto;'
       return withHandle(block, `<figure class="doc-figure" style="width:fit-content;max-width:100%;margin-top:1.25rem;margin-bottom:1.25rem;${figureMargin}">
-         <img src="${block.src}" alt="${esc(block.alt)}" style="max-width:100%;${imgHeight}border-radius:6px;border:1px solid rgba(0,0,0,0.08);box-shadow:0 1px 4px rgba(0,0,0,0.06),0 4px 16px rgba(0,0,0,0.05);display:block">
+         <img src="${esc(imageSrc)}" alt="${esc(block.alt)}" style="max-width:100%;${imgHeight}border-radius:6px;border:1px solid rgba(0,0,0,0.08);box-shadow:0 1px 4px rgba(0,0,0,0.06),0 4px 16px rgba(0,0,0,0.05);display:block">
          ${block.caption ? `<figcaption>${esc(block.caption)}</figcaption>` : ''}
       </figure>`)
    }
    if (block.type === 'hr') return withHandle(block, '<hr>')
    if (block.type === 'container') {
-      const ratio    = block.ratio ?? 0.5
+      const ratio    = finiteNumber(block.ratio, 0.5)
       const leftHtml  = (block.left  ?? []).map(inner => exportBlock(inner, options)).join('\n')
       const rightHtml = (block.right ?? []).map(inner => exportBlock(inner, options)).join('\n')
       return `<div class="doc-container" style="display:flex;gap:1.5rem;align-items:flex-start">
@@ -738,7 +742,7 @@ function renderMetaZone(meta: DocMeta, position: 'above' | 'below', accent: stri
          const label     = esc(field.label.trim())
          const value     = esc(field.value.trim())
          const resolved  = resolveExportColor(field.color, accent)
-         const styleAttr = resolved ? ` style="color:${resolved}"` : ''
+         const styleAttr = resolved ? ` style="color:${esc(resolved)}"` : ''
          // showLabel === false renders the value only (no label, no colon).
          const showLabel = field.showLabel !== false
          const inner = showLabel
@@ -762,7 +766,7 @@ function renderWatermarkLayer(watermark: Watermark, theme: 'light' | 'dark'): st
       // Single-quote the url() so the base64 data URL cannot collide with the double-quoted style="..."
       // attribute this drops into (a double-quoted url() would close it early). Data URLs are base64,
       // so they never contain a single quote of their own.
-      `background-image:url('${watermark.src}')`,
+      `background-image:url('${esc(safeImageSrc(watermark.src))}')`,
       `background-repeat:${layout.repeat}`,
       `background-size:${layout.size}`,
       `background-position:${layout.position}`,
@@ -777,8 +781,9 @@ function renderWatermarkLayer(watermark: Watermark, theme: 'light' | 'dark'): st
  *  before the title, 'beside' wraps logo + title in one flex row; both honor `align` and `maxHeight`. */
 function renderPageTitle(meta: DocMeta, fallbackTitle: string, header: Header | undefined): string {
    const titleHtml = `<h1>${esc(meta.title) || fallbackTitle}</h1>`
-   if (!header?.src) return titleHtml
-   const logoHtml = `<img class="page-logo" src="${header.src}" alt="" style="max-height:${header.maxHeight}px">`
+   const logoSrc = safeImageSrc(header?.src)
+   if (!header || !logoSrc) return titleHtml
+   const logoHtml = `<img class="page-logo" src="${esc(logoSrc)}" alt="" style="max-height:${clampHeaderMaxHeight(header.maxHeight)}px">`
    if (header.placement === 'beside') {
       const besideLayout = resolveHeaderBesideLayout(header)
       const content = besideLayout.logoFirst ? `${logoHtml}${titleHtml}` : `${titleHtml}${logoHtml}`
@@ -852,16 +857,17 @@ export function generateExportHTML(meta: DocMeta, sections: Section[], opts: Exp
          return `        <div class="nav-divider">${esc(entry.label)}</div>`
       }
       if (entry.external) {
+         if (!isSafeLinkHref(entry.href)) return `        <span class="nav-link nav-external">${esc(entry.label)}</span>`
          return `        <a href="${esc(entry.href)}" class="nav-link nav-external" target="_blank" rel="noopener">${esc(entry.label)}</a>`
       }
       const numberPrefix = entry.number !== undefined ? `${entry.number}. ` : ''
-      return `        <a href="${entry.href}" class="nav-link">${numberPrefix}${esc(entry.label)}</a>`
+      return `        <a href="${esc(entry.href)}" class="nav-link">${numberPrefix}${esc(entry.label)}</a>`
    }).join('\n')
 
    const sectionsHTML = sections.map((sec, sectionIndex) => {
       const blocksHTML = sec.blocks.map(block => '            ' + exportBlock(block, { theme, tables })).join('\n')
       return `
-            <div class="doc-section" id="section-${sec.id}">
+            <div class="doc-section" id="section-${esc(sec.id)}">
                   <h2>${sectionIndex + 1}. ${esc(sec.title)}</h2>
 ${blocksHTML}
             </div>`
@@ -915,7 +921,7 @@ ${blocksHTML}
            const slicesHTML = page.slices.map(slice => {
               const sectionIndex = sections.findIndex(section => section.id === slice.section.id)
               const headingHTML  = slice.isSectionStart ? `<h2>${sectionIndex + 1}. ${esc(slice.section.title)}</h2>` : ''
-              const idAttr       = slice.isSectionStart ? ` id="section-${slice.section.id}"` : ''
+              const idAttr       = slice.isSectionStart ? ` id="section-${esc(slice.section.id)}"` : ''
               const blocksHTML   = slice.blocks.map(block => exportBlock(block, { theme, tables })).join('\n')
               return `<div class="doc-section"${idAttr}>${headingHTML}${blocksHTML}</div>`
            }).join('\n')

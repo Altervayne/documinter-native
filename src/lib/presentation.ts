@@ -6,6 +6,7 @@
  */
 
 import type { Block, Section } from '../types'
+import { esc, safeImageSrc } from './text'
 
 // ############
 // # WATERMARK #
@@ -380,7 +381,7 @@ export function renderWatermarkPatternSvg(watermark: Watermark, theme: 'light' |
       `<pattern id="${patternId}" patternUnits="userSpaceOnUse" ` +
       `width="${geometry.cellWidth}" height="${geometry.cellHeight}" ` +
       `patternTransform="${watermarkPatternTransform(geometry)}">` +
-      `<image href="${watermark.src}" width="${geometry.imageWidth}" height="${geometry.imageHeight}" ` +
+      `<image href="${esc(safeImageSrc(watermark.src))}" width="${geometry.imageWidth}" height="${geometry.imageHeight}" ` +
       `x="${geometry.imageX}" y="${geometry.imageY}" preserveAspectRatio="xMidYMid meet"/>` +
       `</pattern>` +
       `</defs>` +

@@ -12,6 +12,34 @@ export function esc(str: unknown): string {
       .replace(/"/g, '&quot;')
 }
 
+/** Image `src` values the app itself writes: a base64 data URL of a raster or SVG type. */
+const SAFE_IMAGE_SRC_PATTERN = /^data:image\/(?:png|jpeg|gif|webp|svg\+xml)[;,]/i
+
+/** Link schemes an exported document may carry. A value with no scheme (a `#anchor` or a relative path) is safe. */
+const SAFE_LINK_SCHEMES = new Set(['http', 'https', 'mailto', 'tel'])
+
+/** The `src` itself when it is an image data URL of an allowed type, otherwise an empty string, which
+ *  callers read as "no image". Any other scheme (`javascript:`, other `data:` types, remote URLs) is dropped. */
+export function safeImageSrc(src: unknown): string {
+   return typeof src === 'string' && SAFE_IMAGE_SRC_PATTERN.test(src) ? src : ''
+}
+
+/** The value when it is a finite number, otherwise the fallback. Guards numbers a document supplies before
+ *  they are written into a `style` or attribute, where a string could carry CSS. */
+export function finiteNumber(value: unknown, fallback: number): number {
+   return typeof value === 'number' && Number.isFinite(value) ? value : fallback
+}
+
+/** True when a link target is safe to write into an `href`: no scheme, or an allowed one. Whitespace and
+ *  control characters are stripped first, because browsers ignore them inside a scheme (`java\tscript:`). */
+export function isSafeLinkHref(href: unknown): boolean {
+   if (typeof href !== 'string') return false
+   // eslint-disable-next-line no-control-regex
+   const compact = href.replace(/[\u0000-\u0020]/g, '')
+   const scheme  = /^([a-z][a-z0-9+.-]*):/i.exec(compact)
+   return scheme === null || SAFE_LINK_SCHEMES.has(scheme[1].toLowerCase())
+}
+
 /** Strip all HTML tags, leaving only the text content. */
 export function stripTags(s: string): string {
    return s.replace(/<[^>]+>/g, '')

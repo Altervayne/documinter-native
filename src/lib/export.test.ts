@@ -777,3 +777,47 @@ describe('generateExportHTML, quote block', () => {
       expect(html).toContain('<div id="famous-line" style="scroll-margin-top:1.5rem"><figure class="doc-quote">')
    })
 })
+
+describe('generateExportHTML, hostile attribute values', () => {
+   const meta: DocMeta = { title: 'Doc', fields: [] }
+   const exportImage = (src: string): string => generateExportHTML(meta, [{
+      id: 's', title: 'S', collapsed: false, blocks: [{ id: 'image', type: 'image', src, alt: 'Alt' }],
+   }])
+
+   it('escapes a quote-and-handler src and exports no image for it', () => {
+      const html = exportImage('x" onerror="alert(1)')
+      expect(html).not.toContain('onerror')
+      expect(html).not.toContain('<img src=')
+   })
+
+   it('exports no image for a javascript: src or a non-image data: type', () => {
+      expect(exportImage('javascript:alert(1)')).not.toContain('<img src=')
+      expect(exportImage('data:text/html;base64,PHNjcmlwdD4=')).not.toContain('<img src=')
+   })
+
+   it('keeps a valid image data URL unchanged', () => {
+      const src = 'data:image/png;base64,iVBORw0KGgo='
+      expect(exportImage(src)).toContain(`<img src="${src}" alt="Alt"`)
+   })
+
+   it('escapes a section id and drops a javascript: external nav link', () => {
+      const html = generateExportHTML(meta, [{ id: 'a"><script>x</script>', title: 'S', collapsed: false, blocks: [] }], {
+         theme: 'light', accent: '#f97316',
+         presentation: { nav: { entries: [{ kind: 'custom', id: 'n', label: 'Out', target: { type: 'url', href: 'javascript:alert(1)' } }] } },
+      })
+      expect(html).not.toContain('<script>x</script>')
+      expect(html).not.toContain('javascript:alert')
+   })
+
+   it('writes a default for a string numeric style value instead of its text', () => {
+      const html = generateExportHTML(meta, [{
+         id: 's', title: 'S', collapsed: false, blocks: [
+            { id: 'box', type: 'container', ratio: '1;background:url(x)' as never, left: [], right: [] },
+            { id: 'picture', type: 'image', src: 'data:image/png;base64,iVBORw0KGgo=', alt: 'A', imageHeight: '9px;x:y' as never },
+         ],
+      }])
+      expect(html).not.toContain('url(x)')
+      expect(html).not.toContain('9px;x:y')
+      expect(html).toContain('flex:0.5')
+   })
+})

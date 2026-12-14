@@ -5,7 +5,7 @@
  * inlineFormatting.ts.
  */
 
-import { esc } from './text'
+import { esc, isSafeLinkHref } from './text'
 import type { CursorPosition, InlineContent, InlineRun } from '../types'
 import type { TargetRules } from './typst/model/ruleTypes'
 
@@ -516,7 +516,7 @@ export function renderInlineContent(content: InlineContent, chipView?: (path: st
       if (run.bold)          inner = `<strong>${inner}</strong>`
       if (run.highlight)     inner = `<span style="background-color:${esc(run.highlight)}">${inner}</span>`
       if (run.color)         inner = `<span style="color:${esc(run.color)}">${inner}</span>`
-      if (run.link !== undefined) inner = `<a href="${esc(run.link)}">${inner}</a>`
+      if (run.link !== undefined && isSafeLinkHref(run.link)) inner = `<a href="${esc(run.link)}">${inner}</a>`
       if (run.range !== undefined) inner = `<span data-range="${esc(run.range)}">${inner}</span>`
 
       return inner

@@ -4,7 +4,7 @@
  * export (string concatenation), which keeps the two from ever drifting. Pure: no React, no DOM.
  */
 
-import { esc } from './text'
+import { esc, safeImageSrc } from './text'
 import { formatPageNumber } from './pageNumbering'
 import type { PageBand, BandItem } from './format'
 
@@ -29,7 +29,7 @@ function renderBandItemHtml(item: BandItem, ctx: BandRenderContext): string {
    }
    // Custom content: a logo image and / or text, inline (image before text). Empty items were dropped
    // at normalize, so at least one side is present. The src is a base64 data URI (no quote to escape).
-   const imageHtml = item.image ? `<img class="doc-band-img" src="${item.image.src}" alt="" />` : ''
+   const imageHtml = item.image ? `<img class="doc-band-img" src="${esc(safeImageSrc(item.image.src))}" alt="" />` : ''
    const textHtml  = item.text  ? `<span class="doc-band-text">${esc(item.text)}</span>` : ''
    return imageHtml + textHtml
 }
