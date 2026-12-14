@@ -41,6 +41,9 @@ export interface ExportOptions {
     *  entry points pass the export's own offscreen measurement. Absent (a DOM-less context) falls back
     *  to the plain forced-break partition, which never splits a block. */
    pagedLayout?: Page[]
+   /** `@font-face` rules written into the head (see exportFonts). Absent means no font rule: the fallback
+    *  stacks apply and the output carries no network reference. */
+   fontFaceCss?: string
 }
 
 const DEFAULTS: ExportOptions = { theme: 'light', accent: '#f97316' }
@@ -377,6 +380,7 @@ function buildStyles(accent: string, colors: Colors, hasWatermark: boolean, hasH
             body {
                   background: ${colors.bodyBg};
                   font-family: 'Inter', sans-serif;
+                  font-optical-sizing: none;
                   font-size: 15px;
                   line-height: 1.75;
                   color: ${colors.text};
@@ -964,8 +968,7 @@ ${pagesHTML}
       <meta charset="UTF-8">
       <meta name="viewport" content="width=device-width, initial-scale=1.0">
       <title>${esc(meta.title) || strings.fallback}</title>
-      <link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;600&family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
-      <style>${styles}    </style>
+      ${opts.fontFaceCss ? `<style>${opts.fontFaceCss}</style>\n      ` : ''}<style>${styles}    </style>
 </head>
 <body>
 

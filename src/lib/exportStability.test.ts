@@ -74,15 +74,22 @@ describe('HTML export stability', () => {
    })
 
    it('exports the sample document unchanged in light', async () => {
-      expect(await fingerprint(generateExportHTML(META, SECTIONS, { theme: 'light', accent: '#2dcea8' }))).toBe('d25ea5c6bddeb0b602723801d66b5cf81f220fd91b2a4568797b289af5a555c1')
+      expect(await fingerprint(generateExportHTML(META, SECTIONS, { theme: 'light', accent: '#2dcea8' }))).toBe('b97cc3c06a7c468f321779b7aebfec6be4668f6af6cc83933323729de0b7cbfa')
    })
 
    it('exports the sample document unchanged in dark', async () => {
-      expect(await fingerprint(generateExportHTML(META, SECTIONS, { theme: 'dark', accent: '#2dcea8' }))).toBe('87ee134c600b45b82e5e206397ce5afa5ed0a77dc6664a52465667164603fc38')
+      expect(await fingerprint(generateExportHTML(META, SECTIONS, { theme: 'dark', accent: '#2dcea8' }))).toBe('29bdf2d83a749eb41c3d484b4ddcc1b33c26507407bd0672cb02ef8040426922')
    })
 
    it('exports the paged sample document unchanged', async () => {
       const html = generateExportHTML(META, SECTIONS, { theme: 'light', accent: '#0a855f', format: { kind: 'a4-portrait' } })
-      expect(await fingerprint(html)).toBe('6410dd719707965d4b271260d2172a4559d79396ce63474a8dd3d40e21288ec2')
+      expect(await fingerprint(html)).toBe('a90b2b62a8bcc4102d76d85b1a95ca1a9228a9fc9e92fecabc7a83af78197959')
+   })
+
+   it('places the font block in the head before the export styles', async () => {
+      const html = generateExportHTML(META, SECTIONS, { theme: 'light', accent: '#2dcea8', fontFaceCss: '@font-face { font-family: Stub; }' })
+      expect(html).toContain('<style>@font-face { font-family: Stub; }</style>\n      <style>')
+      expect(html).not.toContain('fonts.googleapis.com')
+      expect(await fingerprint(html)).toBe('a86c818690804863e5b96ad46c3828cbbc24cddcaad34331759b4454479fd8d0')
    })
 })
