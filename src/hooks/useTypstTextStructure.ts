@@ -1,7 +1,7 @@
 /*
  * Enter, Backspace or Delete at a field's edge, and Tab in a list item, while text is typed on the page
  * (textStructure.ts, listIndent.ts). Tab takes a list item one level in and Shift+Tab one level out, the caret kept
- * at its offset in the item; an item that cannot go leaves the key doing nothing. A split, a join or an indent is one
+ * at its offset in the item; an item that cannot go leaves the key to the field crossing. A split, a join or an indent is one
  * undo step of its own, never merged with the typing around it; the caret goes to the start of the new
  * field or to the seam, drawn once the shown compile places it, and the caret state is marked structural so no echo
  * of the field it left stands. A neighbour holding no typed text is selected by the first press and deleted by the
@@ -194,7 +194,7 @@ export function useTypstTextStructureKeys({ store, field, inputRef }: TextStruct
          return true
       }
       const tabStep = tabStepOf(event)
-      if (tabStep !== null && field.target.field.kind === 'listItem') {
+      if (tabStep !== null && field.target.field.kind === 'listItem' && canIndentItem(editing.document, field.target.nodeId, field.target.field.itemId, tabStep)) {
          event.preventDefault()
          indentAtCaret(field, tabStep)
          return true

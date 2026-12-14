@@ -421,8 +421,8 @@ export function stopIndexOf(stops: readonly ReadingStop[], place: StopPlace): nu
 
 /**
  * Where Tab (or Shift+Tab, `step` -1) goes from a field, wrapping at the ends; null when Tab does nothing there. In
- * content mode at Standard and Pro that is a paragraph, a heading, a callout, a quote that is no slot and any list
- * item (a list item's Tab indents it, outside this order). A cell always has a Tab: the next cell in row order, then
+ * content mode at Standard and Pro that is a paragraph, a heading, a callout, a quote that is no slot and a list that
+ * is no slot (a list slot's item goes to the next slot). A cell always has a Tab: the next cell in row order, then
  * the field after the table. From a field Tab does not visit (the fixed text of a page item in Focused), it goes to
  * the next stop after it in reading order. `templateId` as `readingOrder`.
  */
@@ -433,7 +433,7 @@ export function tabTarget(
    const node = findNode(document, from.nodeId)?.node
    if (node === undefined || node.kind !== 'block') return null
    const isCell = isCellField(from.field)
-   if (mode === 'content' && level !== 'focused' && !isCell && (!isSlot(node) || from.field.kind === 'listItem')) return null
+   if (mode === 'content' && level !== 'focused' && !isCell && !isSlot(node)) return null
    const fields = readingOrder(document, pages, mode, templateId).filter(isFieldStop)
    const order = tabStopsOf(fields, level, mode, isCell ? from : undefined)
    if (order.length === 0) return null

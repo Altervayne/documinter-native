@@ -3,8 +3,9 @@
  * over the fields each types. Left and Right at the edge of a field go to the neighbouring field in reading order (an
  * image on the way is selected, and the next arrow goes past it); Up and Down at its first or last line go to the
  * field printed nearest above or below, at the x the run of them aims for (verticalCrossing.ts). Tab and Shift+Tab
- * walk the fields the document's density level names (in template mode, every field of the template), except in a
- * list item, whose Tab indents it (the structure keys). It runs before the caret's own keys and takes only what they would leave unmoved. The field to go to comes
+ * walk the fields the document's density level names (in template mode, every field of the template); in a list item
+ * Tab and Shift+Tab indent and outdent it (the structure keys) and cross only where it cannot go in or out. It runs
+ * before the caret's own keys and takes only what they would leave unmoved. The field to go to comes
  * from the document's order, so a field on a page whose fields the shown compile did not walk is entered all the
  * same: its page is asked for (fieldPages.ts), the caret is drawn there once the compile bringing it lands, and the
  * field is scrolled into view when it is off screen.
@@ -19,6 +20,7 @@ import { useTypstEditing, type TypstTextEditing } from '../contexts/TypstEditing
 // -- Utils Imports --
 import { arrowStepOf, caretCrossing, crossingSpot, tabStepOf, type CaretCrossing, type CaretKeyField, type CaretSelection } from '../lib/typst/caretNavigation'
 import { densityOf } from '../lib/typst/model/density'
+import { canIndentItem } from '../lib/typst/model/listIndent'
 import { noteCrossingPage } from '../lib/typst/fieldPages'
 import { geometryKeyOf, modelFieldOf } from '../lib/typst/pageTextField'
 import { caretRectAt, printingOfCaret, rebaseBetween } from '../lib/typst/textGeometry'
@@ -186,7 +188,8 @@ export function useTypstFieldCrossing({ text, mode, shownResult, shownDocument, 
       }
       const tabStep = tabStepOf(event)
       if (tabStep !== null) {
-         if (edited.target.field.kind === 'listItem') return false
+         const { field: ref, nodeId } = edited.target
+         if (ref.kind === 'listItem' && canIndentItem(document, nodeId, ref.itemId, tabStep)) return false
          event.preventDefault()
          const stop = tabTarget(document, densityOf(document), shownResult?.textGeometry ?? [], edited.target, tabStep, mode, templateId)
          if (stop !== null) {

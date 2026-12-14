@@ -2,7 +2,7 @@
  * Tab and Shift+Tab in a list item typed on the page: the item goes one level in, under the item before it, or one
  * level out, after its parent. Going out, the items after it at its level come along as its own items, so the list
  * still prints in the same order. The first item of its level cannot go in and an item at the top level cannot go
- * out: nothing changes. Framework free.
+ * out: nothing changes here, and the key goes on to the field crossing. Framework free.
  */
 
 // -- Utils Imports --

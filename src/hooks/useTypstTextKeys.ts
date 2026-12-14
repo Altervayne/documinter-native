@@ -4,7 +4,7 @@
  * app's undo keys still run the document's history. Escape climbs one state at a time: typing to selected, selected
  * to nothing, and only then is it template mode's. The order: the marks and the open field picker (`formatKeys`), the
  * keys that leave a field or a selected image (`crossKeys`), Enter, the deletes at a field's edge and
- * Tab in a list item (`structureKeys`), then the caret's own (`caretKeys`).
+ * Tab in a list item that can go in or out (`structureKeys`), then the caret's own (`caretKeys`).
  */
 
 // -- React Imports --
@@ -29,7 +29,7 @@ interface TextKeysOptions {
    /** The arrows at a field's edge and Tab, run before the caret's keys, and for an arrow on a selected image; true
     *  when one took the key. */
    crossKeys?: (event: KeyboardEvent<HTMLElement>) => boolean
-   /** Enter, Backspace or Delete at a field's edge and Tab in a list item while text is typed, and the second press
+   /** Enter, Backspace or Delete at a field's edge and Tab in a list item that can go in or out while text is typed, and the second press
     *  on a neighbour they selected; true when one took the key. */
    structureKeys?: (event: KeyboardEvent<HTMLElement>) => boolean
    /** The caret's keys, run first while text is typed; true when one took the key. */

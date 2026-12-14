@@ -383,17 +383,45 @@ describe('Tab in a list item', () => {
       expect(shape(block('steps')?.items)).toEqual(['a', ['b', ['c']]])
    })
 
-   it('does nothing at the first item of its level and at the top level, and never leaves the item for the next field', () => {
+   it('moves to the next field from the first item of its level and to the previous from a top-level item, committing nothing', () => {
       renderWith(listDocument([item('a'), item('b', [item('c')])]))
       startTyping(inItem('a'), 2)
       expect(keyDown(input(), { key: 'Tab' })).toBe(true)
+      expect(stage.editing?.textEditing).toEqual(inItem('b'))
+      startTyping(inItem('b'), 1)
       expect(keyDown(input(), { key: 'Tab', shiftKey: true })).toBe(true)
-      startTyping(inItem('c'), 1)
-      keyDown(input(), { key: 'Tab' })
+      expect(stage.editing?.textEditing).toEqual(inItem('a'))
       expect(stage.commits).toEqual([])
       expect(shape(block('steps')?.items)).toEqual(['a', ['b', ['c']]])
+   })
+
+   it('still indents a nested item with Tab where it can go in, and moves on only from the first item', () => {
+      renderWith(listDocument([item('a', [item('b'), item('c')])]))
+      startTyping(inItem('c'), 1)
+      keyDown(input(), { key: 'Tab' })
+      expect(shape(block('steps')?.items)).toEqual([['a', [['b', ['c']]]]])
+      startTyping(inItem('b'), 0)
+      keyDown(input(), { key: 'Tab' })
       expect(stage.editing?.textEditing).toEqual(inItem('c'))
-      expect(caret()).toMatchObject({ nodeId: 'steps', offset: 1 })
+      expect(stage.commits).toHaveLength(1)
+   })
+
+   it('lands in an empty list item from the slot before it in Focused, and a second Tab moves on', () => {
+      const document: TypstDocument = {
+         ...flowDocument([
+            leaf('name', 'p', { richText: [{ text: 'Nom' }], slot: { label: 'Name', placeholder: '' } }),
+            leaf('skills', 'list', { items: [{ id: 'a', richText: [], children: [] }], slot: { label: 'Skills', placeholder: '' } }),
+            leaf('after', 'p', { richText: [{ text: 'Fin' }], slot: { label: 'End', placeholder: '' } }),
+         ]),
+         density: 'focused',
+      }
+      renderWith(document)
+      startTyping(field('name'), 0)
+      keyDown(input(), { key: 'Tab' })
+      expect(stage.editing?.textEditing).toEqual({ nodeId: 'skills', field: { kind: 'listItem', itemId: 'a' }, copy: null })
+      keyDown(input(), { key: 'Tab' })
+      expect(stage.editing?.textEditing).toEqual(field('after'))
+      expect(stage.commits).toEqual([])
    })
 
    it('leaves Tab outside a list item to the crossing keys', () => {

@@ -394,12 +394,12 @@ describe('tabTarget', () => {
       expect(tabTarget(document, 'standard', [], { nodeId: 'paragraph', field: { kind: 'richText' } }, 1, 'template', masterId)).toBeNull()
    })
 
-   it('moves slot to slot in Standard and Pro, wrapping', () => {
+   it('moves slot to slot in Standard and Pro, wrapping, the item of a list slot included', () => {
       const document = walkedDocument()
       for (const level of ['standard', 'pro'] as const) {
          expect(tabTarget(document, level, [], slot, 1), level).toMatchObject({ nodeId: 'list-slot', field: { itemId: 'skill-a' } })
          expect(tabTarget(document, level, [], { nodeId: 'locked-slot', field: { kind: 'richText' } }, -1), level).toMatchObject({ nodeId: 'list-slot' })
-         expect(tabTarget(document, level, [], { nodeId: 'list-slot', field: { kind: 'listItem', itemId: 'skill-a' } }, 1), level).toBeNull()
+         expect(tabTarget(document, level, [], { nodeId: 'list-slot', field: { kind: 'listItem', itemId: 'skill-a' } }, 1), level).toMatchObject({ nodeId: 'locked-slot' })
       }
    })
 
