@@ -70,4 +70,12 @@ export default defineConfig([
       'max-lines': ['error', { max: 250, skipBlankLines: true, skipComments: true }],
     },
   },
+  {
+    // The Documint block clipboard, split by job: keep each part from regrowing into one file.
+    files: ['src/lib/blockClipboard/*.ts'],
+    ignores: ['src/lib/blockClipboard/*.test.ts'],
+    rules: {
+      'max-lines': ['error', { max: 250, skipBlankLines: true, skipComments: true }],
+    },
+  },
 ])

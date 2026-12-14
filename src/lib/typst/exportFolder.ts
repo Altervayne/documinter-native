@@ -15,7 +15,8 @@
 // -- Utils Imports --
 import { slugify } from '../text'
 import { zipStore } from '../zipStore'
-import { collectLeafImageDataUrls, decodeAssetDataUrl } from './assetTable'
+import { decodeAssetDataUrl } from '../imageData'
+import { collectLeafImageDataUrls } from './assetTable'
 import { emitTypstDocument, type QuarantinedNode, type TypstEnvelope } from './emitDocument'
 import { typstExportHeader, typstExportSlug } from './exportHeader'
 import { contentHash } from './model/assetKeys'

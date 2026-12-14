@@ -6,7 +6,7 @@
  */
 
 // -- Utils Imports --
-import { svgTextOf } from './assetTable'
+import { svgTextOf } from '../imageData'
 
 // #############
 // # CONSTANTS #

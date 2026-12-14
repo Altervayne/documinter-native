@@ -12,7 +12,7 @@ import {
    MISSING_SAMPLE_JSON, SPRING_SAMPLE_JSON, UNKNOWN_LOGO,
 } from './pressGate/imagesDocument'
 import { bundleFiles } from './sourceWriter'
-import { svgTextOf } from './assetTable'
+import { svgTextOf } from '../imageData'
 
 import type { JsonValue } from './model/jsonText'
 

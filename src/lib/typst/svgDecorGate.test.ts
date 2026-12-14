@@ -1,6 +1,7 @@
 import { describe, it, expect } from 'vitest'
 
-import { collectImageDataUrls, createTypstAssetTable, decodeAssetDataUrl, hashedAssetPath } from './assetTable'
+import { collectImageDataUrls, createTypstAssetTable, hashedAssetPath } from './assetTable'
+import { decodeAssetDataUrl } from '../imageData'
 import { emitTypstDocument, previewEmitOptions, typstDocumentSource } from './emitDocument'
 import { flowDocument, leaf, TEST_ENVELOPE } from './emitTestDocuments'
 import { buildTypstFolder } from './exportFolder'

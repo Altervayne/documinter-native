@@ -4,7 +4,7 @@
  */
 
 // -- Utils Imports --
-import { svgDrawingText } from './assetTable'
+import { svgDrawingText } from '../imageData'
 import { frameFitRefusal, isImageFrame } from './model/placedOperations'
 
 // -- Type Imports --

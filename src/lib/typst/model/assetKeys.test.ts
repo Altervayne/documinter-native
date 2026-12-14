@@ -1,5 +1,6 @@
 import { describe, it, expect } from 'vitest'
-import { decodeAssetDataUrl, hashedAssetPath } from '../assetTable'
+import { hashedAssetPath } from '../assetTable'
+import { decodeAssetDataUrl } from '../../imageData'
 import { assetKeyLookup, assetRecordFor, computeAssetKey, contentHash, prepareAssetKeys } from './assetKeys'
 import { GIF_DATA_URL, PNG_DATA_URL, PNG_KEY, SVG_DATA_URL } from './fixtures'
 

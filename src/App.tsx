@@ -69,6 +69,7 @@ import { readNewDocumentDefaults } from './lib/newDocumentDefaults'
 import { useSectionMutations } from './hooks/useSectionMutations'
 import { useAppShortcuts } from './hooks/useAppShortcuts'
 import { useTabScrollMemory } from './hooks/useTabScrollMemory'
+import { useBlockClipboard } from './hooks/useBlockClipboard'
 import { useBlockMutations } from './hooks/useBlockMutations'
 import { useContainerMutations } from './hooks/useContainerMutations'
 
@@ -623,6 +624,14 @@ export default function App() {
       commitActiveEdit('sections', document => document.kind !== 'documint'
          ? document
          : { ...document, sections: typeof updater === 'function' ? updater(document.sections) : updater })
+   }, [commitActiveEdit])
+
+   // The same lever for an edit that is a step of its own (a block cut or paste): never merged into the edits
+   // around it, so a cut then a paste within the coalescing window stay two undo steps.
+   const setActiveSectionsStructural = useCallback((updater: SetStateAction<Section[]>) => {
+      commitActiveEdit('sections-structural', document => document.kind !== 'documint'
+         ? document
+         : { ...document, sections: typeof updater === 'function' ? updater(document.sections) : updater }, { coalesce: false })
    }, [commitActiveEdit])
 
    // A Typst node operation through the choke point. The operation runs once against the tab as it is now to
@@ -2135,6 +2144,17 @@ export default function App() {
    const sectionMutations   = useSectionMutations(setActiveSections, t)
    const blockMutations     = useBlockMutations(setActiveSections, t)
    const containerMutations = useContainerMutations(setActiveSections, t)
+   const blockClipboard     = useBlockClipboard({
+      readSections: () => {
+         const tab = openDocumentsRef.current.find(document => document.tabKey === activeTabKeyRef.current)
+         return tab?.kind === 'documint' ? tab.sections : null
+      },
+      activeTabKey: () => activeTabKeyRef.current,
+      readOnly:     () => activeTabKeyRef.current !== null && readOnlyTabsRef.current.has(activeTabKeyRef.current),
+      commit:       setActiveSectionsStructural,
+      offerUndo,
+      t,
+   })
 
    // ######################
    // # SIDE-PANEL DOCK    #
@@ -2473,6 +2493,10 @@ export default function App() {
                insertBlockAfter:  blockMutations.insertBlockAfter,
                removeBlock:       blockMutations.removeBlk,
                duplicateBlock:    blockMutations.duplicateBlock,
+               copyBlock:         blockClipboard.copy,
+               cutBlock:          blockClipboard.cut,
+               pasteBlockAfter:   blockClipboard.pasteAfter,
+               pasteBlockInSection: blockClipboard.pasteInSection,
                reorderBlocks:     blockMutations.reorderBlocks,
                moveBlockAcross:   blockMutations.moveBlockAcross,
                addListItem:       blockMutations.addListItem,

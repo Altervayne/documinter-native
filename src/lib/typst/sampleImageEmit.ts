@@ -9,7 +9,7 @@
  */
 
 // -- Utils Imports --
-import { svgTextOf } from './assetTable'
+import { svgTextOf } from '../imageData'
 import { plainImageToSvg } from './emitBlock'
 import { imageDataUrlDimensions } from './imageDimensions'
 import { typstStringLiteral } from './inlineTypst'

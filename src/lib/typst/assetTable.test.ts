@@ -1,7 +1,8 @@
 import { describe, it, expect } from 'vitest'
 import {
-   assetPathForKey, collectImageDataUrls, createTypstAssetTable, decodeAssetDataUrl, hashedAssetPath, isMissingAssetMessage,
+   assetPathForKey, collectImageDataUrls, createTypstAssetTable, hashedAssetPath, isMissingAssetMessage,
 } from './assetTable'
+import { decodeAssetDataUrl } from '../imageData'
 import { emitTypstDocument } from './emitDocument'
 import { flowDocument, imageLeaf, leaf, promotedDocument, documintSource, TEST_ENVELOPE } from './emitTestDocuments'
 import { buildFixtureDocument } from '../../test/fixtures'

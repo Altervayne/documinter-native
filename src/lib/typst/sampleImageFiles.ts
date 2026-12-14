@@ -7,7 +7,7 @@
 // -- Utils Imports --
 import { fileExtensionOf, reportError } from '../errors'
 import { downscaleSampleImage } from '../imageDownscale'
-import { dataUrlParts, decodeAssetDataUrl, svgTextOf } from './assetTable'
+import { dataUrlParts, decodeAssetDataUrl, svgTextOf } from '../imageData'
 import { assetRecordFor, computeAssetKey } from './model/assetKeys'
 
 // -- Type Imports --

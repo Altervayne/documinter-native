@@ -17,6 +17,12 @@ export interface DocumentMutations {
    insertBlockAfter:  (secId: string, blkId: string, newBlock: Block) => void
    removeBlock:       (secId: string, blkId: string) => void
    duplicateBlock:    (secId: string, blkId: string) => void
+   /** Clipboard of one block (a container with both columns), by block id: a top-level block or a column's. */
+   copyBlock:         (blockId: string) => void
+   cutBlock:          (blockId: string) => void
+   /** Pastes the clipboard's block right after `blockId`, in the same list or column. */
+   pasteBlockAfter:   (blockId: string) => void
+   pasteBlockInSection: (secId: string) => void
    reorderBlocks:     (secId: string, oldIdx: number, newIdx: number) => void
    /** Cross-array block move (block DnD): relocate a block between section bodies and/or container
     *  columns, inserting before `beforeBlockId` (append when null). */

@@ -7,7 +7,7 @@
  */
 
 // -- Utils Imports --
-import { decodeAssetDataUrl } from '../assetTable'
+import { decodeAssetDataUrl } from '../../imageData'
 
 // -- Type Imports --
 import type { AssetHash, TypstAsset } from './types'
