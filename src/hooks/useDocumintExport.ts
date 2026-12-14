@@ -12,7 +12,7 @@ import { useToast } from '../contexts/ToastContext'
 import { downloadMint } from '../lib/documentBackupFile'
 import { reportError } from '../lib/errors'
 import { generateExportHTML, type ExportOptions } from '../lib/export'
-import { buildPagedExportHtml, computeDocumentPages, downloadHTML, printDocument } from '../lib/exportLayout'
+import { buildPagedExportHtml, computeDocumentPages, downloadHTML, printDocument, withExportFonts } from '../lib/exportLayout'
 import { exportMarkdownFile } from '../lib/markdown'
 import { ensureTemmlReady } from '../lib/math'
 import { savePdf } from '../lib/platform/fileTransfer'
@@ -60,8 +60,9 @@ export function useDocumintExport(body: MintBody, options: ExportOptions, onClos
       copyHtml: () => attempt('export.html-copy', 'html', t.copyHtmlFailed, async () => {
          await ensureTemmlReady()
          // Self-measure the paged layout so the copied HTML paginates from the model, not editor state.
-         const { pages } = await computeDocumentPages(meta, sections, options)
-         const html = generateExportHTML(meta, sections, pages.length > 0 ? { ...options, pagedLayout: pages } : options)
+         const fontOptions = await withExportFonts(options)
+         const { pages } = await computeDocumentPages(meta, sections, fontOptions)
+         const html = generateExportHTML(meta, sections, pages.length > 0 ? { ...fontOptions, pagedLayout: pages } : fontOptions)
          await navigator.clipboard.writeText(html)
          showToast(t.htmlCopied, { type: 'success' })
          onClose()

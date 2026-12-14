@@ -11,6 +11,7 @@ vi.mock('../lib/exportLayout', () => ({
    computeDocumentPages:  vi.fn(),
    buildPagedExportHtml:  vi.fn(),
    printDocument:         vi.fn(),
+   withExportFonts:       async (options: unknown) => options,
 }))
 
 import { useDocumintExport } from './useDocumintExport'

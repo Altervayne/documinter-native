@@ -6,9 +6,16 @@
  * without touching the DOM).
  */
 
-import { describe, expect, it } from 'vitest'
+import { beforeEach, describe, expect, it, vi } from 'vitest'
 
-import { computeDocumentPages, exportPagesSignature } from './exportLayout'
+const fontState = vi.hoisted(() => ({ loadExportFontCss: vi.fn(), saved: [] as string[] }))
+vi.mock('./exportFonts', () => ({ loadExportFontCss: fontState.loadExportFontCss }))
+vi.mock('./platform/fileTransfer', () => ({
+   saveTextFile: async (request: { contents: string }) => { fontState.saved.push(request.contents) },
+}))
+
+import { clearErrorLog, getErrorSnapshot } from './errors'
+import { buildPagedExportHtml, computeDocumentPages, downloadHTML, exportPagesSignature, withExportFonts } from './exportLayout'
 import type { ExportOptions } from './export'
 import type { DocMeta, Section } from '../types'
 
@@ -85,5 +92,43 @@ describe('computeDocumentPages non-paged contract', () => {
       const result = await computeDocumentPages(meta(), sections, baseOpts)
       expect(result).toHaveProperty('pages')
       expect(result).toHaveProperty('tooTallPageIds')
+   })
+})
+
+// #########
+// # FONTS #
+// #########
+
+describe('embedded fonts reach every runner', () => {
+   const sections = [section('s1', 'One')]
+   const STUB = '@font-face{font-family:Stub}'
+
+   beforeEach(() => {
+      clearErrorLog()
+      fontState.saved.length = 0
+      fontState.loadExportFontCss.mockReset()
+   })
+
+   it('puts the one loaded string into the file and the paged PDF html', async () => {
+      fontState.loadExportFontCss.mockResolvedValue(STUB)
+      await downloadHTML(meta(), sections, baseOpts)
+      const pdfHtml = await buildPagedExportHtml(meta(), sections, baseOpts)
+      expect(fontState.saved[0]).toContain(`<style>${STUB}</style>`)
+      expect(pdfHtml).toContain(`<style>${STUB}</style>`)
+   })
+
+   it('exports without fonts when the read fails and reports the degradation once', async () => {
+      fontState.loadExportFontCss.mockRejectedValue(new Error('no font'))
+      await downloadHTML(meta(), sections, baseOpts)
+      await downloadHTML(meta(), sections, baseOpts)
+      expect(fontState.saved).toHaveLength(2)
+      expect(fontState.saved[0]).not.toContain('@font-face')
+      expect(getErrorSnapshot().session.filter(entry => entry.operation === 'export.layout')).toHaveLength(1)
+   })
+
+   it('leaves options that already carry a block untouched', async () => {
+      const opts = { ...baseOpts, fontFaceCss: STUB }
+      expect(await withExportFonts(opts)).toBe(opts)
+      expect(fontState.loadExportFontCss).not.toHaveBeenCalled()
    })
 })

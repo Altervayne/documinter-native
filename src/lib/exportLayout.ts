@@ -21,6 +21,7 @@ import { measureHeightsFromContainer } from './domMeasure'
 import { paginateDocument, contentBoxWidthPx, EMPTY_HEIGHTS } from './pageLayout'
 import { slugify } from './text'
 import { reportError } from './errors'
+import { loadExportFontCss } from './exportFonts'
 import { saveTextFile } from './platform/fileTransfer'
 import {
    A4_PORTRAIT_WIDTH_PX, A4_LANDSCAPE_WIDTH_PX, millimetresToPx, type Page,
@@ -31,6 +32,45 @@ import { DEFAULT_A4_MARGINS, type DocFormat } from './format'
 import type { DocMeta, Section, Block } from '../types'
 
 const DEFAULTS: ExportOptions = { theme: 'light', accent: '#f97316' }
+
+// #########
+// # FONTS #
+// #########
+
+// Every weight and family the export CSS asks for. A `@font-face` face loads lazily, so the measuring and
+// print frames request them explicitly instead of trusting `fonts.ready`, which can resolve before any
+// face was asked for.
+const EXPORT_FONT_REQUESTS = [
+   '400 16px Inter', '500 16px Inter', '600 16px Inter', '700 16px Inter',
+   '400 16px "JetBrains Mono"', '600 16px "JetBrains Mono"', '700 16px "JetBrains Mono"',
+]
+
+let fontDegradeReported = false
+
+/** The options with the embedded `@font-face` block filled in, so the measuring frame and the final export
+ *  carry the identical string. A failed font read exports without embedded fonts and reports the
+ *  degradation once. Options that already carry a block pass through untouched. */
+export async function withExportFonts(opts: ExportOptions, target: 'html' | 'pdf' = 'html'): Promise<ExportOptions> {
+   if (opts.fontFaceCss !== undefined) return opts
+   try {
+      return { ...opts, fontFaceCss: await loadExportFontCss() }
+   } catch (error) {
+      if (!fontDegradeReported) {
+         fontDegradeReported = true
+         reportError('export.layout', error, { documentKind: 'documint', target }, { kind: 'degraded' })
+      }
+      return opts
+   }
+}
+
+/** Load every face the export uses on the frame's own font set, best effort. No frame wait is involved. */
+async function loadExportFaces(frameDocument: Document): Promise<void> {
+   const fonts = frameDocument.fonts
+   if (!fonts) return
+   try {
+      await Promise.all(EXPORT_FONT_REQUESTS.map(request => fonts.load(request)))
+   } catch { /* measure and print with fallback metrics */ }
+}
 
 // #############
 // # GEOMETRY  #
@@ -96,6 +136,7 @@ async function settleFrameLayout(frameDocument: Document): Promise<void> {
 /** Wait until a freshly written frame is final: fonts loaded, then layout settled. Only the first write
  *  (or a head-changing rewrite) pays the font load; later swaps settle through settleFrameLayout alone. */
 async function whenFrameReadyToMeasure(frameDocument: Document): Promise<void> {
+   await loadExportFaces(frameDocument)
    const fonts = frameDocument.fonts
    if (fonts && fonts.ready) { try { await fonts.ready } catch { /* measure with fallback metrics */ } }
    await settleFrameLayout(frameDocument)
@@ -235,6 +276,7 @@ let warmFrame: WarmMeasurementFrame | null = null
 function headStyleSignature(opts: ExportOptions): string {
    return JSON.stringify([
       opts.format ?? null, opts.theme, opts.accent, opts.lang ?? 'en', opts.presentation ?? null,
+      !!opts.fontFaceCss,
    ])
 }
 
@@ -346,11 +388,12 @@ function runExclusive<Result>(task: () => Promise<Result>): Promise<Result> {
  * editor state. The single paginator every surface draws from.
  */
 export async function computeDocumentPages(
-   meta: DocMeta, sections: Section[], opts: ExportOptions = DEFAULTS,
+   meta: DocMeta, sections: Section[], baseOpts: ExportOptions = DEFAULTS,
 ): Promise<DocumentPages> {
-   const paged = !!opts.format && opts.format.kind !== 'infinite'
+   const paged = !!baseOpts.format && baseOpts.format.kind !== 'infinite'
    if (!paged) return { pages: [], tooTallPageIds: new Set(), heights: EMPTY_HEIGHTS }
    if (typeof document === 'undefined') return { pages: [], tooTallPageIds: new Set(), heights: EMPTY_HEIGHTS }
+   const opts = await withExportFonts(baseOpts)
 
    // An unchanged document skips the offscreen layout. Checked once here for the repeat-call fast path,
    // and again inside the serialized section so identical concurrent calls collapse to one measurement.
@@ -373,7 +416,8 @@ export async function computeDocumentPages(
 
 /** Download the document as a self-contained HTML file. Self-measures the paged layout first (paged
  *  only), so the exported pagination is independent of editor state. */
-export async function downloadHTML(meta: DocMeta, sections: Section[], opts: ExportOptions = DEFAULTS): Promise<void> {
+export async function downloadHTML(meta: DocMeta, sections: Section[], baseOpts: ExportOptions = DEFAULTS): Promise<void> {
+   const opts = await withExportFonts(baseOpts)
    const { pages } = await computeDocumentPages(meta, sections, opts)
    const finalOpts = pages.length > 0 ? { ...opts, pagedLayout: pages } : opts
    const html = generateExportHTML(meta, sections, finalOpts)
@@ -393,7 +437,8 @@ export async function downloadHTML(meta: DocMeta, sections: Section[], opts: Exp
  *  generateExportHTML's forced-break partition for an infinite document), then bakes those pages into the
  *  export. The exact HTML printDocument renders, obtainable without opening the print dialog, so a native
  *  renderer can feed it to a real PDF writer. */
-export async function buildPagedExportHtml(meta: DocMeta, sections: Section[], opts: ExportOptions = DEFAULTS): Promise<string> {
+export async function buildPagedExportHtml(meta: DocMeta, sections: Section[], baseOpts: ExportOptions = DEFAULTS): Promise<string> {
+   const opts = await withExportFonts(baseOpts, 'pdf')
    let pages: Page[] = []
    try {
       pages = (await computeDocumentPages(meta, sections, opts)).pages
@@ -409,6 +454,7 @@ export async function buildPagedExportHtml(meta: DocMeta, sections: Section[], o
 /** Resolve `frameDocument.fonts.ready` (best effort), so the print engine lays out the final page with
  *  the real fonts rather than a fallback-font first pass. */
 async function whenFontsReady(frameDocument: Document): Promise<void> {
+   await loadExportFaces(frameDocument)
    const fonts = frameDocument.fonts
    if (fonts && fonts.ready) { try { await fonts.ready } catch { /* print with fallback fonts */ } }
 }
@@ -419,7 +465,8 @@ async function whenFontsReady(frameDocument: Document): Promise<void> {
  * and prints the final export. A measurement failure (or an infinite document) falls back to
  * generateExportHTML's forced-break partition rather than aborting the print.
  */
-export async function printDocument(meta: DocMeta, sections: Section[], opts: ExportOptions = DEFAULTS): Promise<void> {
+export async function printDocument(meta: DocMeta, sections: Section[], baseOpts: ExportOptions = DEFAULTS): Promise<void> {
+   const opts = await withExportFonts(baseOpts, 'pdf')
    let pages: Page[] = []
    try {
       pages = (await computeDocumentPages(meta, sections, opts)).pages
