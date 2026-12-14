@@ -15,7 +15,7 @@ import { useTypstEditing } from '../contexts/TypstEditingContext'
 import { useClipboardSnapshot } from './useTypstClipboard'
 
 // -- Utils Imports --
-import { clipboardTransport } from '../lib/typst/clipboard/clipboardTransport'
+import { clipboardTransport } from '../lib/clipboard/clipboardTransport'
 import { pasteAvailability } from '../lib/typst/clipboard/menuState'
 import { pasteRefusal } from '../lib/typst/clipboard/paste'
 import { readNodes } from '../lib/typst/clipboard/transfer'

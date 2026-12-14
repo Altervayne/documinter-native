@@ -16,8 +16,16 @@
 // # CONSTANTS #
 // #############
 
-/** The Web custom format the payload travels under (the `web ` prefix is the Clipboard API's own). */
-export const CLIPBOARD_FORMAT = 'web application/x-documinter-typst-nodes+json'
+/** What a payload holds: Typst nodes or Documint blocks. Each kind has its own custom format. */
+export type ClipboardPayloadFormat = 'typst-nodes' | 'documint-blocks'
+
+/** The Web custom format each kind of payload travels under (the `web ` prefix is the Clipboard API's own). */
+export const CLIPBOARD_FORMATS: Record<ClipboardPayloadFormat, string> = {
+   'typst-nodes':     'web application/x-documinter-typst-nodes+json',
+   'documint-blocks': 'web application/x-documinter-documint-blocks+json',
+}
+
+const PAYLOAD_FORMATS = Object.keys(CLIPBOARD_FORMATS) as ClipboardPayloadFormat[]
 
 export type ClipboardTransportKind = 'system' | 'inApp'
 
@@ -32,8 +40,8 @@ export const EMPTY_COPY_TEXT = 'Documinter'
 // #########
 
 export type ClipboardRead =
-   /** The payload text. */
-   | { status: 'payload'; text: string }
+   /** The payload text and the kind of payload it is. */
+   | { status: 'payload'; format: ClipboardPayloadFormat; text: string }
    /** Something else is on the clipboard (text, an image). */
    | { status: 'other' }
    | { status: 'empty' }
@@ -43,8 +51,8 @@ export type ClipboardRead =
 
 export interface ClipboardTransport {
    kind:  ClipboardTransportKind
-   /** Puts the payload text on the clipboard with `plainText` as its readable form. */
-   write: (payloadText: string, plainText: string) => Promise<void>
+   /** Puts the payload text on the clipboard under the format of its kind, with `plainText` as its readable form. */
+   write: (format: ClipboardPayloadFormat, payloadText: string, plainText: string) => Promise<void>
    read:  () => Promise<ClipboardRead>
 }
 
@@ -82,14 +90,14 @@ export function createSystemTransport(): ClipboardTransport {
    let lastStamp: string | null = null
    return {
       kind: 'system',
-      async write(payloadText, plainText) {
+      async write(format, payloadText, plainText) {
          const clipboard = clipboardOrThrow()
          if (typeof ClipboardItem === 'undefined') {
             throw Object.assign(new Error('The clipboard cannot hold custom data here.'), { name: 'ClipboardUnavailable' })
          }
          const stamp = stampOf(plainText)
          const item = new ClipboardItem({
-            [CLIPBOARD_FORMAT]: new Blob([payloadText], { type: CLIPBOARD_FORMAT }),
+            [CLIPBOARD_FORMATS[format]]: new Blob([payloadText], { type: CLIPBOARD_FORMATS[format] }),
             'text/plain':       new Blob([stamp], { type: 'text/plain' }),
          })
          await clipboard.write([item])
@@ -98,7 +106,10 @@ export function createSystemTransport(): ClipboardTransport {
       async read() {
          const items = await clipboardOrThrow().read()
          for (const item of items) {
-            if (item.types.includes(CLIPBOARD_FORMAT)) return { status: 'payload', text: await (await item.getType(CLIPBOARD_FORMAT)).text() }
+            for (const format of PAYLOAD_FORMATS) {
+               const type = CLIPBOARD_FORMATS[format]
+               if (item.types.includes(type)) return { status: 'payload', format, text: await (await item.getType(type)).text() }
+            }
          }
          if (items.length === 0) return { status: 'empty' }
          const textItem = items.find(item => item.types.includes('text/plain'))
@@ -114,18 +125,18 @@ export function createSystemTransport(): ClipboardTransport {
 // ##########
 
 export function createInAppTransport(): ClipboardTransport {
-   let held: { payloadText: string; stamp: string } | null = null
+   let held: { format: ClipboardPayloadFormat; payloadText: string; stamp: string } | null = null
    return {
       kind: 'inApp',
-      async write(payloadText, plainText) {
+      async write(format, payloadText, plainText) {
          const clipboard = clipboardOrThrow()
          const stamp = stampOf(plainText)
          await clipboard.writeText(stamp)
-         held = { payloadText, stamp }
+         held = { format, payloadText, stamp }
       },
       async read() {
          const text = normalizeBreaks(await clipboardOrThrow().readText())
-         if (held !== null && text === held.stamp) return { status: 'payload', text: held.payloadText }
+         if (held !== null && text === held.stamp) return { status: 'payload', format: held.format, text: held.payloadText }
          return text === '' ? { status: 'empty' } : { status: 'other' }
       },
    }

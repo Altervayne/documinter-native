@@ -11,7 +11,7 @@ import { refusalMessage, unreadableMessage } from './messages'
 // -- Type Imports --
 import type { T } from '../../i18n'
 import type { PasteRefusal } from './paste'
-import type { ClipboardSnapshot } from './snapshot'
+import type { ClipboardSnapshot } from '../../clipboard/snapshot'
 import type { NodesRead } from './transfer'
 
 // #########
@@ -45,6 +45,7 @@ function refusalHint(refusal: PasteRefusal, t: T): string | undefined {
 function unreadableHint(read: Exclude<NodesRead, { status: 'ok' | 'failed' }>, t: T): string {
    switch (read.status) {
       case 'nothing':   return t.typstMenuNothingToPaste
+      case 'foreignBlocks': return t.typstMenuPasteForeignBlocks
       case 'newer':     return t.typstMenuPasteNewer
       default:          return t.typstMenuPasteUnreadable
    }

@@ -77,6 +77,7 @@ export function unreadableMessage(read: Exclude<NodesRead, { status: 'ok' }>, t:
    switch (read.status) {
       case 'nothing':    return t.typstClipboardNothing
       case 'formatLost': return t.typstClipboardFormatLost
+      case 'foreignBlocks': return t.typstClipboardForeignBlocks
       case 'newer':      return t.typstClipboardNewer
       case 'malformed':  return t.typstClipboardMalformed
       case 'tooLarge':   return t.typstClipboardTooLarge

@@ -6,12 +6,12 @@
  */
 
 // -- Utils Imports --
-import { failureReason } from './clipboardTransport'
+import { failureReason } from '../../clipboard/clipboardTransport'
 import { nodesPlainText, parseNodesText, serializeNodesPayload, verifyPayloadAssets } from './payload'
 
 // -- Type Imports --
 import type { TypstNodesPayload } from '../model/nodesPayload'
-import type { ClipboardTransport } from './clipboardTransport'
+import type { ClipboardTransport } from '../../clipboard/clipboardTransport'
 import type { VerifiedNodesPayload } from './payload'
 
 // #########
@@ -26,6 +26,8 @@ export type NodesRead =
    | { status: 'nothing' }
    /** The clipboard kept the text of this app's last copy but not the payload. */
    | { status: 'formatLost' }
+   /** The clipboard holds Documint blocks, which a Typst document does not take. */
+   | { status: 'foreignBlocks' }
    | { status: 'newer'; version: number }
    | { status: 'malformed' }
    | { status: 'tooLarge' }
@@ -39,7 +41,7 @@ export type NodesRead =
 export async function writeNodes(transport: ClipboardTransport, payload: TypstNodesPayload): Promise<NodesWrite> {
    try {
       const text = serializeNodesPayload(payload)
-      await transport.write(text, nodesPlainText(payload.nodes))
+      await transport.write('typst-nodes', text, nodesPlainText(payload.nodes))
       return { status: 'ok', size: text.length }
    } catch (failure) {
       return { status: 'failed', reason: failureReason(failure) }
@@ -52,6 +54,7 @@ export async function readNodes(transport: ClipboardTransport): Promise<NodesRea
       const read = await transport.read()
       if (read.status === 'formatLost') return { status: 'formatLost' }
       if (read.status !== 'payload') return { status: 'nothing' }
+      if (read.format === 'documint-blocks') return { status: 'foreignBlocks' }
       const parsed = parseNodesText(read.text)
       switch (parsed.status) {
          case 'ok':        return { status: 'ok', payload: await verifyPayloadAssets(parsed.payload), size: read.text.length }

@@ -20,8 +20,10 @@ export type ClipboardSnapshot =
    /** Not looked at yet, or the look failed. */
    | { status: 'unknown' }
    | { status: 'none' }
-   /** Blocks of this app are on the clipboard; `size` is the characters of the payload. */
+   /** Typst nodes of this app are on the clipboard; `size` is the characters of the payload. */
    | { status: 'nodes'; size: number }
+   /** Documint blocks of this app are on the clipboard; `size` is the characters of the payload. */
+   | { status: 'blocks'; size: number }
    | { status: 'other' }
 
 // #########
@@ -80,7 +82,7 @@ export async function refreshSnapshot(transport: ClipboardTransport = clipboardT
    let next: ClipboardSnapshot
    try {
       const read = await transport.read()
-      next = read.status === 'payload' ? { status: 'nodes', size: read.text.length }
+      next = read.status === 'payload' ? { status: read.format === 'typst-nodes' ? 'nodes' : 'blocks', size: read.text.length }
          : read.status === 'other' ? { status: 'other' }
          : { status: 'none' }
    } catch {

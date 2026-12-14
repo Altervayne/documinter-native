@@ -18,8 +18,10 @@ afterEach(() => {
 
 describe('the clipboard snapshot', () => {
    it('records what a look found, and unknown when the look fails', async () => {
-      await refreshSnapshot(transportReading(async () => ({ status: 'payload', text: 'abcd' })))
+      await refreshSnapshot(transportReading(async () => ({ status: 'payload', format: 'typst-nodes', text: 'abcd' })))
       expect(getSnapshot()).toEqual({ status: 'nodes', size: 4 })
+      await refreshSnapshot(transportReading(async () => ({ status: 'payload', format: 'documint-blocks', text: 'abcde' })))
+      expect(getSnapshot()).toEqual({ status: 'blocks', size: 5 })
       await refreshSnapshot(transportReading(async () => ({ status: 'other' })))
       expect(getSnapshot()).toEqual({ status: 'other' })
       await refreshSnapshot(transportReading(async () => ({ status: 'formatLost' })))

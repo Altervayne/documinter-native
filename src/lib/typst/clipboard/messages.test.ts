@@ -71,11 +71,12 @@ describe('the refusals and failed reads', () => {
    it('say what a read that gave no payload found', () => {
       const reads: Exclude<NodesRead, { status: 'ok' }>[] = [
          { status: 'nothing' }, { status: 'formatLost' }, { status: 'newer', version: 9 }, { status: 'malformed' },
-         { status: 'tooLarge' }, { status: 'failed', reason: 'NotAllowedError' },
+         { status: 'tooLarge' }, { status: 'failed', reason: 'NotAllowedError' }, { status: 'foreignBlocks' },
       ]
       const sentences = reads.map(read => unreadableMessage(read, t))
       expect(new Set(sentences).size).toBe(reads.length)
       expect(sentences[5]).toBe('The clipboard could not be read (NotAllowedError).')
       expect(sentences[1]).toContain('could not be read')
+      expect(sentences[6]).toBe('Documint blocks cannot be pasted into a Typst document yet.')
    })
 })

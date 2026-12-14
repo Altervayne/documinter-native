@@ -42,6 +42,12 @@ describe('what the Paste row shows', () => {
       expect(pasteAvailability('nodes', { status: 'failed', reason: 'NotAllowedError' }, null, t)).toEqual({ allowed: true })
    })
 
+   it('names Documint blocks on the clipboard, in both languages', () => {
+      expect(pasteAvailability('blocks', null, null, t)).toEqual({ allowed: true })
+      expect(pasteAvailability('blocks', { status: 'foreignBlocks' }, null, t)).toMatchObject({ allowed: false, hint: 'Documint blocks' })
+      expect(pasteAvailability('blocks', { status: 'foreignBlocks' }, null, french)).toMatchObject({ hint: 'Blocs Documint' })
+   })
+
    it('speaks French', () => {
       expect(pasteAvailability('none', null, null, french)).toMatchObject({ hint: 'Rien à coller' })
       expect(pasteAvailability('nodes', null, 'notInTemplates', french)).toMatchObject({ hint: 'Pas dans un modèle de page' })

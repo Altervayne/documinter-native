@@ -19,7 +19,7 @@ import { buildImagesDocument, LOGO_FRAME_ID, LOGO_ID, POSTER_ID } from '../lib/t
 import { TypstBlockPanel } from './TypstBlockPanel'
 import { TypstBlocksPanel } from './TypstBlocksPanel'
 import { TypstStructurePanel } from './TypstStructurePanel'
-import { installFakeClipboard, removeFakeClipboard } from '../lib/typst/clipboard/fakeClipboard'
+import { installFakeClipboard, removeFakeClipboard } from '../lib/clipboard/fakeClipboard'
 import type { NodeMenuCommands } from '../lib/typst/nodeMenuEntries'
 import type { CanvasZoom } from '../lib/typst/canvasZoom'
 import type { FlowNode, OperationResult, PlacedNode, TypstDocument } from '../lib/typst/model/types'
