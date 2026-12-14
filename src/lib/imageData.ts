@@ -5,6 +5,9 @@
  * reads as nothing. Pure and framework free.
  */
 
+// -- Utils Imports --
+import { safeImageSrc } from './text'
+
 // #############
 // # CONSTANTS #
 // #############
@@ -96,6 +99,11 @@ export function svgDrawingText(dataUrl: string): string | null {
    if (text === null) return null
    const start = text.trimStart()
    return SVG_TEXT_STARTS.some(opening => start.startsWith(opening)) ? text : null
+}
+
+/** Whether a picked picture may be written to a block: its bytes match its declared type and export would keep it. */
+export function readablePickedImage(dataUrl: string): boolean {
+   return decodeAssetDataUrl(dataUrl) !== null && safeImageSrc(dataUrl) !== ''
 }
 
 /** The bytes and file extension of an image data URL: a base64 raster whose bytes match its type, or an SVG drawing

@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 
-import { imageMarkupFrame, imageMarkupFrameCss } from './imageMarkupBlock'
+import { imageMarkupFrame, imageMarkupFrameCss, overlayAfterReplace } from './imageMarkupBlock'
 import type { Block } from '../types'
 
 const MARKUP = { width: 800, height: 600, elements: [] }
@@ -44,5 +44,36 @@ describe('imageMarkupFrame', () => {
       expect(imageMarkupFrame(edited)?.width).toBe('320px')
       expect(removed.imageHeight).toBe(240)
       expect(removed.align).toBe('left')
+   })
+})
+
+describe('overlayAfterReplace', () => {
+   const overlay = { width: 800, height: 600, elements: [{ id: 'one' }] as never }
+
+   it('keeps the elements and takes the new dimensions when the picture has the same shape', () => {
+      const kept = overlayAfterReplace(overlay, 1600, 1200)
+      expect(kept).toEqual({ width: 1600, height: 1200, elements: overlay.elements })
+      expect(kept?.elements).toBe(overlay.elements)
+   })
+
+   it('keeps the overlay just inside one percent of the old shape, on both sides', () => {
+      expect(overlayAfterReplace(overlay, 1006, 750)).toBeDefined()
+      expect(overlayAfterReplace(overlay, 994, 750)).toBeDefined()
+   })
+
+   it('drops the overlay just outside one percent, on both sides', () => {
+      expect(overlayAfterReplace(overlay, 1013, 750)).toBeUndefined()
+      expect(overlayAfterReplace(overlay, 987, 750)).toBeUndefined()
+   })
+
+   it('drops the overlay for another shape', () => {
+      expect(overlayAfterReplace(overlay, 600, 800)).toBeUndefined()
+   })
+
+   it('drops the overlay when either shape is unknown', () => {
+      expect(overlayAfterReplace({ width: 0, height: 0, elements: [] }, 800, 600)).toBeUndefined()
+      expect(overlayAfterReplace({ width: 800, height: 0, elements: [] }, 800, 600)).toBeUndefined()
+      expect(overlayAfterReplace(overlay, 0, 600)).toBeUndefined()
+      expect(overlayAfterReplace(overlay, 800, 0)).toBeUndefined()
    })
 })

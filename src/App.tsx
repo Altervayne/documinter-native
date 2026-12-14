@@ -99,6 +99,7 @@ import { useErrorAttention } from './hooks/useErrorAttention'
 import { isPressDocument } from './lib/typst/press/isPressDocument'
 import { useRecoveryActions } from './hooks/useRecoveryActions'
 import { RecoveryContext } from './contexts/RecoveryContext'
+import { UndoOfferContext } from './contexts/UndoOfferContext'
 
 // -- Component Imports --
 import { AppBand } from './organisms/AppBand'
@@ -2357,6 +2358,7 @@ export default function App() {
        <LengthUnitContext.Provider value={lengthUnitChoice}>
        <SurfaceRecoveryContext.Provider value={surfaceRecovery}>
         <RecoveryContext.Provider value={recoveryControls}>
+         <UndoOfferContext.Provider value={offerUndo}>
          <AppBand
             rowOne={
          <HeaderBoundary saveStatus={saveStatus} neverSaved={activeNeverSaved}>
@@ -2742,6 +2744,7 @@ export default function App() {
             <DialogBoundary onClose={dismissUpdatePrompt}>
                <UpdateDialog />
             </DialogBoundary>
+         </UndoOfferContext.Provider>
         </RecoveryContext.Provider>
        </SurfaceRecoveryContext.Provider>
        </LengthUnitContext.Provider>

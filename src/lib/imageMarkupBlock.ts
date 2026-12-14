@@ -41,6 +41,26 @@ export function markupSpecToImageBlock(id: string, spec: ImageMarkupSpec): Block
    return block
 }
 
+// ###########
+// # REPLACE #
+// ###########
+
+/** How far the new picture's width-to-height ratio may sit from the overlay's (as a share of it) for the markup to stay. */
+export const REPLACE_ASPECT_TOLERANCE = 0.01
+
+type ImageOverlay = NonNullable<Block['imageMarkup']>
+
+/** The overlay as it stands over a replacement picture of `width` x `height`: the same elements with the new dimensions
+ *  when the picture has the overlay's shape, undefined when it does not (the overlay is normalized to the old frame, so it
+ *  is never stretched onto another one) or when either shape is unknown. */
+export function overlayAfterReplace(overlay: ImageOverlay, width: number, height: number): ImageOverlay | undefined {
+   if (!(overlay.width > 0) || !(overlay.height > 0) || !(width > 0) || !(height > 0)) return undefined
+   const oldRatio = overlay.width / overlay.height
+   const newRatio = width / height
+   if (Math.abs(newRatio - oldRatio) / oldRatio > REPLACE_ASPECT_TOLERANCE) return undefined
+   return { ...overlay, width, height }
+}
+
 // ################
 // # DISPLAY SIZE #
 // ################

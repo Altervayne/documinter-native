@@ -1,9 +1,10 @@
 import { useRef, useState } from 'react'
-import { AlignLeft, AlignCenter, AlignRight, GripHorizontal, Pencil, Trash2 } from 'lucide-react'
+import { AlignLeft, AlignCenter, AlignRight, GripHorizontal, ImageUp, Pencil, Trash2 } from 'lucide-react'
 import { PlainEditable } from '../../../atoms/PlainEditable'
 import { NumberField } from '../../../atoms/NumberField'
 import { compressImage } from '../../../lib/image'
 import { decodeImageSize } from '../../../lib/imageDownscale'
+import { readablePickedImage } from '../../../lib/imageData'
 import { fileExtensionOf, reportError } from '../../../lib/errors'
 import { usePopAWindow } from 'react-pop-a-window'
 import { useLang } from '../../../contexts/LangContext'
@@ -41,6 +42,10 @@ function PlainImageBlock({ block, patch, readOnly }: ImageBlockProps) {
          src = await compressImage(file)
       } catch (error) {
          reportError('image.pick', error, { fileExtension: fileExtensionOf(file.name) }, { shown: t.imagePickFailed })
+         return
+      }
+      if (!readablePickedImage(src)) {
+         reportError('image.pick', new Error('The picked file is not readable image data.'), { fileExtension: fileExtensionOf(file.name) }, { shown: t.imagePickFailed })
          return
       }
       patch({ src })
@@ -126,7 +131,7 @@ function PlainImageBlock({ block, patch, readOnly }: ImageBlockProps) {
                         </div>
                      )}
 
-                     {/* Annotate + remove, overlaid so the controls row below has room in a cramped
+                     {/* Annotate, replace and remove, overlaid so the controls row below has room in a cramped
                          column. Hidden mid-drag so they never sit under the size badge. */}
                      {!readOnly && draggingHeight === null && (
                         <div className="absolute top-2 right-2 flex items-center gap-1">
@@ -139,6 +144,22 @@ function PlainImageBlock({ block, patch, readOnly }: ImageBlockProps) {
                            >
                               <Pencil size={14} />
                            </button>
+                           <button
+                              type="button"
+                              onClick={() => inputRef.current?.click()}
+                              title={t.imageReplace}
+                              aria-label={t.imageReplace}
+                              className="doc-img-overlay-btn"
+                           >
+                              <ImageUp size={14} />
+                           </button>
+                           <input
+                              ref={inputRef}
+                              type="file"
+                              accept="image/*"
+                              style={{ display: 'none' }}
+                              onChange={event => { handleFile(event.target.files?.[0]); event.target.value = '' }}
+                           />
                            <button
                               type="button"
                               onClick={() => patch({ src: '', alt: '', caption: '' })}

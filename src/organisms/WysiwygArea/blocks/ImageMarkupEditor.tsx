@@ -26,7 +26,9 @@ import {
    elementIsDegenerate,
    type GeometricTool, type MarkupDrawStyle, type NormalizedPoint, type ResizeHandle,
 } from '../../../lib/imageMarkup/edit'
-import { imageBlockToMarkupSpec, imageMarkupFrame } from '../../../lib/imageMarkupBlock'
+import { imageBlockToMarkupSpec, imageMarkupFrame, overlayAfterReplace } from '../../../lib/imageMarkupBlock'
+import { readablePickedImage } from '../../../lib/imageData'
+import { fileExtensionOf, reportError } from '../../../lib/errors'
 import { downscalePickedImage } from '../../../lib/imageDownscale'
 import { PlainEditable } from '../../../atoms/PlainEditable'
 import { SegmentedIconToggle } from '../../../atoms/SegmentedIconToggle'
@@ -36,8 +38,11 @@ import { BlockEditorWindow } from '../../../molecules/BlockEditorWindow'
 import { ColorSwatchField } from '../../../molecules/ColorSwatchField'
 import { usePopAWindow } from 'react-pop-a-window'
 import { useLang } from '../../../contexts/LangContext'
+import { useToast } from '../../../contexts/ToastContext'
+import { useUndoOffer } from '../../../contexts/UndoOfferContext'
 
 // -- Type Imports --
+import type { ToastAction } from '../../../contexts/ToastContext'
 import type { SegmentedIconToggleOption } from '../../../atoms/SegmentedIconToggle'
 import type {
    ImageMarkupSpec, MarkupElement, MarkupStrokeStyle, MarkupArrowhead, MarkupArrowheadPosition,
@@ -193,6 +198,8 @@ interface ImageMarkupEditorProps {
 export function ImageMarkupEditor({ block, patch, readOnly, initialAnchorRect }: ImageMarkupEditorProps) {
    const { t }        = useLang()
    const editorWindow = usePopAWindow()
+   const toast = useToast()
+   const offerUndo = useUndoOffer()
    const isEditing    = !readOnly && editorWindow.isOpen(block.id)
 
    // Draft state: local working spec + refs for stale-closure-free handlers.
@@ -281,7 +288,28 @@ export function ImageMarkupEditor({ block, patch, readOnly, initialAnchorRect }:
       const image = await downscalePickedImage(file, t.imagePickFailed, IMAGE_MAX_EDGE)
       if (image === null) return
       const { src, width, height } = image
-      commit({ ...workingRef.current, src, width, height })
+      if (!readablePickedImage(src)) {
+         reportError('image.pick', new Error('The picked file is not readable image data.'), { fileExtension: fileExtensionOf(file.name) }, { shown: t.imagePickFailed })
+         return
+      }
+      const current = workingRef.current
+      if (overlayAfterReplace({ width: current.width, height: current.height, elements: current.elements }, width, height) !== undefined) {
+         commit({ ...current, src, width, height })
+         return
+      }
+      // Another shape: the overlay is normalized to the old frame, so the block turns plain with the new picture,
+      // as one undo step.
+      editing.current = false
+      editorWindow.close()
+      const edit = () => patchRef.current({ src, imageMarkup: undefined })
+      const show = (action: ToastAction | undefined) =>
+         toast.showToast(t.imageReplaceMarkupDropped, action === undefined ? { type: 'warning' } : { type: 'warning', action })
+      if (offerUndo === null) {
+         edit()
+         show(undefined)
+         return
+      }
+      offerUndo(t.undo, edit, show)
    }
    function handleRemoveImage(): void {
       // Only the base pixels drop; the overlay stack (and its viewBox dims, so the aspect survives)
@@ -695,7 +723,7 @@ export function ImageMarkupEditor({ block, patch, readOnly, initialAnchorRect }:
             <span className="image-markup-section-label">{t.imageMarkupImageSection}</span>
             <div className="image-markup-btn-row">
                <button type="button" className="image-markup-btn" onClick={() => fileInputRef.current?.click()}>
-                  <ImageUp size={13} />{t.imageMarkupReplaceImage}
+                  <ImageUp size={13} />{t.imageReplace}
                </button>
                {working.src && (
                   <button type="button" className="image-markup-btn image-markup-btn-danger" onClick={handleRemoveImage}>
