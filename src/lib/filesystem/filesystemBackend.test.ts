@@ -32,6 +32,8 @@ vi.mock('./documentIndex', () => ({
          clear:          vi.fn(async () => undefined),
          upsertFolder:   vi.fn(async () => undefined),
          upsertDocument: vi.fn(async () => undefined),
+         deleteOrphanPreviews: vi.fn(async () => undefined),
+         listPreviews:   vi.fn(async () => []),
          close:          fakes.indexClose,
       })),
    },

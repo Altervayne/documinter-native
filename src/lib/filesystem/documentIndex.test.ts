@@ -5,7 +5,7 @@ import { describe, it, expect, vi, beforeEach } from 'vitest'
 // `select` answers the schema probe (PRAGMA table_info) from `cache.columns`, so a test can open an older cache.
 const { closeSpy, cache } = vi.hoisted(() => ({
    closeSpy: vi.fn(async () => true),
-   cache: { columns: [] as string[], statements: [] as Array<{ sql: string; binds: unknown[] | undefined }> },
+   cache: { columns: [] as string[], statements: [] as Array<{ sql: string; binds: unknown[] | undefined }>, selects: [] as string[] },
 }))
 
 vi.mock('@tauri-apps/plugin-sql', () => {
@@ -18,6 +18,7 @@ vi.mock('@tauri-apps/plugin-sql', () => {
          return { rowsAffected: 0 }
       }
       async select<Rows>(sql: string): Promise<Rows> {
+         cache.selects.push(sql)
          if (sql.startsWith('PRAGMA table_info')) return cache.columns.map(name => ({ name })) as Rows
          return [] as Rows
       }
@@ -35,6 +36,7 @@ beforeEach(() => {
    closeSpy.mockClear()
    cache.columns = []
    cache.statements = []
+   cache.selects = []
 })
 
 describe('DocumentIndex.close', () => {
@@ -55,7 +57,7 @@ describe('DocumentIndex.close', () => {
 })
 
 describe('DocumentIndex schema migration', () => {
-   it('adds the press column to a version 2 cache in place and stamps version 3', async () => {
+   it('adds the press column to a version 2 cache in place and stamps the current version', async () => {
       cache.columns = ['id', 'kind', 'path']   // a v2 cache: kind exists, press does not
 
       await DocumentIndex.open('C:/Binders/old/.documinter/index.sqlite')
@@ -63,7 +65,7 @@ describe('DocumentIndex schema migration', () => {
       expect(alterStatements()).toEqual(['ALTER TABLE documents ADD COLUMN press INTEGER'])
       const stamp = cache.statements.find(statement => statement.sql.includes('INSERT INTO meta'))
       expect(stamp?.binds).toEqual(['indexSchemaVersion', String(INDEX_SCHEMA_VERSION)])
-      expect(INDEX_SCHEMA_VERSION).toBe(3)
+      expect(INDEX_SCHEMA_VERSION).toBe(4)
    })
 
    it('adds both columns to a version 1 cache, and nothing to a current one', async () => {
@@ -75,6 +77,17 @@ describe('DocumentIndex schema migration', () => {
       cache.columns = ['id', 'kind', 'press', 'path']
       await DocumentIndex.open('C:/Binders/current/.documinter/index.sqlite')
       expect(alterStatements()).toEqual([])
+   })
+
+   it('creates the previews table on a version 3 cache and stamps version 4, with no ALTER', async () => {
+      cache.columns = ['id', 'kind', 'press', 'path']   // a v3 cache: no previews table yet
+
+      await DocumentIndex.open('C:/Binders/v3/.documinter/index.sqlite')
+
+      expect(cache.statements.some(statement => statement.sql.includes('CREATE TABLE IF NOT EXISTS previews'))).toBe(true)
+      expect(alterStatements()).toEqual([])
+      const stamp = cache.statements.find(statement => statement.sql.includes('INSERT INTO meta'))
+      expect(stamp?.binds).toEqual(['indexSchemaVersion', '4'])
    })
 
    it('binds the Press fact when it writes a document', async () => {
@@ -90,5 +103,56 @@ describe('DocumentIndex schema migration', () => {
       const insert = cache.statements.find(statement => statement.sql.includes('INSERT INTO documents ('))
       expect(insert?.sql).toContain('press = excluded.press')
       expect(insert?.binds?.slice(0, 3)).toEqual(['doc-1', 'typst', 1])
+   })
+})
+
+describe('DocumentIndex previews', () => {
+   const facts = { pageCount: 3, widthPt: 595, heightPt: 842, hash: 'h1', forUpdatedAt: '2026-01-01T00:00:00.000Z', renderVersion: 1 }
+   const open = async (): Promise<DocumentIndex> => {
+      const index = await DocumentIndex.open('C:/Binders/previews/.documinter/index.sqlite')
+      cache.statements = []
+      return index
+   }
+   const lastSql = (): string => cache.statements[cache.statements.length - 1].sql
+
+   it('leaves the previews table alone when the index is cleared', async () => {
+      const index = await open()
+      await index.clear()
+      const sql = cache.statements.map(statement => statement.sql)
+      expect(sql).toEqual(['DELETE FROM documents_fts', 'DELETE FROM documents', 'DELETE FROM folders'])
+   })
+
+   it('joins the previews table onto every record read, so no row reads NULL = unknown', async () => {
+      const index = await open()
+      await index.getDocumentById('a')
+      await index.queryDocuments({})
+      await index.queryDocuments({ folderId: '0' })
+      await index.queryDocuments({ text: 'report' })
+      const reads = cache.selects.filter(sql => sql.includes('FROM documents'))
+      expect(reads).toHaveLength(4)
+      for (const sql of reads) {
+         expect(sql).toContain('LEFT JOIN previews ON previews.id = documents.id')
+         expect(sql).toContain('previews.hash AS preview_hash')
+      }
+   })
+
+   it('upserts a preview row keeping the stored size when no size is given', async () => {
+      const index = await open()
+      await index.upsertPreview('doc-1', facts)
+      expect(cache.statements[0].sql).toContain('bytes = previews.bytes')
+      expect(cache.statements[0].binds).toEqual(['doc-1', 'h1', 3, 595, 842, '2026-01-01T00:00:00.000Z', 1, 0])
+
+      await index.upsertPreview('doc-1', facts, 5120)
+      expect(lastSql()).toContain('bytes = excluded.bytes')
+      expect(cache.statements[1].binds?.[7]).toBe(5120)
+   })
+
+   it('drops the preview row with its document, and sweeps rows with no document', async () => {
+      const index = await open()
+      await index.deleteDocument('doc-1')
+      expect(cache.statements[0]).toEqual({ sql: 'DELETE FROM previews WHERE id = $1', binds: ['doc-1'] })
+
+      await index.deleteOrphanPreviews()
+      expect(lastSql()).toBe('DELETE FROM previews WHERE id NOT IN (SELECT id FROM documents)')
    })
 })

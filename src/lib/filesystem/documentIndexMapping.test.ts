@@ -35,13 +35,14 @@ const record: BinderDocumentRecord = {
 }
 
 describe('SCHEMA_STATEMENTS', () => {
-   it('declares the four tables, an FTS5 virtual table, and a stable schema version', () => {
+   it('declares the five tables, an FTS5 virtual table, and a stable schema version', () => {
       const joined = SCHEMA_STATEMENTS.join('\n')
       expect(joined).toContain('CREATE TABLE IF NOT EXISTS documents')
       expect(joined).toContain('CREATE VIRTUAL TABLE IF NOT EXISTS documents_fts USING fts5(search_text)')
       expect(joined).toContain('CREATE TABLE IF NOT EXISTS folders')
       expect(joined).toContain('CREATE TABLE IF NOT EXISTS meta')
-      expect(INDEX_SCHEMA_VERSION).toBe(3)
+      expect(joined).toContain('CREATE TABLE IF NOT EXISTS previews')
+      expect(INDEX_SCHEMA_VERSION).toBe(4)
    })
 
    it('declares the kind column on the documents table', () => {
@@ -125,6 +126,34 @@ describe('document row round-trip', () => {
       const restored = rowToDocumentRecord(row)
       expect(restored.lastOpenedAt).toBeUndefined()
       expect('lastOpenedAt' in restored).toBe(true)
+   })
+})
+
+describe('document row preview join', () => {
+   const joined = {
+      preview_hash: 'abc123', preview_pageCount: 4, preview_widthPt: 595.28, preview_heightPt: 841.89,
+      preview_forUpdatedAt: '2026-02-02T00:00:00.000Z', preview_renderVersion: 1,
+   }
+
+   it('maps the joined columns onto record.preview', () => {
+      const row = { ...documentRecordToRow(record, 'a.mint'), ...joined }
+      expect(rowToDocumentRecord(row).preview).toEqual({
+         pageCount: 4, widthPt: 595.28, heightPt: 841.89, hash: 'abc123', forUpdatedAt: '2026-02-02T00:00:00.000Z', renderVersion: 1,
+      })
+   })
+
+   it('reads an all-NULL join (no stored preview) as unknown, never as zero pages', () => {
+      const nulls = {
+         preview_hash: null, preview_pageCount: null, preview_widthPt: null, preview_heightPt: null,
+         preview_forUpdatedAt: null, preview_renderVersion: null,
+      }
+      expect(rowToDocumentRecord({ ...documentRecordToRow(record, 'a.mint'), ...nulls }).preview).toBeUndefined()
+      expect(rowToDocumentRecord(documentRecordToRow(record, 'a.mint')).preview).toBeUndefined()
+   })
+
+   it('never writes the preview into the documents row', () => {
+      const row = documentRecordToRow({ ...record, preview: { pageCount: 2, widthPt: 1, heightPt: 1, hash: 'h', forUpdatedAt: '', renderVersion: 1 } }, 'a.mint')
+      expect(Object.keys(row).some(key => key.startsWith('preview_') && key !== 'preview_json')).toBe(false)
    })
 })
 

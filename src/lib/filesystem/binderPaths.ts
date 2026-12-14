@@ -19,6 +19,9 @@ export const TEMPLATES_DIR = '.templates'
 export const MINT_EXTENSION = '.mint'
 export const MINTPLATE_EXTENSION = '.mintplate'
 export const INDEX_FILE = 'index.sqlite'
+/** Stored page-one images, `<documentId>.png` each, inside the cache folder (Binder-relative). */
+export const PREVIEWS_DIR = '.documinter/previews'
+export const PREVIEW_EXTENSION = '.png'
 
 /** Fallback stem and default title for a document whose title sanitizes to nothing. Title-cased since
  *  sanitizeForFilename preserves case, and nextAvailableTitle bumps it ("Untitled" -> "Untitled 1"). */
@@ -89,6 +92,7 @@ export function sanitizeForFilename(title: string): string {
       .replace(/:/g, ' - ')          // a colon reads as a subtitle separator ("Report: Q4" -> "Report - Q4")
       .replace(/[/\\]/g, '-')        // a path separator becomes a plain dash
       .replace(/[<>"|?*]/g, '')
+      // eslint-disable-next-line no-control-regex -- control characters are exactly what a filename must drop
       .replace(/[\x00-\x1F]/g, '')
 
    // Collapse whitespace, then the ` - - ` runs a chain of colons/slashes leaves ("Report::Q4" -> "Report - Q4").
@@ -109,7 +113,7 @@ export function sanitizeForFilename(title: string): string {
 }
 
 function trimFilenameFiller(stem: string): string {
-   return stem.replace(/^[\s.\-]+/, '').replace(/[\s.\-]+$/, '')
+   return stem.replace(/^[\s.-]+/, '').replace(/[\s.-]+$/, '')
 }
 
 /** The `.mint` file name for a title: the sanitized stem plus the extension. No collision suffix; the

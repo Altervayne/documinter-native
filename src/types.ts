@@ -239,6 +239,19 @@ export interface BinderFolderRecord {
    sortOrder: number    // manual sort position among siblings
 }
 
+/** The facts about a stored page-one image of a document (the `previews` table), joined onto the record. A cache
+ *  derived from the content by the live compile, never part of the `.mint`. */
+export interface DocumentPreviewFacts {
+   pageCount:     number
+   widthPt:       number
+   heightPt:      number
+   /** Visual hash of page one at capture time, the fingerprint a later capture compares against. */
+   hash:          string
+   /** The record's `updatedAt` the image was rendered for. A different value on the record means it is stale. */
+   forUpdatedAt:  string
+   renderVersion: number
+}
+
 /** Lightweight binder record (the `documents` store), returned by listDocuments(): everything a card
  *  needs WITHOUT the heavy sections array. lastOpenedAt / folderId / sortOrder are binder-only, never
  *  serialized to any export (exports operate on DocState only). */
@@ -257,6 +270,9 @@ export interface BinderDocumentRecord {
    /** A Typst document filled from data (isPressDocument), derived from the content on every record build, never set
     *  by hand. Absent on a record written before the fact existed: unknown, shown as not Press until the record is rebuilt. */
    press?:          boolean
+   /** The stored page-one image facts. Absent = unknown (never "zero pages"): no image was captured yet, or the
+    *  index was rebuilt. Filled only by the index join, never by the record builder. */
+   preview?:        DocumentPreviewFacts
    docTheme:        'light' | 'dark'
    docAccent:       string
    schemaVersion:   number

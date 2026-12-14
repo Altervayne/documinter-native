@@ -7,7 +7,7 @@
 // ###############################################################################################
 
 // -- Type Imports --
-import type { DocState, BinderDocumentRecord, BinderFolderRecord } from '../types'
+import type { DocState, BinderDocumentRecord, BinderFolderRecord, DocumentPreviewFacts } from '../types'
 import type { DocPresentation, LoadedDocument } from './documentRecord'
 import type { DocumentListFilter } from './binderSearch'
 import type { LibraryTemplate } from './libraryTemplate'
@@ -47,6 +47,17 @@ export interface BinderBackend {
    duplicateDocument(id: string): Promise<string>
    moveDocument(id: string, targetFolderId: string): Promise<void>
    reorderDocuments(orderedIds: string[]): Promise<void>
+
+   // ===== DOCUMENT PREVIEWS =====
+   // A derived cache of page one, stored beside the index and joined onto the record as `preview`. It never
+   // touches the document: no `updatedAt` bump, no `.mint` byte.
+   /** The stored page-one PNG, or null when none is stored (unknown, kept with no image, or unreadable). */
+   readDocumentPreview(id: string): Promise<Uint8Array | null>
+   /** Store a preview: the image first (temp file, then rename), then the row. `png` omitted updates the facts
+    *  alone and keeps the stored image. A document that is not in the Binder stores nothing. */
+   writeDocumentPreview(id: string, facts: DocumentPreviewFacts, png?: Uint8Array): Promise<void>
+   /** Drop the stored image and row, so the document reads as unknown again. */
+   clearDocumentPreview(id: string): Promise<void>
 
    // ===== FOLDERS =====
    getFolder(id: string): Promise<BinderFolderRecord | null>

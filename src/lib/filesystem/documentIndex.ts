@@ -17,7 +17,7 @@
  */
 
 import Database from '@tauri-apps/plugin-sql'
-import type { BinderDocumentRecord, BinderFolderRecord } from '../../types'
+import type { BinderDocumentRecord, BinderFolderRecord, DocumentPreviewFacts } from '../../types'
 import {
    SCHEMA_STATEMENTS,
    INDEX_SCHEMA_VERSION,
@@ -37,6 +37,26 @@ import {
  *  mappers never need it. */
 const DOCUMENT_COLUMNS =
    'id, kind, press, path, folderId, sortOrder, createdAt, updatedAt, lastOpenedAt, title, docTheme, docAccent, schemaVersion, meta_json, sectionTitles_json, preview_json'
+
+/** The record read: every `documents` column plus the LEFT JOINed `previews` facts, aliased `preview_*` to
+ *  match DocumentRow. A document with no stored preview reads NULL in all five, which maps to "unknown". */
+const RECORD_COLUMNS = [
+   ...DOCUMENT_COLUMNS.split(', ').map(column => `documents.${column}`),
+   'previews.hash AS preview_hash',
+   'previews.pageCount AS preview_pageCount',
+   'previews.widthPt AS preview_widthPt',
+   'previews.heightPt AS preview_heightPt',
+   'previews.forUpdatedAt AS preview_forUpdatedAt',
+   'previews.renderVersion AS preview_renderVersion',
+].join(', ')
+
+const RECORD_FROM = 'FROM documents LEFT JOIN previews ON previews.id = documents.id'
+
+/** One stored preview row as the orphan sweep reads it: `bytes` is 0 for a row kept with no image. */
+export interface PreviewIndexRow {
+   id:    string
+   bytes: number
+}
 
 /** The `folders` columns, same rationale as DOCUMENT_COLUMNS. */
 const FOLDER_COLUMNS = 'path, parentId, name, sortOrder, createdAt, updatedAt'
@@ -114,7 +134,9 @@ export class DocumentIndex {
    }
 
    /** Wipe the cached data (documents + their FTS rows + folders) for a full rebuild from the files. The
-    *  `meta` schema-version row is kept, the schema itself is unchanged, only the contents are dropped. */
+    *  `meta` schema-version row is kept, the schema itself is unchanged, only the contents are dropped. The
+    *  `previews` table is kept on purpose: the rebuild cannot derive it, and the sweep drops the rows whose
+    *  document no longer exists. */
    async clear(): Promise<void> {
       await this.database.execute(`DELETE FROM documents_fts`)
       await this.database.execute(`DELETE FROM documents`)
@@ -164,8 +186,9 @@ export class DocumentIndex {
       )
    }
 
-   /** Remove a document + its FTS row. No-op if the id is absent. */
+   /** Remove a document + its FTS row + its preview row. No-op if the id is absent. */
    async deleteDocument(id: string): Promise<void> {
+      await this.database.execute(`DELETE FROM previews WHERE id = $1`, [id])
       const rowid = await this.documentRowid(id)
       if (rowid === null) return
       await this.database.execute(`DELETE FROM documents_fts WHERE rowid = $1`, [rowid])
@@ -175,7 +198,7 @@ export class DocumentIndex {
    /** One light record by id, or null. */
    async getDocumentById(id: string): Promise<BinderDocumentRecord | null> {
       const rows = await this.database.select<DocumentRow[]>(
-         `SELECT ${DOCUMENT_COLUMNS} FROM documents WHERE id = $1`,
+         `SELECT ${RECORD_COLUMNS} ${RECORD_FROM} WHERE documents.id = $1`,
          [id],
       )
       const row = rows[0]
@@ -239,8 +262,9 @@ export class DocumentIndex {
             binds.push(filter.folderId)
          }
          const rows = await this.database.select<DocumentRow[]>(
-            `SELECT ${DOCUMENT_COLUMNS.split(', ').map(column => `documents.${column}`).join(', ')}
+            `SELECT ${RECORD_COLUMNS}
              FROM documents
+             LEFT JOIN previews ON previews.id = documents.id
              JOIN documents_fts ON documents_fts.rowid = documents.rowid
              WHERE ${conditions.join(' AND ')}`,
             binds,
@@ -250,14 +274,51 @@ export class DocumentIndex {
 
       if (filter.folderId !== undefined) {
          const rows = await this.database.select<DocumentRow[]>(
-            `SELECT ${DOCUMENT_COLUMNS} FROM documents WHERE folderId = $1`,
+            `SELECT ${RECORD_COLUMNS} ${RECORD_FROM} WHERE documents.folderId = $1`,
             [filter.folderId],
          )
          return rows.map(rowToDocumentRecord)
       }
 
-      const rows = await this.database.select<DocumentRow[]>(`SELECT ${DOCUMENT_COLUMNS} FROM documents`)
+      const rows = await this.database.select<DocumentRow[]>(`SELECT ${RECORD_COLUMNS} ${RECORD_FROM}`)
       return rows.map(rowToDocumentRecord)
+   }
+
+   // ====
+   // Previews
+   // ====
+
+   /** Insert or update one preview row. `bytes` undefined keeps the stored size (a facts-only update of an
+    *  existing row), and a new row then reads 0, meaning no image on disk. */
+   async upsertPreview(id: string, facts: DocumentPreviewFacts, bytes?: number): Promise<void> {
+      await this.database.execute(
+         `INSERT INTO previews (id, hash, pageCount, widthPt, heightPt, forUpdatedAt, renderVersion, bytes)
+          VALUES ($1, $2, $3, $4, $5, $6, $7, $8)
+          ON CONFLICT(id) DO UPDATE SET
+             hash = excluded.hash,
+             pageCount = excluded.pageCount,
+             widthPt = excluded.widthPt,
+             heightPt = excluded.heightPt,
+             forUpdatedAt = excluded.forUpdatedAt,
+             renderVersion = excluded.renderVersion,
+             bytes = ${bytes === undefined ? 'previews.bytes' : 'excluded.bytes'}`,
+         [id, facts.hash, facts.pageCount, facts.widthPt, facts.heightPt, facts.forUpdatedAt, facts.renderVersion, bytes ?? 0],
+      )
+   }
+
+   /** Drop one document's preview row. No-op if absent. */
+   async deletePreview(id: string): Promise<void> {
+      await this.database.execute(`DELETE FROM previews WHERE id = $1`, [id])
+   }
+
+   /** Every preview row's id and stored image size, for the orphan sweep. */
+   async listPreviews(): Promise<PreviewIndexRow[]> {
+      return this.database.select<PreviewIndexRow[]>(`SELECT id, bytes FROM previews`)
+   }
+
+   /** Drop every preview row whose document is gone (an Explorer delete or a re-id'd copy). One statement. */
+   async deleteOrphanPreviews(): Promise<void> {
+      await this.database.execute(`DELETE FROM previews WHERE id NOT IN (SELECT id FROM documents)`)
    }
 
    // ====

@@ -15,7 +15,7 @@
  */
 
 import {
-   mkdir, readDir, readTextFile, writeTextFile, remove, rename, exists, watch,
+   mkdir, readDir, readFile, readTextFile, writeFile, writeTextFile, remove, rename, exists, watch,
    type WatchEvent,
 } from '@tauri-apps/plugin-fs'
 import { invoke } from '@tauri-apps/api/core'
@@ -29,7 +29,7 @@ import {
    type ExistingDocumentRow, type ScannedDocument,
 } from './indexReconcile'
 import {
-   DOCUMINTER_DIR, TEMPLATES_DIR, INDEX_FILE, MINT_EXTENSION, MINTPLATE_EXTENSION,
+   DOCUMINTER_DIR, TEMPLATES_DIR, INDEX_FILE, PREVIEWS_DIR, PREVIEW_EXTENSION, MINT_EXTENSION, MINTPLATE_EXTENSION,
    isSystemFolderName, folderIdForRelativePath, relativeDirForFolderId,
    parentFolderId, folderName, joinRelative, relativePathForDocument,
    sanitizeForFilename, mintFileName, nextAvailableTitle, mintplateFileName,
@@ -46,7 +46,7 @@ import { ROOT_FOLDER_ID } from '../binderConstants'
 import { reportError } from '../errors'
 
 import type { BinderBackend, BinderChange } from '../binderBackend'
-import type { DocState, BinderDocumentRecord, BinderFolderRecord, DocumentChrome } from '../../types'
+import type { DocState, BinderDocumentRecord, BinderFolderRecord, DocumentChrome, DocumentPreviewFacts } from '../../types'
 import type { DocPresentation, LoadedDocument } from '../documentRecord'
 import type { DocumentListFilter } from '../binderSearch'
 import type { LibraryTemplate } from '../libraryTemplate'
@@ -184,6 +184,81 @@ export async function createFilesystemBackend(binderRoot: string): Promise<Binde
       })
       await writeTextFile(absolutePath(path), serializeMint(mint))
    }
+
+   // ====
+   // Document previews
+   // ====
+   // A derived cache of page one: `<documentId>.png` under `.documinter/previews/` plus a `previews` row. The
+   // image is written (temp file, rename) before its row, so a crash leaves an older valid pair or an orphan
+   // file, never a row naming a half-written image. Every operation here and the orphan sweep run one at a
+   // time, so the sweep can never see a renamed file whose row is not written yet.
+
+   let previewQueue: Promise<unknown> = Promise.resolve()
+   const exclusivePreviewWork = <Result>(operation: () => Promise<Result>): Promise<Result> => {
+      const run = previewQueue.then(operation, operation)
+      previewQueue = run.catch(() => undefined)
+      return run
+   }
+
+   const previewFilePath = (id: string): string => absolutePath(joinRelative(PREVIEWS_DIR, `${id}${PREVIEW_EXTENSION}`))
+
+   const removePreviewFile = async (absoluteFile: string): Promise<void> => {
+      try { await remove(absoluteFile) } catch { /* already gone */ }
+   }
+
+   const readPreviewBytes = async (id: string): Promise<Uint8Array | null> => {
+      try { return await readFile(previewFilePath(id)) } catch { return null }
+   }
+
+   const storePreview = async (id: string, facts: DocumentPreviewFacts, png?: Uint8Array): Promise<void> => {
+      if ((await index.getPathById(id)) === null) return
+      if (png !== undefined) {
+         await mkdir(absolutePath(PREVIEWS_DIR), { recursive: true })
+         const finalFile = previewFilePath(id)
+         const temporaryFile = `${finalFile}.tmp`
+         await writeFile(temporaryFile, png)
+         await rename(temporaryFile, finalFile)
+      }
+      await index.upsertPreview(id, facts, png?.byteLength)
+   }
+
+   const readDocumentPreview = (id: string): Promise<Uint8Array | null> => exclusivePreviewWork(() => readPreviewBytes(id))
+
+   const writeDocumentPreview = (id: string, facts: DocumentPreviewFacts, png?: Uint8Array): Promise<void> =>
+      exclusivePreviewWork(() => storePreview(id, facts, png))
+
+   const clearDocumentPreview = (id: string): Promise<void> =>
+      exclusivePreviewWork(async () => {
+         await index.deletePreview(id)
+         await removePreviewFile(previewFilePath(id))
+      })
+
+   /** Remove a deleted document's image. The row goes with the document row (index.deleteDocument). */
+   const dropDocumentPreviewFile = (id: string): Promise<void> =>
+      exclusivePreviewWork(() => removePreviewFile(previewFilePath(id)))
+
+   /** Make the preview folder and the preview rows agree: rows whose document is gone drop, files with no row
+    *  (and a crashed write's `.tmp`) are removed, and a row that names an image the folder lacks drops. A row
+    *  with `bytes` 0 never had an image and stays. A failure leaves the cache as it was. */
+   const sweepPreviews = (): Promise<void> => exclusivePreviewWork(async () => {
+      try {
+         await index.deleteOrphanPreviews()
+         const rows = await index.listPreviews()
+         const rowIds = new Set(rows.map(row => row.id))
+         const fileIds = new Set<string>()
+         for (const entry of await readDirOrNone(absolutePath(PREVIEWS_DIR))) {
+            if (!entry.isFile) continue
+            const id = entry.name.endsWith(PREVIEW_EXTENSION) ? entry.name.slice(0, -PREVIEW_EXTENSION.length) : null
+            if (id !== null && rowIds.has(id)) fileIds.add(id)
+            else await removePreviewFile(absolutePath(joinRelative(PREVIEWS_DIR, entry.name)))
+         }
+         for (const row of rows) {
+            if (row.bytes > 0 && !fileIds.has(row.id)) await index.deletePreview(row.id)
+         }
+      } catch (error) {
+         reportError('binder.watch.reconcile', error, { binderOpen: true }, { kind: 'degraded' })
+      }
+   })
 
    /** The next append sortOrder in a folder, optionally excluding one document (a same-folder move). */
    const appendDocumentSort = async (folderId: string, excludeId?: string): Promise<number> => {
@@ -457,6 +532,7 @@ export async function createFilesystemBackend(binderRoot: string): Promise<Binde
       await index.clear()
       for (const folder of folderRecords) await index.upsertFolder(folder)
       for (const item of documentRecords) await index.upsertDocument(item.record, item.path)
+      await sweepPreviews()
    }
 
    // ====
@@ -626,6 +702,7 @@ export async function createFilesystemBackend(binderRoot: string): Promise<Binde
          try { await remove(absolutePath(path)) } catch { /* already gone on disk, keep the index cleanup */ }
       }
       await index.deleteDocument(id)
+      await dropDocumentPreviewFile(id)
    }
 
    const duplicateDocument = async (id: string): Promise<string> => {
@@ -678,6 +755,16 @@ export async function createFilesystemBackend(binderRoot: string): Promise<Binde
          sortOrder,
       })
       await index.upsertDocument(record, newPath)
+      // The copy has the same content, so it starts with the source's page one. Best effort: unknown until
+      // opened is the fallback.
+      if (sourceRecord.preview !== undefined) {
+         try {
+            const png = await readDocumentPreview(id)
+            await writeDocumentPreview(newId, { ...sourceRecord.preview, forUpdatedAt: now }, png ?? undefined)
+         } catch (error) {
+            reportError('binder.document.duplicate', error, { binderOpen: true }, { kind: 'degraded' })
+         }
+      }
       return newId
    }
 
@@ -813,6 +900,7 @@ export async function createFilesystemBackend(binderRoot: string): Promise<Binde
             const path = await index.getPathById(document.id)
             if (path !== null) { try { await remove(absolutePath(path)) } catch { /* file already gone */ } }
             await index.deleteDocument(document.id)
+            await dropDocumentPreviewFile(document.id)
             deletedDocumentIds.push(document.id)
          }
       } else {
@@ -1421,6 +1509,9 @@ export async function createFilesystemBackend(binderRoot: string): Promise<Binde
       // Bulk / Tin
       collectBinderForTin, collectFolderSubtreeForTin,
       importTin: muteThen(importTin),
+
+      // Previews (cache writes under `.documinter`, already ignored by the watcher)
+      readDocumentPreview, writeDocumentPreview, clearDocumentPreview,
 
       // Live external-change subscription. Returns an unsubscribe; the watch itself runs for the whole
       // Binder session and stops in dispose.

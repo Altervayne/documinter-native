@@ -8,11 +8,11 @@
  * mirrors the LIGHT record only (no base64, no heavy sections), so the binder card grid stays cheap.
  */
 
-import type { BinderDocumentRecord, BinderFolderRecord } from '../../types'
+import type { BinderDocumentRecord, BinderFolderRecord, DocumentPreviewFacts } from '../../types'
 
 /** Bumped when the on-disk index shape changes; stored in the `meta` table so a future rebuild can
  *  detect a stale cache and regenerate from the files (the files are the truth, this is a cache). */
-export const INDEX_SCHEMA_VERSION = 3
+export const INDEX_SCHEMA_VERSION = 4
 
 /** The `meta` key holding INDEX_SCHEMA_VERSION. */
 export const INDEX_SCHEMA_VERSION_KEY = 'indexSchemaVersion'
@@ -63,6 +63,19 @@ export const SCHEMA_STATEMENTS: string[] = [
       createdAt TEXT,
       updatedAt TEXT
    )`,
+   // One row per document that has a stored page-one image, joined onto the record on read. Deliberately NOT
+   // a `documents` column: the index rebuild (`clear`) rewrites `documents` wholesale and must not drop these.
+   // `bytes` is the PNG size on disk, 0 for a row kept with no image.
+   `CREATE TABLE IF NOT EXISTS previews (
+      id TEXT PRIMARY KEY,
+      hash TEXT,
+      pageCount INTEGER,
+      widthPt REAL,
+      heightPt REAL,
+      forUpdatedAt TEXT,
+      renderVersion INTEGER,
+      bytes INTEGER
+   )`,
    `CREATE TABLE IF NOT EXISTS meta (
       key TEXT PRIMARY KEY,
       value TEXT
@@ -94,6 +107,13 @@ export interface DocumentRow {
    meta_json:          string
    sectionTitles_json: string
    preview_json:       string
+   /** The LEFT JOINed `previews` columns. All NULL (or absent) when the document has no stored preview. */
+   preview_hash?:          string | null
+   preview_pageCount?:     number | null
+   preview_widthPt?:       number | null
+   preview_heightPt?:      number | null
+   preview_forUpdatedAt?:  string | null
+   preview_renderVersion?: number | null
 }
 
 /** Flatten a light record + its relative path into a `documents` row. `title` is denormalized out of
@@ -145,6 +165,20 @@ export function rowToDocumentRecord(row: DocumentRow): BinderDocumentRecord {
       docTheme:        row.docTheme === 'light' ? 'light' : 'dark',
       docAccent:       row.docAccent,
       schemaVersion:   row.schemaVersion,
+      preview:         rowToPreviewFacts(row),
+   }
+}
+
+/** The joined preview facts, or undefined when the document has none (a NULL hash is the join's miss). */
+export function rowToPreviewFacts(row: DocumentRow): DocumentPreviewFacts | undefined {
+   if (row.preview_hash === null || row.preview_hash === undefined) return undefined
+   return {
+      pageCount:     row.preview_pageCount ?? 0,
+      widthPt:       row.preview_widthPt ?? 0,
+      heightPt:      row.preview_heightPt ?? 0,
+      hash:          row.preview_hash,
+      forUpdatedAt:  row.preview_forUpdatedAt ?? '',
+      renderVersion: row.preview_renderVersion ?? 0,
    }
 }
 

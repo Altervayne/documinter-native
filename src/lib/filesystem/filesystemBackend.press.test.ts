@@ -52,6 +52,8 @@ vi.mock('./documentIndex', () => ({
          clear:           vi.fn(async () => { indexState.documents.clear() }),
          upsertFolder:    vi.fn(async () => undefined),
          upsertDocument:  vi.fn(async (record: Record<string, unknown>, path: string) => { indexState.documents.set(String(record.id), { record, path }) }),
+         deleteOrphanPreviews: vi.fn(async () => undefined),
+         listPreviews:    vi.fn(async () => []),
          close:           vi.fn(async () => undefined),
       })),
    },
