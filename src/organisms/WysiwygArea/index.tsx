@@ -495,6 +495,7 @@ export function WysiwygArea({
    // firing synchronously when focus hands off between paragraphs reads the incoming id (not the
    // outgoing render's stale prop) and correctly skips clearing.
    const focusedParagraphIdRef = useRef<string | null>(focusedParagraphId)
+   // eslint-disable-next-line react-hooks/refs -- latest-value ref read synchronously by blur handlers during focus hand-off; an effect would lag one commit behind
    focusedParagraphIdRef.current = focusedParagraphId
    // The pending caret to place once the requested paragraph has reflowed whole into the DOM.
    const pendingParagraphCaretRef = useRef<{ blockId: string; caretOffset: number } | null>(null)

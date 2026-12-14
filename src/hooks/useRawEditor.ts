@@ -59,6 +59,7 @@ export function useRawEditor({
       if (isActiveWriterRef.current) return
       const fresh = serialize(sections, meta)
       localTextRef.current = fresh
+      // eslint-disable-next-line react-hooks/set-state-in-effect -- gated on the active-writer ref, which only an effect can read at the right time; a render-time copy would overwrite text mid-typing
       setLocalText(fresh)
    }, [sections, meta]) // eslint-disable-line react-hooks/exhaustive-deps
 

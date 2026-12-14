@@ -1,5 +1,5 @@
 // -- React Imports --
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useState } from 'react'
 import { createPortal } from 'react-dom'
 
 // -- Library Imports --
@@ -43,8 +43,8 @@ interface CalloutStylePickerProps {
 
 export function CalloutStylePicker({ current, customColor, onChange, onCustomColorChange, onClearCustomColor }: CalloutStylePickerProps) {
    const { t } = useLang()
-   const [popoverOpen, setPopoverOpen] = useState(false)
-   const customButtonRef = useRef<HTMLButtonElement>(null)
+   // The swatch's rect at click time; non-null while the popover is open.
+   const [popoverAnchor, setPopoverAnchor] = useState<DOMRect | null>(null)
 
    return (
       <div className="flex items-center gap-1 p-2 -mb-4">
@@ -73,9 +73,8 @@ export function CalloutStylePicker({ current, customColor, onChange, onCustomCol
 
          {/* Custom color swatch, opens a popover; picking here overrides the preset entirely. */}
          <button
-            ref={customButtonRef}
             type="button"
-            onClick={() => setPopoverOpen(true)}
+            onClick={event => setPopoverAnchor(event.currentTarget.getBoundingClientRect())}
             className={clsx(
                'w-6 h-6 rounded-full border cursor-pointer transition-all flex items-center justify-center shrink-0',
                customColor ? 'ring-2 ring-offset-1 ring-current/30' : 'border-current/20 opacity-50 hover:opacity-80',
@@ -87,15 +86,15 @@ export function CalloutStylePicker({ current, customColor, onChange, onCustomCol
             {!customColor && <Palette size={12} />}
          </button>
 
-         {popoverOpen && (
+         {popoverAnchor && (
             <CalloutColorPopover
-               anchorRect={customButtonRef.current?.getBoundingClientRect() ?? new DOMRect()}
+               anchorRect={popoverAnchor}
                value={customColor ?? PICKER_FALLBACK}
                title={t.calloutCustomColor}
                resetLabel={t.calloutClearCustomColor}
                onPick={onCustomColorChange}
-               onReset={() => { onClearCustomColor(); setPopoverOpen(false) }}
-               onClose={() => setPopoverOpen(false)}
+               onReset={() => { onClearCustomColor(); setPopoverAnchor(null) }}
+               onClose={() => setPopoverAnchor(null)}
             />
          )}
       </div>

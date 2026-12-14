@@ -184,7 +184,7 @@ export function niceLogTicks(rawMin: number, rawMax: number, targetMajorCount = 
    }
 
    let minExponent = Math.floor(Math.log10(min))
-   let maxExponent = Math.ceil(Math.log10(max))
+   const maxExponent = Math.ceil(Math.log10(max))
    // A domain rounding to a single power of 10 would collapse to zero width; widen down one decade.
    if (minExponent === maxExponent) minExponent -= 1
 

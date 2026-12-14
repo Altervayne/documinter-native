@@ -1,6 +1,7 @@
 // -- Library / Type Imports --
 import type { NodeShape } from '../lib/diagram'
-import { NodeShapeGlyph, NODE_SHAPE_ORDER, NODE_SHAPE_LABEL_KEYS } from './DiagramShapeGlyph'
+import { NodeShapeGlyph } from './DiagramShapeGlyph'
+import { NODE_SHAPE_ORDER, NODE_SHAPE_LABEL_KEYS } from './DiagramShapeOptions'
 import { useLang } from '../contexts/LangContext'
 
 // #########

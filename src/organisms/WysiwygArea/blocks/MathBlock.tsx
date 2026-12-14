@@ -85,6 +85,7 @@ export function MathBlock({ block, patch, readOnly }: MathBlockProps) {
    // External changes (undo, tab switch, load) and a language toggle sync the active source into the
    // draft only when not actively editing.
    useEffect(() => {
+      // eslint-disable-next-line react-hooks/set-state-in-effect -- gated on the editing ref, which a render-time sync would read mid-edit
       if (!editing.current) setDraft(activeSource)
    }, [activeSource])
 
@@ -128,6 +129,7 @@ export function MathBlock({ block, patch, readOnly }: MathBlockProps) {
          textarea.focus()
          textarea.setSelectionRange(pendingCaret, pendingCaret)
       }
+      // eslint-disable-next-line react-hooks/set-state-in-effect -- consumes the one-shot caret request so the same offset can be requested again
       setPendingCaret(null)
    }, [pendingCaret])
 

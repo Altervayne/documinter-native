@@ -8,7 +8,6 @@
  * after-anchored on this block's flat predecessor (the model is after-only, see pageModel.ts).
  */
 
-/* eslint-disable react-refresh/only-export-components -- context + hook co-location is intentional */
 import { createContext, useContext } from 'react'
 
 export interface PageBreaksApi {

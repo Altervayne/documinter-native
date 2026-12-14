@@ -95,7 +95,7 @@ describe('addPanel', () => {
    })
 
    it('appends to the bottom of an existing column', () => {
-      let layout = addPanel(defaultLayout(), 'pages', 'left', 'group-pages')
+      const layout = addPanel(defaultLayout(), 'pages', 'left', 'group-pages')
       expect(layout.left?.groups.map(group => group.id)).toEqual(['group-structure', 'group-pages'])
       assertInvariants(layout)
    })

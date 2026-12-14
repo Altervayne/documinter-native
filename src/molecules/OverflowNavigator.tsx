@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react'
+import { useState } from 'react'
 import { TriangleAlert, ChevronUp, ChevronDown } from 'lucide-react'
 
 import { useLang } from '../contexts/LangContext'
@@ -27,9 +27,7 @@ export function OverflowNavigator({ pageIds }: OverflowNavigatorProps) {
    const count = pageIds.length
 
    // Keep the cursor in range as issues are fixed or appear, without jumping the view.
-   useEffect(() => {
-      if (index > count - 1) setIndex(Math.max(0, count - 1))
-   }, [count, index])
+   if (index > count - 1) setIndex(Math.max(0, count - 1))
 
    if (count === 0) return null
 

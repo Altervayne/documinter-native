@@ -14,7 +14,7 @@ export const html: Language = {
       { type: 'cmt',  pattern: /<!--[\s\S]*?-->/ },
       { type: 'type', pattern: /<!DOCTYPE[^>]*>/i },
       { type: 'type', pattern: /&(?:[a-zA-Z][a-zA-Z0-9]*|#[0-9]+|#x[\da-fA-F]+);/ },
-      { type: 'kw',   pattern: /<\/?[a-zA-Z][a-zA-Z0-9\-]*/ },
+      { type: 'kw',   pattern: /<\/?[a-zA-Z][a-zA-Z0-9-]*/ },
       { type: 'str',  pattern: /"[^"]*"/ },
       { type: 'str',  pattern: /'[^']*'/ },
       { type: 'fn',   pattern: /[a-zA-Z_:][\w\-:.]*(?=\s*=)/ },

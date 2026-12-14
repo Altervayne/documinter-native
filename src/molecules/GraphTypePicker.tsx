@@ -55,7 +55,7 @@ const GRAPH_TYPES: { type: GraphType; labelKey: GraphTypeLabelKey }[] = [
 /** A STABLE illustrative dataset per chart type for the card thumbnails, NOT the author's data, so
  *  the cards never re-shape as the real spec is edited. Legend/title/labels off, so the shape reads
  *  clearly at thumbnail size. */
-export function sampleSpecForType(type: GraphType): GraphSpec {
+function sampleSpecForType(type: GraphType): GraphSpec {
    switch (type) {
       case 'pie':
          return {

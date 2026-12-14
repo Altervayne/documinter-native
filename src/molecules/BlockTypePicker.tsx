@@ -85,9 +85,11 @@ export function BlockTypePicker({ onSelect, onClose, insideContainer, anchorRect
    const visibleItems = groups.flatMap(group => group.items)
 
    // Reset the focused item to the first match whenever the filter narrows or widens the list.
-   useEffect(() => {
+   const [previousFilterQuery, setPreviousFilterQuery] = useState(filterQuery)
+   if (previousFilterQuery !== filterQuery) {
+      setPreviousFilterQuery(filterQuery)
       setFocused(0)
-   }, [filterQuery])
+   }
 
    // Measured, two-sided clamp on both axes: flips above/below the anchor, then keeps the picker
    // fully on-screen even when neither side has enough room.

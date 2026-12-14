@@ -136,10 +136,13 @@ export function DiagramCanvas({
    // Latest-value refs so the once-attached wheel / resize-observer listeners never read a stale
    // closure (React Compiler forbids hand-rolled useCallback).
    const frameRef = useRef(frame)
+   // eslint-disable-next-line react-hooks/refs -- latest-value ref read by native listeners; an effect would lag one commit behind
    frameRef.current = frame
    const onWheelZoomRef = useRef(onWheelZoom)
+   // eslint-disable-next-line react-hooks/refs -- latest-value ref read by native listeners; an effect would lag one commit behind
    onWheelZoomRef.current = onWheelZoom
    const onContainerResizeRef = useRef(onContainerResize)
+   // eslint-disable-next-line react-hooks/refs -- latest-value ref read by the resize observer; an effect would lag one commit behind
    onContainerResizeRef.current = onContainerResize
    const lastReportedSizeRef = useRef({ width: 0, height: 0 })
 
