@@ -3,6 +3,7 @@ import { useState } from 'react'
 
 // -- Type Imports --
 import type { Block } from '../types'
+import type { ReadOnlyReason } from '../lib/blockClipboard/menuState'
 
 // -- Lib / Util Imports --
 import { blkPreview } from '../lib/document'
@@ -28,15 +29,17 @@ import { TreeBlockMenu } from './TreeBlockMenu'
 interface BlockItemProps {
    block: Block
    secId: string
+   /** Why the document takes no edit, or null: the block menu turns off every row that writes and the grip does not drag. */
+   readOnly: ReadOnlyReason | null
 }
 
 // #############
 // # COMPONENT #
 // #############
 
-export function BlockItem({ block, secId }: BlockItemProps) {
+export function BlockItem({ block, secId, readOnly }: BlockItemProps) {
    const { t } = useLang()
-   const { attributes, listeners, setNodeRef, transform, transition, isDragging } = useSortable({ id: block.id })
+   const { attributes, listeners, setNodeRef, transform, transition, isDragging } = useSortable({ id: block.id, disabled: readOnly !== null })
    const style    = { transform: CSS.Transform.toString(transform), transition, opacity: isDragging ? 0.4 : 1 }
    const TypeIcon = BLOCK_ICONS_MAP[block.type]
 
@@ -82,6 +85,7 @@ export function BlockItem({ block, secId }: BlockItemProps) {
                secId={secId}
                blockId={block.id}
                position={contextMenuPos}
+               readOnly={readOnly}
                onClose={() => setContextMenuPos(null)}
             />
          )}

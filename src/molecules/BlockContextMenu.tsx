@@ -2,19 +2,21 @@
 import {
    ArrowUpFromLine, ArrowDownToLine,
    ChevronUp, ChevronDown,
-   Copy, Anchor, TriangleAlert, Trash2,
+   CopyPlus, Anchor, TriangleAlert, Trash2,
    IndentIncrease, IndentDecrease,
    BetweenHorizontalStart, BetweenHorizontalEnd,
    BetweenVerticalStart, BetweenVerticalEnd,
    SeparatorHorizontal, Magnet, Link2,
 } from 'lucide-react'
 
-// -- Context Imports --
+// -- Context / Hook Imports --
 import { useLang } from '../contexts/LangContext'
+import { useBlockPasteMenu } from '../hooks/useBlockPasteMenu'
 
 // -- Component Imports --
 import { ContextMenu } from './ContextMenu'
 import type { ContextMenuEntry } from './ContextMenu'
+import { clipboardRows } from './blockClipboardRows'
 
 // #########
 // # TYPES #
@@ -58,7 +60,12 @@ export interface BlockContextMenuProps {
    onDuplicate:    () => void
    onAnchorEdit:   () => void
    onDelete:       () => void
+   onCut:          () => void
+   onCopy:         () => void
+   onPasteAfter:   () => void
    onClose:        () => void
+   /** The menu was opened on a container: the clipboard rows say they take both columns. */
+   isContainer?:   boolean
    listItem?:      ListItemContextActions
    tableCell?:     TableCellContextActions
    /** Paged mode only, for an outer block with a place to break after it. `insert` adds a break,
@@ -75,7 +82,7 @@ export interface BlockContextMenuProps {
 // #############
 
 /**
- * WYSIWYG block right-click menu: a base Block section plus conditional Pagination, List-item, and
+ * WYSIWYG block right-click menu: a Clipboard section, a base Block section plus conditional Pagination, List-item, and
  * Table-cell sections. Thin adapter over <ContextMenu>, mapping the per-context actions to `entries`.
  */
 export function BlockContextMenu({
@@ -84,7 +91,9 @@ export function BlockContextMenu({
    onInsertBefore, onInsertAfter,
    onMoveUp, onMoveDown,
    onDuplicate, onAnchorEdit, onDelete,
+   onCut, onCopy, onPasteAfter,
    onClose,
+   isContainer,
    listItem,
    tableCell,
    pageBreak,
@@ -92,16 +101,31 @@ export function BlockContextMenu({
    keepWithNext,
 }: BlockContextMenuProps) {
    const { t } = useLang()
+   // The canvas opens no block menu in a read-only tab, so Cut and Paste are never refused for that here.
+   const pasteAvailability = useBlockPasteMenu(null)
+
+   // The rows act on the whole block, also when the menu was opened on a list item, a table cell or a container.
+   const wholeTip = listItem ? t.blockMenuWholeItem
+      : tableCell ? t.blockMenuWholeCell
+      : isContainer ? t.blockMenuWholeContainer
+      : undefined
+
+   // ============ Clipboard section ============
+   const entries: ContextMenuEntry[] = [
+      { type: 'header', label: t.blockMenuClipboardSection },
+      ...clipboardRows({ t, iconSize: 13, readOnly: null, availability: pasteAvailability, wholeTip, onCut, onCopy, onPaste: onPasteAfter }),
+      { type: 'separator' },
+   ]
 
    // ============ Block section ============
-   const entries: ContextMenuEntry[] = [
+   entries.push(
       { type: 'header', label: t.blockSection },
       { label: t.insertBefore, icon: <ArrowUpFromLine size={13} />, onSelect: onInsertBefore },
       { label: t.insertAfter,  icon: <ArrowDownToLine size={13} />, onSelect: onInsertAfter },
       { type: 'separator' },
       { label: t.moveUp,   icon: <ChevronUp size={13} />,   disabled: !canMoveUp,   onSelect: () => onMoveUp?.() },
       { label: t.moveDown, icon: <ChevronDown size={13} />, disabled: !canMoveDown, onSelect: () => onMoveDown?.() },
-      { label: t.duplicateBlock, icon: <Copy size={13} />, onSelect: onDuplicate },
+      { label: t.duplicateBlock, icon: <CopyPlus size={13} />, onSelect: onDuplicate },
       {
          label: hasAnchor
             ? (isAnchorDupe ? `${t.duplicateAnchor}` : t.editAnchor)
@@ -113,7 +137,7 @@ export function BlockContextMenu({
       },
       { type: 'separator' },
       { label: t.deleteBlock, icon: <Trash2 size={13} />, danger: true, onSelect: onDelete },
-   ]
+   )
 
    // ============ Pagination section (paged format only) ============
    // Each action is conditional, so the header only goes up when at least one is present.

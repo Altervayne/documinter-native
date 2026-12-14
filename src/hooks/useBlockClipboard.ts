@@ -3,7 +3,7 @@
  * Cut writes it and removes it as one undo step only once the write has resolved; Paste reads the clipboard fresh,
  * checks it, and only then resolves where it lands: the place is held by id and looked up against the freshest
  * sections, so a block deleted during the wait, or a tab switched, leaves a paste with nothing to do. Every outcome
- * that is not a plain success says so in a toast. A recovery copy takes no cut and no paste.
+ * that is not a plain success says so in a toast. A tab that takes no edit (a recovery copy, preview) takes no cut and no paste.
  */
 
 // -- Context / Hook Imports --
@@ -14,6 +14,7 @@ import { clipboardTransport } from '../lib/clipboard/clipboardTransport'
 import { setSnapshot } from '../lib/clipboard/snapshot'
 import { planCut } from '../lib/blockClipboard/cut'
 import { pasteProblem } from '../lib/blockClipboard/messages'
+import { readOnlyTitle } from '../lib/blockClipboard/menuState'
 import { pasteBlocks } from '../lib/blockClipboard/paste'
 import { buildBlocksPayload } from '../lib/blockClipboard/payload'
 import { readBlocks, writeBlocks } from '../lib/blockClipboard/transfer'
@@ -24,6 +25,7 @@ import type { Dispatch, SetStateAction } from 'react'
 import type { ToastAction } from '../contexts/ToastContext'
 import type { ClipboardTransport } from '../lib/clipboard/clipboardTransport'
 import type { T } from '../lib/i18n'
+import type { ReadOnlyReason } from '../lib/blockClipboard/menuState'
 import type { BlocksPlace } from '../lib/blockClipboard/paste'
 import type { Section } from '../types'
 
@@ -36,8 +38,8 @@ export interface BlockClipboardHost {
    /** The active tab's sections, or null when it holds no Documint document. */
    readSections: () => Section[] | null
    activeTabKey: () => string | null
-   /** True while the active tab shows a recovery copy, which takes no edit. */
-   readOnly:     () => boolean
+   /** Why the active tab takes no edit (a recovery copy, preview mode), or null. */
+   readOnlyReason: () => ReadOnlyReason | null
    /** Writes the active tab's sections as one undo step of its own. */
    commit:       Dispatch<SetStateAction<Section[]>>
    offerUndo:    (label: string, edit: () => void, show: (action: ToastAction | undefined) => string) => void
@@ -75,8 +77,9 @@ export function useBlockClipboard(host: BlockClipboardHost, transport: Clipboard
    }
 
    async function cutBlock(blockId: string): Promise<void> {
-      if (host.readOnly()) {
-         say(host.t.blockClipboardReadOnlyCut, 'warning')
+      const reason = host.readOnlyReason()
+      if (reason !== null) {
+         say(readOnlyTitle(reason, host.t, 'cut'), 'warning')
          return
       }
       const sections = host.readSections()
@@ -91,7 +94,7 @@ export function useBlockClipboard(host: BlockClipboardHost, transport: Clipboard
       setSnapshot({ status: 'blocks', size: written.size })
       // The removal runs on the sections as they are after the write: a tab switched, a recovery copy opened or the
       // block deleted meanwhile leaves the copy made and nothing removed.
-      const current = host.activeTabKey() === tabKey && !host.readOnly() ? host.readSections() : null
+      const current = host.activeTabKey() === tabKey && host.readOnlyReason() === null ? host.readSections() : null
       if (current === null || plan.remove(current) === current) {
          say(host.t.blockClipboardCopied, 'success')
          return
@@ -101,8 +104,9 @@ export function useBlockClipboard(host: BlockClipboardHost, transport: Clipboard
    }
 
    async function pasteAt(place: BlocksPlace): Promise<void> {
-      if (host.readOnly()) {
-         say(host.t.blockClipboardReadOnlyPaste, 'warning')
+      const readOnlyReason = host.readOnlyReason()
+      if (readOnlyReason !== null) {
+         say(readOnlyTitle(readOnlyReason, host.t, 'paste'), 'warning')
          return
       }
       const tabKey = host.activeTabKey()
@@ -115,7 +119,7 @@ export function useBlockClipboard(host: BlockClipboardHost, transport: Clipboard
          return
       }
       setSnapshot({ status: 'blocks', size: read.size })
-      if (host.activeTabKey() !== tabKey || host.readOnly()) return
+      if (host.activeTabKey() !== tabKey || host.readOnlyReason() !== null) return
       const sections = host.readSections()
       if (sections === null) return
 

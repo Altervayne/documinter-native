@@ -4,24 +4,21 @@ import type React from 'react'
 
 // -- Type Imports --
 import type { Block, BlockType, Section } from '../types'
-import type { ContextMenuEntry } from './ContextMenu'
+import type { ReadOnlyReason } from '../lib/blockClipboard/menuState'
 
 // -- Lib / Util Imports --
 import { scrollAndFlash } from '../lib/treeNavigation'
-import { mkSection } from '../lib/document'
+import { readOnlyTitle } from '../lib/blockClipboard/menuState'
 
 // -- Library Imports --
 import { BlockItem } from './BlockItem'
 import { BlockTypePicker } from './BlockTypePicker'
-import { ContextMenu } from './ContextMenu'
+import { SectionMenu } from './SectionMenu'
 import { useSortable } from '@dnd-kit/sortable'
 import { CSS } from '@dnd-kit/utilities'
 import { DndContext, closestCenter, type DragEndEvent, useSensor, useSensors, PointerSensor } from '@dnd-kit/core'
 import { SortableContext, verticalListSortingStrategy } from '@dnd-kit/sortable'
-import {
-   GripVertical, Copy, Trash2, ChevronRight, ChevronDown, Plus,
-   ArrowUpFromLine, ArrowDownToLine, ChevronUp, Pencil,
-} from 'lucide-react'
+import { GripVertical, Copy, Trash2, ChevronRight, ChevronDown, Plus } from 'lucide-react'
 
 // -- Context / Hook Imports --
 import { useDocumentMutations } from '../contexts/DocumentMutationsContext'
@@ -37,6 +34,8 @@ interface SectionItemProps {
    index:           number
    /** Disables the menu's Move down. */
    isLastSection:   boolean
+   /** Why the document takes no edit, or null: the menus, the header buttons and the grips turn off. */
+   readOnly:        ReadOnlyReason | null
    onToggle:        () => void
    onDuplicate:     () => void
    onRemove:        () => void
@@ -51,6 +50,7 @@ export function SectionItem({
    section,
    index,
    isLastSection,
+   readOnly,
    onToggle,
    onDuplicate,
    onRemove,
@@ -63,7 +63,7 @@ export function SectionItem({
    const [sectionMenu, setSectionMenu] = useState<{ x: number; y: number } | null>(null)
    const addBlockButtonRef = useRef<HTMLButtonElement>(null)
 
-   const { attributes, listeners, setNodeRef, transform, transition, isDragging } = useSortable({ id: section.id })
+   const { attributes, listeners, setNodeRef, transform, transition, isDragging } = useSortable({ id: section.id, disabled: readOnly !== null })
    const style = { transform: CSS.Transform.toString(transform), transition, opacity: isDragging ? 0.4 : 1 }
 
    const sensors = useSensors(useSensor(PointerSensor, { activationConstraint: { distance: 5 } }))
@@ -84,34 +84,6 @@ export function SectionItem({
    function handleSectionContextMenu(event: React.MouseEvent) {
       event.preventDefault()
       setSectionMenu({ x: event.clientX, y: event.clientY })
-   }
-
-   /** Rename resolves to the canvas title: the panel row is navigation-only, so it has no inline
-    *  edit of its own. Scrolls the canvas title (may be off-screen) into view and focuses it. */
-   function focusCanvasTitle() {
-      const titleEl = document.querySelector<HTMLElement>(`[data-section-id="${section.id}"] h2`)
-      titleEl?.scrollIntoView({ block: 'center', behavior: 'smooth' })
-      titleEl?.focus()
-   }
-
-   function buildSectionMenuEntries(): ContextMenuEntry[] {
-      return [
-         { label: t.sectionMenuInsertAbove, icon: <ArrowUpFromLine size={13} />, onSelect: () => ctx.insertSectionAt(index, mkSection(t.defaultSectionTitle)) },
-         { label: t.sectionMenuInsertBelow, icon: <ArrowDownToLine size={13} />, onSelect: () => ctx.insertSectionAt(index + 1, mkSection(t.defaultSectionTitle)) },
-         { type: 'separator' },
-         { label: t.sectionMenuMoveUp,   icon: <ChevronUp size={13} />,   disabled: index === 0, onSelect: () => ctx.moveSecUp(section.id) },
-         { label: t.sectionMenuMoveDown, icon: <ChevronDown size={13} />, disabled: isLastSection, onSelect: () => ctx.moveSecDown(section.id) },
-         { label: t.sectionMenuDuplicate, icon: <Copy size={13} />, onSelect: onDuplicate },
-         { type: 'separator' },
-         {
-            label:    section.collapsed ? t.sectionMenuExpand : t.sectionMenuCollapse,
-            icon:     section.collapsed ? <ChevronDown size={13} /> : <ChevronRight size={13} />,
-            onSelect: onToggle,
-         },
-         { label: t.sectionMenuRename, icon: <Pencil size={13} />, onSelect: focusCanvasTitle },
-         { type: 'separator' },
-         { label: t.sectionMenuDelete, icon: <Trash2 size={13} />, danger: true, onSelect: onRemove },
-      ]
    }
 
    return (
@@ -161,22 +133,25 @@ export function SectionItem({
                      setPickerAnchorRect(addBlockButtonRef.current?.getBoundingClientRect() ?? null)
                      setPickerOpen(true)
                   }}
-                  title={t.addBlock}
-                  className="p-1 text-muted hover:text-text rounded transition-colors cursor-pointer"
+                  title={readOnly === null ? t.addBlock : readOnlyTitle(readOnly, t)}
+                  disabled={readOnly !== null}
+                  className="p-1 text-muted hover:text-text rounded transition-colors cursor-pointer disabled:opacity-40 disabled:cursor-default disabled:hover:text-muted"
                >
                   <Plus size={11} />
                </button>
                <button
                   onClick={onDuplicate}
-                  title={t.duplicateSection}
-                  className="p-1 text-muted hover:text-text rounded transition-colors cursor-pointer"
+                  title={readOnly === null ? t.duplicateSection : readOnlyTitle(readOnly, t)}
+                  disabled={readOnly !== null}
+                  className="p-1 text-muted hover:text-text rounded transition-colors cursor-pointer disabled:opacity-40 disabled:cursor-default disabled:hover:text-muted"
                >
                   <Copy size={11} />
                </button>
                <button
                   onClick={onRemove}
-                  title={t.deleteSection}
-                  className="p-1 text-muted hover:text-red-500 rounded transition-colors cursor-pointer"
+                  title={readOnly === null ? t.deleteSection : readOnlyTitle(readOnly, t)}
+                  disabled={readOnly !== null}
+                  className="p-1 text-muted hover:text-red-500 rounded transition-colors cursor-pointer disabled:opacity-40 disabled:cursor-default disabled:hover:text-muted"
                >
                   <Trash2 size={11} />
                </button>
@@ -184,9 +159,15 @@ export function SectionItem({
          </div>
 
          {sectionMenu && (
-            <ContextMenu
+            <SectionMenu
+               section={section}
+               index={index}
+               isLastSection={isLastSection}
                position={sectionMenu}
-               entries={buildSectionMenuEntries()}
+               readOnly={readOnly}
+               onToggle={onToggle}
+               onDuplicate={onDuplicate}
+               onRemove={onRemove}
                onClose={() => setSectionMenu(null)}
             />
          )}
@@ -199,7 +180,9 @@ export function SectionItem({
                         setPickerAnchorRect(event.currentTarget.getBoundingClientRect())
                         setPickerOpen(true)
                      }}
-                     className="h-7 w-full flex items-center gap-1.5 pl-2 rounded-md border border-dashed border-border text-xs text-muted hover:text-text hover:bg-hover hover:border-faint transition-colors cursor-pointer select-none"
+                     disabled={readOnly !== null}
+                     title={readOnly === null ? undefined : readOnlyTitle(readOnly, t)}
+                     className="h-7 w-full flex items-center gap-1.5 pl-2 rounded-md border border-dashed border-border text-xs text-muted hover:text-text hover:bg-hover hover:border-faint transition-colors cursor-pointer select-none disabled:opacity-40 disabled:cursor-default disabled:hover:bg-transparent disabled:hover:text-muted disabled:hover:border-border"
                   >
                      <Plus size={10} className="shrink-0" />
                      {t.panelEmptyBlocks}
@@ -208,7 +191,7 @@ export function SectionItem({
                   <DndContext sensors={sensors} collisionDetection={closestCenter} onDragEnd={handleDragEnd}>
                      <SortableContext items={section.blocks.map(block => block.id)} strategy={verticalListSortingStrategy}>
                         {section.blocks.map((block: Block) => (
-                           <BlockItem key={block.id} block={block} secId={section.id} />
+                           <BlockItem key={block.id} block={block} secId={section.id} readOnly={readOnly} />
                         ))}
                      </SortableContext>
                   </DndContext>

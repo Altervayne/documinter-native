@@ -20,6 +20,9 @@ interface UseBlockContextMenuOptions {
    onDuplicate:  () => void
    onDelete:     () => void
    onAnchorEdit: () => void
+   onCut:        () => void
+   onCopy:       () => void
+   onPasteAfter: () => void
    onRequestInsertBefore: () => void
    onRequestInsertAfter:  () => void
    // List-item operations, already inner/outer-routed by the caller.
@@ -57,6 +60,7 @@ interface UseBlockContextMenuResult {
 export function useBlockContextMenu({
    block, blockDivRef, isAnchorDupe,
    onMoveUp, onMoveDown, onDuplicate, onDelete, onAnchorEdit,
+   onCut, onCopy, onPasteAfter,
    onRequestInsertBefore, onRequestInsertAfter,
    onMoveListItemUp, onMoveListItemDown, onIndentListItem, onUnindentListItem, onRemoveListItem,
    onInsertTableRowAt, onDeleteTableRowAt, onInsertTableColAt, onDeleteTableColAt,
@@ -162,6 +166,10 @@ export function useBlockContextMenu({
          onDuplicate,
          onAnchorEdit,
          onDelete,
+         onCut,
+         onCopy,
+         onPasteAfter,
+         isContainer: block.type === 'container',
          onClose:    closeContextMenu,
          listItem:   listItemActions,
          tableCell:  tableCellActions,

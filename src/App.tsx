@@ -17,6 +17,7 @@ import { refusalMessage } from './lib/refusalMessage'
 import { applyTypstOperation, mintBodyOf, saveArgumentsOf, snapshotOf, tabFromLoaded, withLoadedContent, withRestoredSnapshot, withSnapshot, withTabSaveStatus } from './lib/openDocument'
 import { classifyDiskChange } from './lib/native/diskConflict'
 import { binderRelativePath, fileNameOf, readLaunchFileText, readLaunchFileBytes } from './lib/native/launchFile'
+import type { ReadOnlyReason } from './lib/blockClipboard/menuState'
 import type { DocPresentation } from './lib/documentRecord'
 import type { TinImportSummary } from './lib/tinMapping'
 import { parseTin, gunzipToString, downloadTin, tinDownloadName, type TinFile } from './lib/tinFile'
@@ -1914,6 +1915,8 @@ export default function App() {
    }, [closeTab])
 
    const [mode, setMode] = useState<Mode>('wysiwyg')
+   const modeRef = useRef(mode)
+   useEffect(() => { modeRef.current = mode }, [mode])
 
    function handleSetMode(newMode: Mode) {
       if (newMode === mode) { setMode('wysiwyg'); return }
@@ -2150,7 +2153,8 @@ export default function App() {
          return tab?.kind === 'documint' ? tab.sections : null
       },
       activeTabKey: () => activeTabKeyRef.current,
-      readOnly:     () => activeTabKeyRef.current !== null && readOnlyTabsRef.current.has(activeTabKeyRef.current),
+      readOnlyReason: () => modeRef.current === 'preview' ? 'preview'
+         : activeTabKeyRef.current !== null && readOnlyTabsRef.current.has(activeTabKeyRef.current) ? 'recoveryCopy' : null,
       commit:       setActiveSectionsStructural,
       offerUndo,
       t,
@@ -2164,6 +2168,7 @@ export default function App() {
    // needs a paged doc) and mode (Pages needs edit mode). Pages data + handlers are derived here so the
    // App-level dock hosts the body directly.
    // With no document open the panels of the last document shown stay in place.
+   const readOnlyReason: ReadOnlyReason | null = mode === 'preview' ? 'preview' : activeIsCopy ? 'recoveryCopy' : null
    const panelContext: PanelContext = { documentKind: kind, formatKind: hasDocument ? activeFormatKind : lastShown.formatKind, readOnly: mode === 'preview' || activeIsCopy }
    const dock      = useDockState(panelContext)
    const pagesData = usePagesPanelData(sections, format, commitSectionsAndFormat, t, documentPages.pages)
@@ -2227,6 +2232,7 @@ export default function App() {
          structure: kind === 'typst' ? TYPST_PANEL_BODIES.structure : (
             <StructurePanelBody
                sections={sections}
+               readOnly={readOnlyReason}
                onAddSection={sectionMutations.addSection}
                onToggleSec={sectionMutations.toggleSec}
                onDuplicateSec={sectionMutations.duplicateSec}

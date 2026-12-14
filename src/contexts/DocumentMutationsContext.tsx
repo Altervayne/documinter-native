@@ -3,7 +3,6 @@
  * subtree consumes them at many levels.
  */
 
-/* eslint-disable react-refresh/only-export-components -- context + hook co-location is intentional */
 import { createContext, useContext } from 'react'
 import type { Block, BlockType, ContainerMutations, InlineContent, ListItem, Section } from '../types'
 import type { BlockLoc } from '../lib/document'

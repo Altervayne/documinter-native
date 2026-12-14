@@ -31,6 +31,7 @@ interface Stage {
    tabs:       Record<string, Section[]>
    active:     string
    readOnly:   Set<string>
+   preview:    boolean
    histories:  Record<string, UndoHistory>
    commits:    number
    toasts:     ToastEntry[]
@@ -95,7 +96,7 @@ function Probe() {
    const clip = useBlockClipboard({
       readSections: () => stage.tabs[stage.active] ?? null,
       activeTabKey: () => stage.active,
-      readOnly:     () => stage.readOnly.has(stage.active),
+      readOnlyReason: () => stage.preview ? 'preview' : stage.readOnly.has(stage.active) ? 'recoveryCopy' : null,
       commit,
       offerUndo:    (label, edit, show) => offers.offer(label, edit, show, undo),
       t:            translations[stage.lang] as T,
@@ -143,7 +144,7 @@ beforeEach(() => {
    document.body.appendChild(container)
    root = createRoot(container)
    stage = {
-      tabs: { a: sectionsOfA(), b: sectionsOfB() }, active: 'a', readOnly: new Set(), histories: {}, commits: 0,
+      tabs: { a: sectionsOfA(), b: sectionsOfB() }, active: 'a', readOnly: new Set(), preview: false, histories: {}, commits: 0,
       toasts: [], clip: null, offers: null, lang: 'en', transport: clipboardTransport,
    }
 })
@@ -238,6 +239,16 @@ describe('cut', () => {
       expect(stage.tabs.a).toBe(before)
       expect(lastToast().message).toBe('This recovery copy is read only, so nothing can be cut here.')
       expect(clipboard.items).toHaveLength(0)
+   })
+
+   it('says why in preview and removes nothing', async () => {
+      const before = stage.tabs.a
+      stage.preview = true
+      await run(clip => clip.cut('p1'))
+      expect(stage.tabs.a).toBe(before)
+      expect(lastToast().message).toBe('Preview is read only. Turn Preview off to change the document.')
+      await run(clip => clip.pasteAfter('p1'))
+      expect(lastToast().message).toBe('Preview is read only. Turn Preview off to change the document.')
    })
 
    it('keeps the copy and removes nothing when the tab changed during the write', async () => {

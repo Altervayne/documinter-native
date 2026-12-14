@@ -8,10 +8,12 @@ import { Plus, SquareDashed, GripVertical, ChevronDown } from 'lucide-react'
 
 // -- Type Imports --
 import type { Section } from '../types'
+import type { ReadOnlyReason } from '../lib/blockClipboard/menuState'
 
 // -- Molecule / Context Imports --
 import { SectionItem } from '../molecules/SectionItem'
 import { useLang } from '../contexts/LangContext'
+import { readOnlyTitle } from '../lib/blockClipboard/menuState'
 
 // #########
 // # TYPES #
@@ -19,6 +21,8 @@ import { useLang } from '../contexts/LangContext'
 
 interface StructurePanelBodyProps {
    sections:          Section[]
+   /** Why the document takes no edit (preview, a recovery copy), or null: the tree turns off every control that writes. */
+   readOnly:          ReadOnlyReason | null
    onAddSection:      () => void
    onToggleSec:       (secId: string) => void
    onDuplicateSec:    (secId: string) => void
@@ -34,7 +38,7 @@ interface StructurePanelBodyProps {
 /** The Structure panel's body: the scrollable, drag-reorderable section tree plus the add-section
  *  affordance. Chrome-free, so it renders the same docked or floating. */
 export function StructurePanelBody({
-   sections,
+   sections, readOnly,
    onAddSection, onToggleSec, onDuplicateSec, onRemoveSec,
    onReorderSections, onReorderBlocks,
 }: StructurePanelBodyProps) {
@@ -64,7 +68,9 @@ export function StructurePanelBody({
          {sections.length === 0 ? (
             <button
                onClick={onAddSection}
-               className="w-full flex flex-col items-center gap-2 mt-1 py-5 px-3 rounded-lg border border-dashed border-border hover:bg-hover hover:border-faint text-center cursor-pointer transition-colors select-none"
+               disabled={readOnly !== null}
+               title={readOnly === null ? undefined : readOnlyTitle(readOnly, t)}
+               className="w-full flex flex-col items-center gap-2 mt-1 py-5 px-3 rounded-lg border border-dashed border-border hover:bg-hover hover:border-faint text-center cursor-pointer transition-colors select-none disabled:opacity-40 disabled:cursor-default disabled:hover:bg-transparent disabled:hover:border-border"
             >
                <SquareDashed size={20} className="text-faint" />
                <div className="flex flex-col gap-0.5">
@@ -87,6 +93,7 @@ export function StructurePanelBody({
                         section={section}
                         index={index}
                         isLastSection={index === sections.length - 1}
+                        readOnly={readOnly}
                         onToggle={()     => onToggleSec(section.id)}
                         onDuplicate={() => onDuplicateSec(section.id)}
                         onRemove={()    => onRemoveSec(section.id)}
@@ -124,7 +131,9 @@ export function StructurePanelBody({
             <div className="sticky bottom-0 bg-panel mt-4">
                <button
                   onClick={onAddSection}
-                  className="w-full flex items-center justify-center gap-2 px-2 py-1.5 text-xs font-medium text-muted hover:text-text hover:bg-hover rounded-md border border-dashed border-border hover:border-faint transition-colors cursor-pointer"
+                  disabled={readOnly !== null}
+                  title={readOnly === null ? undefined : readOnlyTitle(readOnly, t)}
+                  className="w-full flex items-center justify-center gap-2 px-2 py-1.5 text-xs font-medium text-muted hover:text-text hover:bg-hover rounded-md border border-dashed border-border hover:border-faint transition-colors cursor-pointer disabled:opacity-40 disabled:cursor-default disabled:hover:bg-transparent disabled:hover:text-muted disabled:hover:border-border"
                >
                   <Plus size={13} />
                   {t.addSection}

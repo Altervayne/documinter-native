@@ -79,15 +79,16 @@ const CASES: Case[] = [
       name:  'the Documint block menu',
       build: (first, dismiss) => createElement(BlockContextMenu, {
          position, canMoveUp: false, canMoveDown: true, hasAnchor: false, isAnchorDupe: false,
-         onInsertBefore: first, onInsertAfter: noop, onMoveUp: noop, onMoveDown: noop, onDuplicate: noop, onAnchorEdit: noop, onDelete: noop, onClose: dismiss,
+         onInsertBefore: noop, onInsertAfter: noop, onMoveUp: noop, onMoveDown: noop, onDuplicate: noop, onAnchorEdit: noop, onDelete: noop,
+         onCut: first, onCopy: noop, onPasteAfter: noop, onClose: dismiss,
       }),
    },
    {
       name:  'the Structure tree block menu',
       build: (first, dismiss) => createElement(
          DocumentMutationsContext.Provider,
-         { value: { duplicateBlock: first, removeBlock: noop } as unknown as DocumentMutations },
-         createElement(TreeBlockMenu, { secId: 'section', blockId: 'block', position, onClose: dismiss }),
+         { value: { cutBlock: first, copyBlock: noop, pasteBlockAfter: noop, duplicateBlock: noop, removeBlock: noop } as unknown as DocumentMutations },
+         createElement(TreeBlockMenu, { secId: 'section', blockId: 'block', position, readOnly: null, onClose: dismiss }),
       ),
    },
 ]
@@ -119,14 +120,18 @@ describe('the Documint block menu', () => {
    it('keeps a disabled Move up readable and skips it from the keys', () => {
       render(createElement(BlockContextMenu, {
          position, canMoveUp: false, canMoveDown: true, hasAnchor: false, isAnchorDupe: false,
-         onInsertBefore: noop, onInsertAfter: noop, onMoveUp: noop, onMoveDown: noop, onDuplicate: noop, onAnchorEdit: noop, onDelete: noop, onClose: noop,
+         onInsertBefore: noop, onInsertAfter: noop, onMoveUp: noop, onMoveDown: noop, onDuplicate: noop, onAnchorEdit: noop, onDelete: noop,
+         onCut: noop, onCopy: noop, onPasteAfter: noop, onClose: noop,
       }))
       const moveUp = rowNamed('Move up')
       expect(moveUp?.getAttribute('aria-disabled')).toBe('true')
       expect(moveUp?.className).toContain('text-faint')
-      key('ArrowDown')
-      key('ArrowDown')
-      key('ArrowDown')
-      expect(document.body.querySelector('[data-focused]')?.textContent).toBe('Move down')
+      const focused: (string | null | undefined)[] = []
+      for (let press = 0; press < 12 && !focused.includes('Move down'); press++) {
+         key('ArrowDown')
+         focused.push(document.body.querySelector('[data-focused]')?.textContent)
+      }
+      expect(focused).toContain('Move down')
+      expect(focused).not.toContain('Move up')
    })
 })
