@@ -5,8 +5,9 @@
  */
 
 import { parseInlineContent, stripTrailingNewlines } from './inline'
+import { ALL_LIST_MARKERS } from './listMarkers'
 import type { MarkupElement } from './imageMarkup'
-import type { Block, DocMeta, InlineContent, ListItem, MetaField, Section } from '../types'
+import type { Block, DocMeta, InlineContent, ListItem, ListMarker, MetaField, Section } from '../types'
 
 // Fields from JSON saved before the InlineContent migration, kept here only for migration reads.
 type LegacyRawBlock = Block & { text?: string; headers?: string[]; rows?: string[][] }
@@ -29,6 +30,7 @@ function migrateListItem(raw: unknown): ListItem {
       richText,
       children: children.map(migrateListItem),
       ...(typeof obj.checked === 'boolean' ? { checked: obj.checked } : {}),
+      ...(ALL_LIST_MARKERS.includes(obj.childMarker as ListMarker) ? { childMarker: obj.childMarker as ListMarker } : {}),
    }
 }
 

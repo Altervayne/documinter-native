@@ -67,6 +67,18 @@ describe('migrateIds', () => {
       expect(items[1].children[0].id.length).toBeGreaterThan(0)   // from the string child
    })
 
+   it('keeps a sub-list marker and drops one it does not know', () => {
+      const migrated = migrateIds({ meta: { title: '', fields: [] }, sections: [{ id: 's', title: '', collapsed: false, blocks: [{
+         id: 'list', type: 'list', items: [
+            { id: 'a', richText: [], childMarker: 'upper-roman', children: [] },
+            { id: 'b', richText: [], childMarker: 'star', children: [] },
+         ],
+      }] }] } as unknown as DocumintState)
+      const items = migrated.sections[0].blocks[0].items!
+      expect(items[0].childMarker).toBe('upper-roman')
+      expect('childMarker' in items[1]).toBe(false)
+   })
+
    it('migrates the legacy flat meta to the freeform { title, fields } shape', () => {
       const migrated = migrateIds(legacyState as unknown as DocumintState)
       expect(migrated.meta.title).toBe('T')
