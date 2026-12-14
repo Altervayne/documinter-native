@@ -2,9 +2,9 @@
  * The app-wide settings that are not about any one document: what opens at launch (the last Binder or the Binder
  * list) and with a Binder, the kind of the last document shown, the unit lengths show in, and whether the Typst page
  * shows its rulers and its guides, plus the three starting choices of the Settings page (the type and paper of a new
- * document, the Typst export files), each "last used" until one is picked. Kept in localStorage like the panel choices
- * (one key each, a missing or invalid value reads as the default), so the native host and the boot can read them
- * before App mounts. The band mode (Color or Mono) and the surface tone are stored with the app palette
+ * document, the Typst export files), each "last used" until one is picked, and the update version last dismissed.
+ * Kept in localStorage like the panel choices (one key each, a missing or invalid value reads as the default), so
+ * the native host and the boot can read them before App mounts. The band mode (Color or Mono) and the surface tone are stored with the app palette
  * (lib/palette); only their marks on the root live here.
  */
 
@@ -131,6 +131,15 @@ export const TYPST_EXPORT_FILES_PREFERENCE_CHOICE: StoredChoice<OrLastUsed<Typst
    serialize: value => value,
 }
 
+/** The update version the user chose Later on, or null. Its prompt stays quiet at startup; a newer version, or a
+ *  manual check, prompts again. */
+export const DISMISSED_UPDATE_CHOICE: StoredChoice<string | null> = {
+   key:       'documinter-update-dismissed',
+   fallback:  null,
+   parse:     raw => typeof raw === 'string' && raw !== '' ? raw : null,
+   serialize: value => value,
+}
+
 // ###########
 // # STORAGE #
 // ###########
@@ -149,6 +158,14 @@ export function readBinderLaunch(): BinderLaunch {
 
 export function writeBinderLaunch(value: BinderLaunch): void {
    writeStoredChoice(BINDER_LAUNCH_CHOICE, value)
+}
+
+export function readDismissedUpdate(): string | null {
+   return readStoredChoice(DISMISSED_UPDATE_CHOICE)
+}
+
+export function writeDismissedUpdate(version: string): void {
+   writeStoredChoice(DISMISSED_UPDATE_CHOICE, version)
 }
 
 export function readLastDocumentKind(): DocumentKind {

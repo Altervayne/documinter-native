@@ -555,6 +555,9 @@ pub fn run() {
     .plugin(tauri_plugin_sql::Builder::default().build())
     // Persists the runtime-granted Binder-folder scope across restarts.
     .plugin(tauri_plugin_persisted_scope::init())
+    // In-app updates from the signed latest.json on the public GitHub releases; process holds the relaunch.
+    .plugin(tauri_plugin_updater::Builder::new().build())
+    .plugin(tauri_plugin_process::init())
     // The pending launch path (.mint or .tin), drained by take_launch_file.
     .manage(LaunchFile::default())
     // The live Typst preview's page images. Rasterizing a page takes tens of milliseconds, so each request is

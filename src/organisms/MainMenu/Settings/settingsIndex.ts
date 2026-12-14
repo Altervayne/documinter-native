@@ -20,7 +20,7 @@ export { foldForSearch }
 export type SettingsCategoryId = 'general' | 'appearance' | 'editing' | 'shortcuts' | 'newExport' | 'launch' | 'binders'
 
 export type SettingsRowId =
-   | 'language' | 'units'
+   | 'language' | 'units' | 'updates'
    | 'appTheme' | 'colorsPresets' | 'colorsAccent' | 'colorsBandMode' | 'colorsTint' | 'colorsStrength' | 'colorsAccentTint' | 'colorsContrast'
    | 'colorsPreview' | 'colorsShare' | 'colorsReset'
    | 'rulers' | 'guides' | 'highlightDataFields'
@@ -77,6 +77,7 @@ const SHORTCUT_ENTRIES: readonly SettingsIndexEntry[] = SHORTCUTS.map(definition
 export const SETTINGS_INDEX: readonly SettingsIndexEntry[] = [
    { id: 'language', category: 'general', labelKey: 'language', keywords: ['English', 'Français', 'French', 'anglais', 'langue', 'idioma'] },
    { id: 'units',    category: 'general', labelKey: 'typstUnits', keywords: ['mm', 'cm', 'in', 'pt', 'millimetres', 'millimètres', 'centimetres', 'inches', 'pouces', 'points', 'length', 'longueur', 'measure', 'mesure'] },
+   { id: 'updates', category: 'general', labelKey: 'updateSettingsLabel', keywords: ['update', 'upgrade', 'version', 'check', 'new version', 'release', 'mise à jour', 'mettre à jour', 'rechercher', 'nouvelle version', 'Documinter'], nativeOnly: true },
 
    { id: 'appTheme',       category: 'appearance', labelKey: 'appLabel', keywords: ['light', 'dark', 'theme', 'mode', 'clair', 'sombre', 'thème', 'night', 'nuit'] },
    { id: 'colorsPresets',  category: 'appearance', labelKey: 'palettePresets', keywords: ['App colors', 'Couleurs de l\'application', 'palette', 'Mint', 'Sage', 'Graphite', 'Rose', 'Forest', 'High contrast', 'menthe', 'forêt', 'contraste élevé'] },

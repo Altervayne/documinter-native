@@ -153,6 +153,8 @@ import { PromptDialog } from './molecules/PromptDialog'
 import { NewDocumentDialog } from './molecules/NewDocumentDialog'
 import { PromoteToTypstDialog } from './organisms/PromoteToTypstDialog'
 import { ToastContainer } from './atoms/ToastContainer'
+import { UpdateDialog } from './organisms/UpdateDialog'
+import { dismissUpdatePrompt } from './lib/updater/updaterStore'
 import { RecoveryBar } from './molecules/recovery/RecoveryBar'
 import { SurfaceBoundary } from './organisms/errors/SurfaceBoundary'
 import { HeaderBoundary } from './organisms/errors/HeaderBoundary'
@@ -2706,6 +2708,10 @@ export default function App() {
             <SurfaceBoundary operation="render.toasts" context={{ surface: 'toast' }} fallback={() => null}>
                <ToastContainer />
             </SurfaceBoundary>
+
+            <DialogBoundary onClose={dismissUpdatePrompt}>
+               <UpdateDialog />
+            </DialogBoundary>
         </RecoveryContext.Provider>
        </SurfaceRecoveryContext.Provider>
        </LengthUnitContext.Provider>

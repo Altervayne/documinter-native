@@ -14,6 +14,7 @@ import { readHighlightDataFields, writeHighlightDataFields } from '../../../lib/
 import { readTypstExportFiles } from '../../../lib/typst/exportFilesChoice'
 import { readNewDocumentDefaults } from '../../../lib/newDocumentDefaults'
 import { readShowGuides, readShowRulers, writeLengthUnit, writeShowGuides, writeShowRulers } from '../../../lib/appSettings'
+import { resetUpdaterStore } from '../../../lib/updater/updaterStore'
 import { PALETTE_STYLE_ID, bootAppPalette, getAppPalette } from '../../../lib/palette'
 import type { Lang } from '../../../lib/i18n'
 import type { LengthUnit } from '../../../lib/lengthUnits'
@@ -239,6 +240,25 @@ describe('General', () => {
       expect(probe().unit).toBe('cm')
       expect(localStorage.getItem('documinter-length-unit')).toBe('"cm"')
       expect(checked('Units')).toBe('cm')
+   })
+
+   it('shows the updates row with the running version and its button in the desktop app only', () => {
+      render()
+      expect(rowIds()).not.toContain('updates')
+      act(() => root.render(null))
+      render({ controls: makeControls() })
+      const row = container.querySelector('[data-setting-id="updates"]')
+      expect(row?.textContent).toContain('Current version')
+      expect(row?.querySelector('button')?.textContent).toBe('Check for updates')
+   })
+
+   it('words a failed check as a failure, never as up to date', async () => {
+      resetUpdaterStore()
+      render({ controls: makeControls() })
+      await act(async () => { click(container.querySelector('[data-setting-id="updates"] button')!) })
+      const text = container.querySelector('[data-setting-id="updates"]')?.textContent ?? ''
+      expect(text).toContain('Could not check for updates')
+      expect(text).not.toContain('up to date')
    })
 })
 
