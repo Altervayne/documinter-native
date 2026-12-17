@@ -43,6 +43,8 @@ interface UseBlockSelectionKeysOptions {
    requestParagraphFocus: (blockId: string, caretOffset: number) => void
    /** A block drag is in progress. */
    isDragActive:    boolean
+   /** The canvas takes no edit (preview, recovery copy): Delete and Enter do nothing. */
+   readOnly:        boolean
 }
 
 // ##############
@@ -51,7 +53,7 @@ interface UseBlockSelectionKeysOptions {
 
 /** The host's keydown handler for the clipboard keys. */
 export function useBlockSelectionKeys(options: UseBlockSelectionKeysOptions): (event: React.KeyboardEvent<HTMLDivElement>) => void {
-   const { selectedBlockId, sections, select, copyBlock, cutBlock, pasteBlockAfter, removeBlock, removeColumnBlock, requestParagraphFocus, isDragActive } = options
+   const { selectedBlockId, sections, select, copyBlock, cutBlock, pasteBlockAfter, removeBlock, removeColumnBlock, requestParagraphFocus, isDragActive, readOnly } = options
 
    return function onKeyDown(event: React.KeyboardEvent<HTMLDivElement>): void {
       if (selectedBlockId === null) return
@@ -65,6 +67,7 @@ export function useBlockSelectionKeys(options: UseBlockSelectionKeysOptions): (e
          hasTextRange: hasTextRange(host.ownerDocument.getSelection()),
       })
       if (stands) return
+      if (readOnly && (action === 'delete' || action === 'edit')) return
       event.preventDefault()
       if (action === 'copy') copyBlock(selectedBlockId)
       else if (action === 'cut') cutBlock(selectedBlockId, neighbourId => select(neighbourId))

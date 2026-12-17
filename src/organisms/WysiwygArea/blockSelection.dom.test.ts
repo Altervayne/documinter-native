@@ -423,14 +423,12 @@ describe('what clears the selection', () => {
       expect(selected()).toEqual([])
    })
 
-   it('the canvas turning read-only, which draws no grip and no look', () => {
+   it('the canvas turning read-only, which draws no grip but keeps the selection and its look', () => {
       mount()
       clickGrip('para')
       act(() => setHarness({ readOnly: true }))
-      expect(selected()).toEqual([])
+      expect(selected()).toEqual(['para'])
       expect(host.querySelector('[data-block-grip]')).toBeNull()
-      act(() => setHarness({ readOnly: false }))
-      expect(selected()).toEqual([])
    })
 
    it('not another block changing', () => {

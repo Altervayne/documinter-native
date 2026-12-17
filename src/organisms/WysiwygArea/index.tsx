@@ -475,6 +475,7 @@ export function WysiwygArea({
       removeColumnBlock: containerMutations.removeBlock,
       requestParagraphFocus,
       isDragActive:    activeBlockId !== null,
+      readOnly:        !!readOnly,
    })
    const blockSelectionValue = {
       selectedBlockId: blockSelection.selectedBlockId,

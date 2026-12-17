@@ -3,7 +3,8 @@
  * canvas scroll element). A block is selected by a click on its grip or by Escape from a text field inside it;
  * Escape on the host then climbs to the block's container, then to none. The id is checked against the document on
  * every render, so a block removed by any write (undo, a Pages action, a template apply, another tab) drops the
- * selection. A tab switch, a press anywhere but a grip, a field taking focus and focus leaving the canvas clear it.
+ * selection. A read-only canvas (preview, recovery copy) has no grips: a plain click on a block selects it there,
+ * unless the click ends a text drag or lands on a link or control. A tab switch, a press anywhere but a grip, a field taking focus and focus leaving the canvas clear it.
  * UI state only: never in the model, never in the undo history.
  */
 
@@ -26,6 +27,9 @@ import type { Section } from '../types'
 
 // Focus moving into these keeps the selection: a block editor window, a menu, a modal.
 const KEEPS_SELECTION_SELECTOR = '.paw-window, [role="menu"], [aria-modal="true"]'
+
+// A click on these keeps its own behaviour in a read-only canvas and selects nothing.
+const INTERACTIVE_SELECTOR = 'a, button, input, textarea, select, summary, label, [role="button"], [contenteditable="true"]'
 
 // #########
 // # TYPES #
@@ -59,6 +63,7 @@ export interface BlockSelection {
    hostHandlers: {
       onKeyDown:          (event: React.KeyboardEvent<HTMLDivElement>) => void
       onPointerDown:      (event: React.PointerEvent<HTMLDivElement>) => void
+      onClick:            (event: React.MouseEvent<HTMLDivElement>) => void
       onContextMenuCapture: (event: React.MouseEvent<HTMLDivElement>) => void
       onFocus:            (event: React.FocusEvent<HTMLDivElement>) => void
       onBlur:             (event: React.FocusEvent<HTMLDivElement>) => void
@@ -86,13 +91,13 @@ export function useBlockSelection({ hostRef, sections, activeTabKey, readOnly }:
 
    // A selection that no longer applies is dropped, not hidden, so it never comes back with a redo or a return to
    // its tab.
-   const isHeldValid = held !== null && !readOnly && held.tabKey === activeTabKey
+   const isHeldValid = held !== null && held.tabKey === activeTabKey
       && findBlockOnCanvas(sections, held.blockId) !== null
    if (held !== null && !isHeldValid) setHeld(null)
    const selectedBlockId = isHeldValid ? held.blockId : null
 
    function select(blockId: string | null): void {
-      if (blockId === null || readOnly) { setHeld(null); return }
+      if (blockId === null) { setHeld(null); return }
       setHeld({ blockId, tabKey: activeTabKey })
       window.getSelection()?.removeAllRanges()
       hostRef.current?.focus({ preventScroll: true })
@@ -138,10 +143,22 @@ export function useBlockSelection({ hostRef, sections, activeTabKey, readOnly }:
       setHeld(null)
    }
 
+   // Read-only canvas: a click that leaves a collapsed selection, off any link or control, selects its block.
+   function onClick(event: React.MouseEvent<HTMLDivElement>): void {
+      if (!readOnly || event.button !== 0) return
+      const target = event.target
+      if (!(target instanceof Element) || !event.currentTarget.contains(target)) return
+      if (target.closest(INTERACTIVE_SELECTOR)) return
+      const textSelection = target.ownerDocument.getSelection()
+      if (textSelection !== null && textSelection.rangeCount > 0 && !textSelection.isCollapsed) return
+      const blockId = blockIdAt(target)
+      if (blockId !== null) select(blockId)
+   }
+
    // A right click moves the selection to the block under it; on the selected block it keeps it, so the block
    // menu opens on the selected block.
    function onContextMenuCapture(event: React.MouseEvent<HTMLDivElement>): void {
-      if (selectedBlockId === null) return
+      if (selectedBlockId === null || readOnly) return
       const target = event.target
       if (!(target instanceof Element) || !event.currentTarget.contains(target)) return
       const blockId = blockIdAt(target)
@@ -174,6 +191,6 @@ export function useBlockSelection({ hostRef, sections, activeTabKey, readOnly }:
       selectFromGrip,
       noteDragStart,
       noteDragEnd,
-      hostHandlers: { onKeyDown, onPointerDown, onContextMenuCapture, onFocus, onBlur },
+      hostHandlers: { onKeyDown, onPointerDown, onClick, onContextMenuCapture, onFocus, onBlur },
    }
 }

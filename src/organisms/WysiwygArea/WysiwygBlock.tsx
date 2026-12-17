@@ -117,7 +117,7 @@ export function WysiwygBlock({
    const isAnchorDupe = !readOnly && !!block.handle && allHandles.filter(handle => handle === block.handle).length > 1
    const isWindowOpen = !readOnly && editorWindow.isOpen(block.id)
    const selection    = useSelectedBlock()
-   const isSelected   = !readOnly && selection.selectedBlockId === block.id
+   const isSelected   = selection.selectedBlockId === block.id
 
    // Unmount safety: a deleted / undone-away block clears its own open id so the coordinator never
    // holds a dangling reference. Unmount-only on purpose; depending on `editorWindow` would re-run
