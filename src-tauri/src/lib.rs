@@ -10,6 +10,8 @@ mod error_log;
 mod lock_recovery;
 // Every Rust panic written to the error log and announced to the frontend.
 mod panic_hook;
+// The bookmarks outline written into a PDF the print engine produced.
+mod pdf_outline;
 // The system name and version for the Platform line of an error report.
 mod platform;
 // Recovery copies of unsaved documents, written when the whole app crashes.
@@ -367,6 +369,8 @@ unsafe fn render_webview_to_pdf(
 }
 
 // Windows: stage the HTML, load it in a hidden window, wait for the load, then render to the chosen path.
+// The bookmarks go in after the render. The result is the reason the saved PDF has none (the file itself is
+// fine), or null when it has them or none were asked for.
 #[cfg(windows)]
 #[tauri::command]
 async fn print_html_to_pdf(
@@ -374,7 +378,9 @@ async fn print_html_to_pdf(
   html: String,
   path: String,
   landscape: bool,
-) -> Result<(), String> {
+  outline: Vec<pdf_outline::OutlineEntry>,
+  expected_pages: u32,
+) -> Result<Option<String>, String> {
   use std::sync::mpsc;
   use std::sync::{Arc, Mutex};
   use std::time::Duration;
@@ -432,7 +438,8 @@ async fn print_html_to_pdf(
   // Best-effort teardown whether the render succeeded or failed.
   let _ = window.close();
   let _ = std::fs::remove_file(&temp_path);
-  result
+  result?;
+  Ok(pdf_outline::apply_outline(std::path::Path::new(&path), outline, expected_pages))
 }
 
 // Off Windows there is no PrintToPdf; error out so the frontend falls back to the browser print.
@@ -443,7 +450,9 @@ async fn print_html_to_pdf(
   _html: String,
   _path: String,
   _landscape: bool,
-) -> Result<(), String> {
+  _outline: Vec<pdf_outline::OutlineEntry>,
+  _expected_pages: u32,
+) -> Result<Option<String>, String> {
   Err("pdf-unsupported-platform".to_string())
 }
 

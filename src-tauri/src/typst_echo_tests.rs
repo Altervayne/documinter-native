@@ -104,7 +104,7 @@ fn lines_of<'a>(bundle: &Bundle, fields: &'a [FieldGeometry], node: &str) -> Vec
   fields.iter().filter(move |field| field.node == node && field.field == key && field.copy.is_none()).take_while({
     let mut last_page = None;
     move |field| {
-      let continues = last_page.map_or(true, |page| field.page == page + 1 || field.page == page);
+      let continues = last_page.is_none_or(|page| field.page == page + 1 || field.page == page);
       last_page = Some(field.page);
       continues
     }
@@ -133,7 +133,7 @@ fn character_at(bundle: &Bundle, node: &str, offset: usize) -> Option<char> {
 
 /// The clusters of a line that print a character other than a space.
 fn ink_clusters<'a>(bundle: &Bundle, node: &str, line: &'a GeometryLine) -> Vec<&'a crate::typst_text_geometry::Cluster> {
-  text_clusters(line).into_iter().filter(|cluster| character_at(bundle, node, cluster.0).map_or(true, |character| !character.is_whitespace())).collect()
+  text_clusters(line).into_iter().filter(|cluster| character_at(bundle, node, cluster.0).is_none_or(|character| !character.is_whitespace())).collect()
 }
 
 /// The offset a case types at, and whether its caret stands at the end of the cluster before it.

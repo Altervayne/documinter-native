@@ -12,9 +12,10 @@ import { useToast } from '../contexts/ToastContext'
 import { downloadMint } from '../lib/documentBackupFile'
 import { reportError } from '../lib/errors'
 import { generateExportHTML, type ExportOptions } from '../lib/export'
-import { buildPagedExportHtml, computeDocumentPages, downloadHTML, printDocument, withExportFonts } from '../lib/exportLayout'
+import { buildPagedExport, computeDocumentPages, downloadHTML, printDocument, withExportFonts } from '../lib/exportLayout'
 import { exportMarkdownFile } from '../lib/markdown'
 import { ensureTemmlReady } from '../lib/math'
+import { buildPdfOutline } from '../lib/pdfOutline'
 import { savePdf } from '../lib/platform/fileTransfer'
 import { slugify } from '../lib/text'
 
@@ -71,13 +72,16 @@ export function useDocumintExport(body: MintBody, options: ExportOptions, onClos
       // native failure) the browser print dialog over the same export HTML. Paged documents only.
       savePdf: () => attempt('export.pdf', 'pdf', t.exportPdfFailed, async () => {
          await ensureTemmlReady()
-         const html = await buildPagedExportHtml(meta, sections, options)
-         await savePdf({
+         const { html, pages } = await buildPagedExport(meta, sections, options)
+         const { bookmarksMissing } = await savePdf({
             suggestedName: slugify(meta.title) + '.pdf',
             html,
             landscape:     format?.kind === 'a4-landscape',
+            outline:       buildPdfOutline(body.kind === 'documint' ? body.presentation?.nav : undefined, sections, pages),
+            expectedPages: pages.length,
             fallback:      () => printDocument(meta, sections, options),
          })
+         if (bookmarksMissing) showToast(t.pdfSavedWithoutBookmarks, { type: 'warning' })
          onClose()
       }),
       downloadMarkdown: () => attempt('export.markdown', 'markdown', t.exportMarkdownFailed, async () => {

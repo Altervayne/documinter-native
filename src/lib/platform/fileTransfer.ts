@@ -19,6 +19,9 @@ import { isTauri } from '../platform'
 // -- Utils Imports --
 import { reportError } from '../errors'
 
+// -- Type Imports --
+import type { PdfOutlineEntry } from '../pdfOutline'
+
 /** A named extension group for a dialog filter. Extensions carry no leading dot (Tauri's shape); the
  *  web branch prefixes them for the `<input accept>` list. */
 export interface FileFilter {
@@ -79,26 +82,40 @@ function isWindows(): boolean {
  * else, or if that render throws (a missing WebView2 feature, a COM failure, a denied path), `fallback`
  * runs the browser print instead, so PDF always works; the native failure is logged as degraded first, so
  * the reason the print dialog showed up is kept. A cancelled save dialog is a silent no-op.
+ * `outline` is the bookmark list and `expectedPages` the page count it was built for (both empty or 0 for
+ * none). When the PDF is written but its bookmarks are not, the file stays, the reason is logged as degraded,
+ * and the result says so (`bookmarksMissing`) for the caller to tell the writer.
  */
 export async function savePdf(opts: {
    suggestedName: string
    html:          string
    landscape:     boolean
+   outline?:      PdfOutlineEntry[]
+   expectedPages?: number
    fallback:      () => Promise<void>
-}): Promise<void> {
+}): Promise<{ bookmarksMissing: boolean }> {
    if (isTauri() && isWindows()) {
       try {
          const path = await save({ defaultPath: opts.suggestedName, filters: [{ name: 'PDF', extensions: ['pdf'] }] })
-         if (!path) return
-         await invoke('print_html_to_pdf', { html: opts.html, path, landscape: opts.landscape })
-         return
+         if (!path) return { bookmarksMissing: false }
+         const outlineFailure = await invoke<string | null>('print_html_to_pdf', {
+            html:          opts.html,
+            path,
+            landscape:     opts.landscape,
+            outline:       opts.outline ?? [],
+            expectedPages: opts.expectedPages ?? 0,
+         })
+         if (!outlineFailure) return { bookmarksMissing: false }
+         reportError('export.pdf.native', outlineFailure, { target: 'pdf' }, { kind: 'degraded' })
+         return { bookmarksMissing: true }
       } catch (error) {
          reportError('export.pdf.native', error, { target: 'pdf' }, { kind: 'degraded' })
          await opts.fallback()
-         return
+         return { bookmarksMissing: false }
       }
    }
    await opts.fallback()
+   return { bookmarksMissing: false }
 }
 
 // ##########

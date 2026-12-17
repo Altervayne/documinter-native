@@ -78,7 +78,7 @@ fn descend(node: &SyntaxNode, offset: usize, target: u64) -> Option<(usize, usiz
   let mut child_offset = offset;
   for (index, child) in children.iter().enumerate() {
     let next = children.get(index + 1).map(|sibling| sibling.span().into_raw().get());
-    if next.map_or(true, |next| next > target) {
+    if next.is_none_or(|next| next > target) {
       if let Some(found) = descend(child, child_offset, target) {
         return Some(found);
       }

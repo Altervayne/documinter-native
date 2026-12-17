@@ -438,6 +438,14 @@ export async function downloadHTML(meta: DocMeta, sections: Section[], baseOpts:
  *  export. The exact HTML printDocument renders, obtainable without opening the print dialog, so a native
  *  renderer can feed it to a real PDF writer. */
 export async function buildPagedExportHtml(meta: DocMeta, sections: Section[], baseOpts: ExportOptions = DEFAULTS): Promise<string> {
+   return (await buildPagedExport(meta, sections, baseOpts)).html
+}
+
+/** buildPagedExportHtml plus the pages the HTML was built from (empty for an infinite document), so a caller
+ *  that needs the page map, such as the PDF bookmarks, does not paginate a second time. */
+export async function buildPagedExport(
+   meta: DocMeta, sections: Section[], baseOpts: ExportOptions = DEFAULTS,
+): Promise<{ html: string; pages: Page[] }> {
    const opts = await withExportFonts(baseOpts, 'pdf')
    let pages: Page[] = []
    try {
@@ -448,7 +456,7 @@ export async function buildPagedExportHtml(meta: DocMeta, sections: Section[], b
       pages = []
    }
    const finalOpts = pages.length > 0 ? { ...opts, pagedLayout: pages } : opts
-   return generateExportHTML(meta, sections, finalOpts)
+   return { html: generateExportHTML(meta, sections, finalOpts), pages }
 }
 
 /** Resolve `frameDocument.fonts.ready` (best effort), so the print engine lays out the final page with

@@ -6,7 +6,7 @@ authors = ["Florian Douay"]
 license = "Apache-2.0"
 repository = ""
 edition = "2021"
-rust-version = "1.77.2"
+rust-version = "1.92"
 
 # See more keys and their definitions at https://doc.rust-lang.org/cargo/reference/manifest.html
 
@@ -43,6 +43,10 @@ typst-pdf = "0.15"
 comemo = "0.5"
 # The live preview's page images (visual hash + PNG raster), in a local crate so dev builds optimize it.
 typst-raster = { path = "crates/typst-raster" }
+
+# Writes the bookmarks outline into a PDF that WebView2 printed. Default features off: the date clock and the
+# parallel loader are not needed to read and rewrite one unencrypted file.
+lopdf = { version = "0.48", default-features = false }
 
 # WebView2 direct-to-file PDF. Versions match what Tauri already resolves (webview2-com 0.39.1, windows
 # 0.62.2), so no duplicate copy enters the tree. Windows-only, the sole target where PrintToPdf exists. The

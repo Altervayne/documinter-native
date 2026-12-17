@@ -103,7 +103,7 @@ pub fn parse_lift_path(path: &str) -> Option<LiftRequest> {
 }
 
 fn label_from_hex(hex: &str) -> Option<Label> {
-  if hex.is_empty() || hex.len() % 2 != 0 || hex.len() > MAX_LABEL_BYTES * 2 {
+  if hex.is_empty() || !hex.len().is_multiple_of(2) || hex.len() > MAX_LABEL_BYTES * 2 {
     return None;
   }
   let bytes = (0..hex.len()).step_by(2).map(|index| u8::from_str_radix(hex.get(index..index + 2)?, 16).ok()).collect::<Option<Vec<u8>>>()?;

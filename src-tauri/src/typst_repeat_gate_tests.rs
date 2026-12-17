@@ -823,7 +823,7 @@ fn prints_every_tree_line_the_typescript_twin_prints_in_its_order_with_its_outli
       let trails: Vec<String> = rows.iter().map(|(trail, _, _)| trail.clone()).collect();
       assert_eq!(order, trails, "{context}: the preview labels each line by the twin's trail, in order");
       // An open row repeated on a later page prints every cell again, labeled by the same trail.
-      let per_cell = |groups: usize| if twin.open { groups > 0 && groups % twin.columns == 0 } else { groups == twin.columns };
+      let per_cell = |groups: usize| if twin.open { groups > 0 && groups.is_multiple_of(twin.columns) } else { groups == twin.columns };
       assert!(counts.values().all(|&groups| per_cell(groups)), "{context}: one labeled block per cell and print: {counts:?}");
     }
   }

@@ -71,7 +71,7 @@ fn compares_the_page_image_formats() {
       let (render_ms, pixmap) = timed(samples, || typst_render::render(&page, &options));
       let (width, height) = (pixmap.width(), pixmap.height());
       let rgba = pixmap.data();
-      let (strip_ms, rgb) = timed(samples, || rgba.chunks_exact(4).flat_map(|pixel| [pixel[0], pixel[1], pixel[2]]).collect::<Vec<u8>>());
+      let (strip_ms, rgb) = timed(samples, || rgba.as_chunks::<4>().0.iter().flat_map(|pixel| [pixel[0], pixel[1], pixel[2]]).collect::<Vec<u8>>());
       let encodings: Vec<(&str, f64, Vec<u8>)> = vec![
         {
           let (ms, bytes) = timed(samples, || png_with(width, height, png::ColorType::Rgba, rgba, png::Compression::Fast, None));

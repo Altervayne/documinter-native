@@ -126,7 +126,7 @@ pub fn page_delta(
     regions_ms += elapsed_ms(regions_started);
 
     let geometry_started = Instant::now();
-    let is_asked = held.field_pages.as_ref().map_or(true, |pages| pages.contains(&index));
+    let is_asked = held.field_pages.as_ref().is_none_or(|pages| pages.contains(&index));
     let geometry: Option<Arc<CachedPage>> = match (&mut geometry_walk, leaves) {
       (Some(walker), Some(leaves)) => {
         let cached = caches.geometry.get(&cache_key, leaves);
