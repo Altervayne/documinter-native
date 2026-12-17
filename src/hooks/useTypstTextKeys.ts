@@ -17,7 +17,8 @@ import { useTypstEditing } from '../contexts/TypstEditingContext'
 // -- Utils Imports --
 import { isHistoryInput, isPageTextInput } from '../lib/typst/canvasShortcuts'
 import { isMenuKey } from '../lib/keyboardMenuGuard'
-import { isOverlayOpen, isSurfaceKeyTarget } from '../lib/typst/surfaceKeys'
+import { isOverlayOpen } from '../lib/overlayOpen'
+import { isSurfaceKeyTarget } from '../lib/typst/surfaceKeys'
 
 // #########
 // # TYPES #

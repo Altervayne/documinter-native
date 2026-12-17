@@ -5,7 +5,8 @@
  */
 
 // -- Utils Imports --
-import { isOverlayOpen, isSurfaceKeyTarget } from './surfaceKeys'
+import { isOverlayOpen } from '../overlayOpen'
+import { isSurfaceKeyTarget } from './surfaceKeys'
 
 // -- Type Imports --
 import type { NodeId } from './model/types'

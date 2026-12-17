@@ -15,7 +15,7 @@ import { useTypstClipboard } from './useTypstClipboard'
 
 // -- Utils Imports --
 import { canvasShortcutOf, isClipboardShortcut } from '../lib/typst/canvasShortcuts'
-import { isOverlayOpen } from '../lib/typst/surfaceKeys'
+import { isOverlayOpen } from '../lib/overlayOpen'
 
 // -- Type Imports --
 import type { NodeId } from '../lib/typst/model/types'
