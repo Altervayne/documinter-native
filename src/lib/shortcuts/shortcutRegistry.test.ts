@@ -57,10 +57,10 @@ describe('the registry', () => {
       const clipboard = SHORTCUT_GROUPS.find(group => group.id === 'clipboard')!
       expect(translations.en[documint.titleKey]).toBe('Documint canvas')
       expect(translations.fr[documint.titleKey]).toBe('Canevas Documint')
-      expect(translations.en[documint.hintKey!]).toBe('Act on the selected block')
-      expect(translations.fr[documint.hintKey!]).toBe('Agissent sur le bloc s\u00e9lectionn\u00e9')
-      expect(translations.en[clipboard.hintKey!]).toBe('Typst page, selected Documint block and Structure panel')
-      expect(translations.fr[clipboard.hintKey!]).toBe('Page Typst, bloc Documint s\u00e9lectionn\u00e9 et panneau Structure')
+      expect(translations.en[documint.hintKey!]).toBe('On the selected block')
+      expect(translations.fr[documint.hintKey!]).toBe('Sur le bloc s\u00e9lectionn\u00e9')
+      expect(translations.en[clipboard.hintKey!]).toBe('Typst page, Documint block, Structure panel')
+      expect(translations.fr[clipboard.hintKey!]).toBe('Page Typst, bloc Documint, panneau Structure')
       const rows = SHORTCUTS.filter(definition => definition.group === 'documint')
       expect(rows.map(row => translations.fr[row.actionKey])).toEqual([
          'S\u00e9lectionner un bloc par sa poign\u00e9e',
