@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 
-import { afterEach, beforeEach, describe, expect, it } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { act, createElement, useEffect, useRef } from 'react'
 import { createRoot, type Root } from 'react-dom/client'
 
@@ -425,5 +425,96 @@ describe('words and transports', () => {
       await run(clip => clip.pasteAfter('p2'))
       expect(idsOf(stage.tabs.a, 'sec-a')).toHaveLength(5)
       expect(words().blockClipboardPasted).toBe('Block pasted')
+   })
+})
+
+describe('outcome callbacks', () => {
+   it('cut reports the block that follows the removed one, once', async () => {
+      const onRemoved = vi.fn()
+      await run(clip => clip.cut('p1', onRemoved))
+      expect(onRemoved).toHaveBeenCalledOnce()
+      expect(onRemoved).toHaveBeenCalledWith('p2')
+   })
+
+   it('cut reports the previous block at the end of the document, and null when none is left', async () => {
+      const atEnd = vi.fn()
+      await run(clip => clip.cut('p3', atEnd))
+      expect(atEnd).toHaveBeenCalledWith('table')
+      stage.tabs.a = [{ id: 'sec-a', title: 'A', collapsed: false, blocks: [paragraph('only')] }]
+      const alone = vi.fn()
+      await run(clip => clip.cut('only', alone))
+      expect(alone).toHaveBeenCalledWith(null)
+   })
+
+   it('cut of a column block reports a block of the same column', async () => {
+      stage.tabs.a = [{
+         id: 'sec-a', title: 'A', collapsed: false,
+         blocks: [{ id: 'box', type: 'container', ratio: 0.5, left: [paragraph('l1'), paragraph('l2')], right: [paragraph('r1')] }],
+      }]
+      const onRemoved = vi.fn()
+      await run(clip => clip.cut('l1', onRemoved))
+      expect(onRemoved).toHaveBeenCalledWith('l2')
+   })
+
+   it('cut does not report a refused or failed cut', async () => {
+      const onRemoved = vi.fn()
+      stage.readOnly.add('a')
+      await run(clip => clip.cut('p1', onRemoved))
+      stage.readOnly.clear()
+      stage.preview = true
+      await run(clip => clip.cut('p1', onRemoved))
+      stage.preview = false
+      clipboard.failWrite = true
+      await run(clip => clip.cut('p1', onRemoved))
+      clipboard.failWrite = false
+      await run(clip => clip.cut('missing', onRemoved))
+      expect(onRemoved).not.toHaveBeenCalled()
+   })
+
+   it('cut does not report when the tab changed or the block was deleted during the write', async () => {
+      const onRemoved = vi.fn()
+      render()
+      act(() => { stage.clip!.cut('p1', onRemoved) })
+      stage.active = 'b'
+      await settle()
+      stage.active = 'a'
+      render()
+      act(() => { stage.clip!.cut('p2', onRemoved) })
+      stage.tabs.a = stage.tabs.a.map(section => ({ ...section, blocks: section.blocks.filter(block => block.id !== 'p2') }))
+      await settle()
+      expect(onRemoved).not.toHaveBeenCalled()
+   })
+
+   it('paste reports the ids of the pasted blocks, in order, once', async () => {
+      await run(clip => clip.copy('p1'))
+      const onPasted = vi.fn()
+      await run(clip => clip.pasteAfter('p2', onPasted))
+      expect(onPasted).toHaveBeenCalledOnce()
+      const [pastedIds] = onPasted.mock.calls[0] as [string[]]
+      expect(pastedIds).toHaveLength(1)
+      expect(idsOf(stage.tabs.a, 'sec-a')[2]).toBe(pastedIds[0])
+   })
+
+   it('paste does not report a refused, empty, vanished or wrong-tab paste', async () => {
+      const onPasted = vi.fn()
+      await run(clip => clip.pasteAfter('p1', onPasted))
+      await run(clip => clip.copy('box'))
+      await run(clip => clip.pasteAfter('left-1', onPasted))
+      stage.preview = true
+      await run(clip => clip.pasteAfter('p1', onPasted))
+      stage.preview = false
+      await run(clip => clip.copy('p1'))
+      render()
+      act(() => { stage.clip!.pasteAfter('p2', onPasted) })
+      stage.active = 'b'
+      await settle()
+      expect(onPasted).not.toHaveBeenCalled()
+   })
+
+   it('the menu path passes no callback and behaves as before', async () => {
+      await run(clip => clip.cut('p1'))
+      await run(clip => clip.pasteAfter('p2'))
+      expect(idsOf(stage.tabs.a, 'sec-a')).toHaveLength(4)
+      expect(lastToast().message).toBe('Block pasted')
    })
 })

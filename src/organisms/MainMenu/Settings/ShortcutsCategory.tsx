@@ -32,7 +32,7 @@ interface ShortcutsCategoryProps {
 // #############
 
 // Which of the two columns a group stands in, balancing their heights.
-const COLUMN_OF: Record<ShortcutGroupId, 0 | 1> = { app: 0, page: 1, clipboard: 0, zoom: 0, guides: 1, sample: 1, binder: 0 }
+const COLUMN_OF: Record<ShortcutGroupId, 0 | 1> = { app: 0, page: 1, documint: 0, clipboard: 0, zoom: 0, guides: 1, sample: 1, binder: 0 }
 
 // #########
 // # PARTS #

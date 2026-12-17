@@ -7,6 +7,7 @@ import { createRoot, type Root } from 'react-dom/client'
 import { useAppShortcuts, type AppShortcutActions } from '../../hooks/useAppShortcuts'
 import { LENGTH_UNITS } from '../lengthUnits'
 import { tabStepOf } from '../typst/caretNavigation'
+import { blockKeyActionOf, type BlockKeyAction } from '../blockSelection/keys'
 import { canvasShortcutOf, isTextLinkKey, textMarkKeyOf, type CanvasShortcut } from '../typst/canvasShortcuts'
 import { FIT_WIDTH, percentZoom, zoomShortcutOf, type ZoomCommand } from '../typst/canvasZoom'
 import { guideNudgeDirection, guideNudgeStepMm } from '../typst/guideGesture'
@@ -367,6 +368,26 @@ describe('the link key', () => {
             expect(press({ shiftKey: true }), `link ${layout} Shift`).toBe(false)
          }
       }
+   })
+})
+
+describe('the Documint block keys', () => {
+   const ACTION_OF: Partial<Record<ShortcutId, BlockKeyAction>> = {
+      cut: 'cut', copy: 'copy', paste: 'paste', blockPrevious: 'previous', blockNext: 'next',
+      blockEdit: 'edit', blockDelete: 'delete', blockSelectFromText: 'escape',
+   }
+   for (const [id, expected] of Object.entries(ACTION_OF) as [ShortcutId, BlockKeyAction][]) {
+      it(`${id}: every binding reads as ${expected} on every layout that can press it`, () => {
+         for (const chord of shortcutById(id).bindings) {
+            for (const { layout, init } of keydownsOf(chord, { fallbackLetters: true })) {
+               expect(blockKeyActionOf(new KeyboardEvent('keydown', { bubbles: true, cancelable: true, ...init })), `${id} ${layout}`).toBe(expected)
+            }
+         }
+      })
+   }
+
+   it('blockSelectGrip: a click presses no key, so no key matcher is asked to read it', () => {
+      expect(keydownsOf(shortcutById('blockSelectGrip').bindings[0])).toEqual([])
    })
 })
 

@@ -343,10 +343,10 @@ describe('Keyboard shortcuts', () => {
       [...container.querySelectorAll(`[data-setting-id="shortcut:${id}"] kbd`)].map(cap => cap.textContent ?? '')
    const groups = (): string[] => [...container.querySelectorAll('[data-shortcut-group]')].map(group => group.getAttribute('data-shortcut-group')!)
 
-   it('lists every shortcut in seven cards, read-only, and leaves out the desktop-only row on the web', () => {
+   it('lists every shortcut in eight cards, read-only, and leaves out the desktop-only row on the web', () => {
       render({ category: 'shortcuts' })
       expect(container.querySelector('h2')?.textContent).toBe('Keyboard shortcuts')
-      expect(groups().sort()).toEqual(['app', 'binder', 'clipboard', 'guides', 'page', 'sample', 'zoom'])
+      expect(groups().sort()).toEqual(['app', 'binder', 'clipboard', 'documint', 'guides', 'page', 'sample', 'zoom'])
       expect(rowIds()).toHaveLength(SHORTCUTS.length - 1)
       expect(rowIds()).not.toContain('shortcut:switchBinder')
       expect(container.querySelector('[data-shortcut-group] button, [data-shortcut-group] input')).toBeNull()
@@ -354,6 +354,23 @@ describe('Keyboard shortcuts', () => {
       render({ category: 'shortcuts', controls: makeControls() })
       expect(rowIds()).toHaveLength(SHORTCUTS.length)
       expect(caps('switchBinder')).toEqual(['Ctrl', 'Shift', 'O'])
+   })
+
+   it('shows the Documint canvas card and the reworded Clipboard hint, in both languages', () => {
+      render({ category: 'shortcuts' })
+      const card = (id: string): string => container.querySelector(`[data-shortcut-group="${id}"]`)?.textContent ?? ''
+      expect(card('documint')).toContain('Documint canvas')
+      expect(card('documint')).toContain('Act on the selected block')
+      expect(card('documint')).toContain('While typing in a block')
+      expect(card('clipboard')).toContain('Typst page, selected Documint block and Structure panel')
+      expect(caps('blockPrevious')).toEqual(['\u2191'])
+      expect(caps('blockSelectGrip')).toEqual(['Click'])
+      act(() => root.render(null))
+      render({ category: 'shortcuts', lang: 'fr' })
+      expect(card('documint')).toContain('Canevas Documint')
+      expect(card('documint')).toContain('Agissent sur le bloc s\u00e9lectionn\u00e9')
+      expect(card('clipboard')).toContain('Page Typst, bloc Documint s\u00e9lectionn\u00e9 et panneau Structure')
+      expect(caps('blockDelete')).toEqual(['Suppr'])
    })
 
    it('draws a binding as key caps and several bindings joined by "or"', () => {

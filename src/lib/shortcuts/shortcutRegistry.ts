@@ -27,13 +27,14 @@ export interface ShortcutChord {
    key:    ShortcutKey
 }
 
-export type ShortcutGroupId = 'app' | 'page' | 'clipboard' | 'zoom' | 'guides' | 'sample' | 'binder'
+export type ShortcutGroupId = 'app' | 'page' | 'documint' | 'clipboard' | 'zoom' | 'guides' | 'sample' | 'binder'
 
 export type ShortcutId =
    | 'newDocument' | 'settings' | 'backToDocuments' | 'save' | 'export' | 'undo' | 'redo'
    | 'toggleWysiwyg' | 'toggleMarkdown' | 'toggleTypstCanvas' | 'toggleTypstSource'
    | 'nodeMenu' | 'editInWindow' | 'duplicate' | 'moveUp' | 'moveDown' | 'bringForward' | 'sendBackward' | 'bringToFront' | 'sendToBack'
    | 'delete' | 'rulers' | 'penTool' | 'pickStacked' | 'nextField' | 'previousField' | 'bold' | 'italic' | 'link'
+   | 'blockSelectGrip' | 'blockSelectFromText' | 'blockPrevious' | 'blockNext' | 'blockEdit' | 'blockDelete'
    | 'cut' | 'copy' | 'paste'
    | 'zoomIn' | 'zoomOut' | 'zoomFitWidth' | 'zoomActual'
    | 'guides' | 'guideDelete' | 'guideNudge' | 'guideNudgeTen' | 'guideLetGo'
@@ -75,6 +76,7 @@ const click = (): ShortcutKey => ({ kind: 'click' })
 export const SHORTCUT_GROUPS: readonly ShortcutGroup[] = [
    { id: 'app',       titleKey: 'shortcutGroupApp' },
    { id: 'page',      titleKey: 'shortcutGroupPage', hintKey: 'shortcutGroupPageHint' },
+   { id: 'documint',  titleKey: 'shortcutGroupDocumint', hintKey: 'shortcutGroupDocumintHint' },
    { id: 'clipboard', titleKey: 'shortcutGroupClipboard', hintKey: 'shortcutGroupClipboardHint' },
    { id: 'zoom',      titleKey: 'shortcutGroupZoom' },
    { id: 'guides',    titleKey: 'shortcutGroupGuides', hintKey: 'shortcutGroupGuidesHint' },
@@ -114,6 +116,13 @@ export const SHORTCUTS: readonly ShortcutDefinition[] = [
    { id: 'bold',          group: 'page', actionKey: 'shortcutActionBold', hintKey: 'shortcutHintTypedText', bindings: [{ ctrl: true, key: letter('b') }] },
    { id: 'italic',        group: 'page', actionKey: 'shortcutActionItalic', hintKey: 'shortcutHintTypedText', bindings: [{ ctrl: true, key: letter('i') }] },
    { id: 'link',          group: 'page', actionKey: 'shortcutActionLink', hintKey: 'shortcutHintTypedText', bindings: [{ ctrl: true, key: letter('k') }] },
+
+   { id: 'blockSelectGrip',     group: 'documint', actionKey: 'shortcutActionBlockSelectGrip', bindings: [{ key: click() }] },
+   { id: 'blockSelectFromText', group: 'documint', actionKey: 'shortcutActionBlockSelectFromText', hintKey: 'shortcutHintTypingInBlock', bindings: [{ key: named('Escape') }] },
+   { id: 'blockPrevious',       group: 'documint', actionKey: 'shortcutActionBlockPrevious', bindings: [{ key: named('ArrowUp') }] },
+   { id: 'blockNext',           group: 'documint', actionKey: 'shortcutActionBlockNext', bindings: [{ key: named('ArrowDown') }] },
+   { id: 'blockEdit',           group: 'documint', actionKey: 'shortcutActionBlockEdit', bindings: [{ key: named('Enter') }] },
+   { id: 'blockDelete',         group: 'documint', actionKey: 'shortcutActionBlockDelete', bindings: [{ key: named('Delete') }] },
 
    { id: 'cut',   group: 'clipboard', actionKey: 'shortcutActionCut', bindings: [{ ctrl: true, key: letter('x') }] },
    { id: 'copy',  group: 'clipboard', actionKey: 'shortcutActionCopy', bindings: [{ ctrl: true, key: letter('c') }] },

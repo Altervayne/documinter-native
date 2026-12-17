@@ -13,6 +13,7 @@ import { useToast } from '../contexts/ToastContext'
 import { clipboardTransport } from '../lib/clipboard/clipboardTransport'
 import { setSnapshot } from '../lib/clipboard/snapshot'
 import { planCut } from '../lib/blockClipboard/cut'
+import { neighbourAfterRemoval } from '../lib/blockSelection/order'
 import { pasteProblem } from '../lib/blockClipboard/messages'
 import { readOnlyTitle } from '../lib/blockClipboard/menuState'
 import { pasteBlocks } from '../lib/blockClipboard/paste'
@@ -48,8 +49,10 @@ export interface BlockClipboardHost {
 
 export interface BlockClipboard {
    copy:           (blockId: string) => void
-   cut:            (blockId: string) => void
-   pasteAfter:     (blockId: string) => void
+   /** `onRemoved` runs once after the block is removed, with the block that follows it (or precedes it, or null). */
+   cut:            (blockId: string, onRemoved?: (neighbourId: string | null) => void) => void
+   /** `onPasted` runs once after the paste is committed, with the ids of the pasted blocks in order. */
+   pasteAfter:     (blockId: string, onPasted?: (pastedIds: string[]) => void) => void
    pasteInSection: (sectionId: string) => void
 }
 
@@ -76,7 +79,7 @@ export function useBlockClipboard(host: BlockClipboardHost, transport: Clipboard
       say(host.t.blockClipboardCopied, 'success')
    }
 
-   async function cutBlock(blockId: string): Promise<void> {
+   async function cutBlock(blockId: string, onRemoved?: (neighbourId: string | null) => void): Promise<void> {
       const reason = host.readOnlyReason()
       if (reason !== null) {
          say(readOnlyTitle(reason, host.t, 'cut'), 'warning')
@@ -101,9 +104,10 @@ export function useBlockClipboard(host: BlockClipboardHost, transport: Clipboard
       }
       host.offerUndo(host.t.undo, () => host.commit(latest => plan.remove(latest)),
          action => say(host.t.blockClipboardCut, 'success', action))
+      onRemoved?.(neighbourAfterRemoval(current, blockId))
    }
 
-   async function pasteAt(place: BlocksPlace): Promise<void> {
+   async function pasteAt(place: BlocksPlace, onPasted?: (pastedIds: string[]) => void): Promise<void> {
       const readOnlyReason = host.readOnlyReason()
       if (readOnlyReason !== null) {
          say(readOnlyTitle(readOnlyReason, host.t, 'paste'), 'warning')
@@ -142,12 +146,13 @@ export function useBlockClipboard(host: BlockClipboardHost, transport: Clipboard
       host.commit(latest => pasteBlocks(latest, read.payload, place, idsFrom()).sections)
       const message = pastedMessage(result, host.t)
       say(message.text, message.hasNotes ? 'warning' : 'success')
+      onPasted?.(result.pasted)
    }
 
    return {
       copy:           blockId => { void copyBlock(blockId) },
-      cut:            blockId => { void cutBlock(blockId) },
-      pasteAfter:     blockId => { void pasteAt({ kind: 'after', blockId }) },
+      cut:            (blockId, onRemoved) => { void cutBlock(blockId, onRemoved) },
+      pasteAfter:     (blockId, onPasted) => { void pasteAt({ kind: 'after', blockId }, onPasted) },
       pasteInSection: sectionId => { void pasteAt({ kind: 'sectionEnd', sectionId }) },
    }
 }
