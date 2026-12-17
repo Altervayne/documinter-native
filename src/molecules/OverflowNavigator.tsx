@@ -23,11 +23,12 @@ interface OverflowNavigatorProps {
  */
 export function OverflowNavigator({ pageIds }: OverflowNavigatorProps) {
    const { t } = useLang()
-   const [index, setIndex] = useState(0)
+   const [storedIndex, setIndex] = useState(0)
    const count = pageIds.length
 
-   // Keep the cursor in range as issues are fixed or appear, without jumping the view.
-   if (index > count - 1) setIndex(Math.max(0, count - 1))
+   // Keep the cursor in range as issues are fixed or appear, without jumping the view. Derived, never
+   // set during render: a render-time setIndex loops forever once the list is empty.
+   const index = Math.min(storedIndex, Math.max(0, count - 1))
 
    if (count === 0) return null
 
