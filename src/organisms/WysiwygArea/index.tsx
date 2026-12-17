@@ -164,7 +164,7 @@ export function WysiwygArea({
    onApplyTemplate,
 }: WysiwygAreaProps) {
    const { t } = useLang()
-   const { reorderSections, moveBlockAcross, updateBlock, copyBlock, cutBlock, pasteBlockAfter } = useDocumentMutations()
+   const { reorderSections, moveBlockAcross, updateBlock, copyBlock, cutBlock, pasteBlockAfter, removeBlock, containerMutations } = useDocumentMutations()
 
    // Collision-free id for this sheet's tiled-watermark SVG <pattern> (useId, colons stripped since
    // it rides inside a raw `url(#...)`), so multiple watermarked sheets never clash in <defs>.
@@ -469,8 +469,11 @@ export function WysiwygArea({
    const blockSelection = useBlockSelection({ hostRef: selectionHostRef, sections, activeTabKey, readOnly: !!readOnly })
    const clipboardKeys = useBlockSelectionKeys({
       selectedBlockId: blockSelection.selectedBlockId,
+      sections,
       select:          blockSelection.select,
-      copyBlock, cutBlock, pasteBlockAfter,
+      copyBlock, cutBlock, pasteBlockAfter, removeBlock,
+      removeColumnBlock: containerMutations.removeBlock,
+      requestParagraphFocus,
       isDragActive:    activeBlockId !== null,
    })
    const blockSelectionValue = {
