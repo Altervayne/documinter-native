@@ -17,6 +17,7 @@ import { PopAWindowProvider, usePopAWindow } from 'react-pop-a-window'
 import { ParagraphFocusProvider } from '../../contexts/ParagraphFocusContext'
 import { BlockSelectionProvider, INERT_BLOCK_SELECTION } from '../../contexts/BlockSelectionContext'
 import { useBlockSelection } from '../../hooks/useBlockSelection'
+import { useBlockSelectionKeys } from '../../hooks/useBlockSelectionKeys'
 import { PageBreaksContext, type PageBreaksApi } from '../../contexts/PageBreaksContext'
 import { useLang } from '../../contexts/LangContext'
 
@@ -163,7 +164,7 @@ export function WysiwygArea({
    onApplyTemplate,
 }: WysiwygAreaProps) {
    const { t } = useLang()
-   const { reorderSections, moveBlockAcross, updateBlock } = useDocumentMutations()
+   const { reorderSections, moveBlockAcross, updateBlock, copyBlock, cutBlock, pasteBlockAfter } = useDocumentMutations()
 
    // Collision-free id for this sheet's tiled-watermark SVG <pattern> (useId, colons stripped since
    // it rides inside a raw `url(#...)`), so multiple watermarked sheets never clash in <defs>.
@@ -466,6 +467,12 @@ export function WysiwygArea({
    // The one selected block, focus held on the canvas scroll element (useBlockSelection).
    const selectionHostRef = useRef<HTMLDivElement | null>(null)
    const blockSelection = useBlockSelection({ hostRef: selectionHostRef, sections, activeTabKey, readOnly: !!readOnly })
+   const clipboardKeys = useBlockSelectionKeys({
+      selectedBlockId: blockSelection.selectedBlockId,
+      select:          blockSelection.select,
+      copyBlock, cutBlock, pasteBlockAfter,
+      isDragActive:    activeBlockId !== null,
+   })
    const blockSelectionValue = {
       selectedBlockId: blockSelection.selectedBlockId,
       selectFromGrip:  blockSelection.selectFromGrip,
@@ -1207,6 +1214,7 @@ export function WysiwygArea({
             className="relative flex-1 h-full overflow-y-auto px-6 outline-none"
             style={{ background: 'var(--color-canvas)' }}
             {...blockSelection.hostHandlers}
+            onKeyDown={event => { blockSelection.hostHandlers.onKeyDown(event); clipboardKeys(event) }}
             onContextMenu={handleBackgroundContextMenu}
             onDragOver={handleTemplateDragOver}
             onDragLeave={handleTemplateDragLeave}
