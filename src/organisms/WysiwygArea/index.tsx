@@ -15,6 +15,8 @@ import { DocumentTablesProvider, LinkableTablesProvider } from '../../contexts/D
 import { DocThemeProvider } from '../../contexts/DocThemeContext'
 import { PopAWindowProvider, usePopAWindow } from 'react-pop-a-window'
 import { ParagraphFocusProvider } from '../../contexts/ParagraphFocusContext'
+import { BlockSelectionProvider, INERT_BLOCK_SELECTION } from '../../contexts/BlockSelectionContext'
+import { useBlockSelection } from '../../hooks/useBlockSelection'
 import { PageBreaksContext, type PageBreaksApi } from '../../contexts/PageBreaksContext'
 import { useLang } from '../../contexts/LangContext'
 
@@ -461,6 +463,14 @@ export function WysiwygArea({
    const [activeBlockId, setActiveBlockId]     = useState<string | null>(null)
    const [activeBlockWidth, setActiveBlockWidth] = useState<number | null>(null)
 
+   // The one selected block, focus held on the canvas scroll element (useBlockSelection).
+   const selectionHostRef = useRef<HTMLDivElement | null>(null)
+   const blockSelection = useBlockSelection({ hostRef: selectionHostRef, sections, activeTabKey, readOnly: !!readOnly })
+   const blockSelectionValue = {
+      selectedBlockId: blockSelection.selectedBlockId,
+      selectFromGrip:  blockSelection.selectFromGrip,
+   }
+
    // Infinite-canvas sheet width. Absent format, bare infinite, or 'normal' all resolve to the same
    // 860px, so an untouched document's editor renders unchanged.
    const sheetWidthPx = resolveDocumentSheetWidthPx(format)
@@ -701,6 +711,7 @@ export function WysiwygArea({
    }
 
    function handleDragStart(event: DragStartEvent) {
+      blockSelection.noteDragStart()
       if (event.active.data.current?.type === 'block') {
          setActiveBlockId(String(event.active.id))
          setActiveBlockWidth(event.active.rect.current.initial?.width ?? null)
@@ -710,6 +721,7 @@ export function WysiwygArea({
    }
 
    function resetDrag() {
+      blockSelection.noteDragEnd()
       setActiveSectionId(null)
       setActiveBlockId(null)
       setActiveBlockWidth(null)
@@ -1028,7 +1040,7 @@ export function WysiwygArea({
                />
             ))}
             <div
-               data-para-overlay
+               data-para-overlay={overlayParagraph.block.id}
                className={`doc-para-edit-overlay ${darkClass}`}
                style={{ top: `${paragraphOverlay.topPx}px`, left: `${paragraphOverlay.leftPx}px`, width: `${contentBoxWidthPx(format)}px`, '--doc-accent': docAccent } as React.CSSProperties}
                // Keep a right-click on the native browser menu instead of the background one. Stop
@@ -1181,15 +1193,20 @@ export function WysiwygArea({
         <PopAWindowProvider mode="single" resetKey={activeTabKey}>
          <BlockEditorOpenReporter onChange={onBlockEditorOpenChange} />
          <ParagraphFocusProvider value={paragraphFocusValue}>
+         <BlockSelectionProvider value={blockSelectionValue}>
          <PageBreaksContext.Provider value={pageBreaksApi}>
          <div className="flex flex-col h-full min-h-0 w-full">
          {!readOnly && <FormatToolbar sections={sections} />}
          <div className="flex-1 min-h-0 w-full flex relative">
          <div
-            // Its scroll is kept per tab (useTabScrollMemory).
+            // Its scroll is kept per tab (useTabScrollMemory). It is also the block selection's focus host:
+            // focusable by script only, the selected block's ring being the visible focus.
+            ref={selectionHostRef}
+            tabIndex={-1}
             data-scroll-memory="documint-page"
-            className="relative flex-1 h-full overflow-y-auto px-6"
+            className="relative flex-1 h-full overflow-y-auto px-6 outline-none"
             style={{ background: 'var(--color-canvas)' }}
+            {...blockSelection.hostHandlers}
             onContextMenu={handleBackgroundContextMenu}
             onDragOver={handleTemplateDragOver}
             onDragLeave={handleTemplateDragLeave}
@@ -1248,9 +1265,12 @@ export function WysiwygArea({
                                  className={docTheme === 'dark' ? 'doc-dark' : ''}
                                  style={{ width: activeBlockWidth ?? undefined, pointerEvents: 'none', opacity: 0.9, '--doc-accent': docAccent } as React.CSSProperties}
                               >
-                                 <div className="doc-render" style={{ padding: 0 }}>
-                                    <WysiwygBlock secId={sourceSection.id} block={activeBlock} inner onUpdate={() => {}} onRemove={() => {}} />
-                                 </div>
+                                 {/* The ghost is never drawn selected. */}
+                                 <BlockSelectionProvider value={INERT_BLOCK_SELECTION}>
+                                    <div className="doc-render" style={{ padding: 0 }}>
+                                       <WysiwygBlock secId={sourceSection.id} block={activeBlock} inner onUpdate={() => {}} onRemove={() => {}} />
+                                    </div>
+                                 </BlockSelectionProvider>
                               </div>
                            ) : null
                         })()}
@@ -1282,6 +1302,7 @@ export function WysiwygArea({
          </div>
          </div>
          </PageBreaksContext.Provider>
+         </BlockSelectionProvider>
          </ParagraphFocusProvider>
         </PopAWindowProvider>
        </DocThemeProvider>

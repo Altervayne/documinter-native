@@ -2123,6 +2123,41 @@
   background: color-mix(in srgb, var(--doc-accent, var(--color-accent-fill)) 5%, transparent);
 }
 
+/* The selected block (block selection, WysiwygArea): an accent ring 3px off the block on ::after, a 1px ring in
+   the document ink at 50 percent directly outside it on ::before, so a pale or a dark accent keeps an edge, and an
+   8 percent tint. After the hover rule, so the selected tint wins on a hovered block. Pseudo-elements, so they
+   compose with the box-shadow rings of an open editor window and a duplicate anchor. */
+.doc-block-selected {
+  background: color-mix(in srgb, var(--doc-accent, var(--color-accent-fill)) 8%, transparent);
+}
+.doc-block-selected::after {
+  content: ''; position: absolute; inset: -5px; pointer-events: none;
+  border: 2px solid var(--doc-accent, var(--color-accent-fill)); border-radius: 9px;
+}
+.doc-block-selected::before {
+  content: ''; position: absolute; inset: -6px; pointer-events: none;
+  border: 1px solid color-mix(in srgb, currentColor 50%, transparent); border-radius: 10px;
+}
+
+/* The block grip sits on a chip: clear at rest, 16 percent accent on a selected block, 30 percent while pressed.
+   A selected block's grip takes the document ink at 70 percent, a pressed one the full ink. */
+.doc-block-grip::before {
+  content: ''; position: absolute; left: 50%; top: 50%; pointer-events: none;
+  width: 28px; height: 46px; margin: -23px 0 0 -14px; border-radius: 7px;
+}
+.doc-block-grip > svg { position: relative; }
+.doc-block-selected > .doc-block-grip { color: color-mix(in srgb, currentColor 70%, transparent); }
+.doc-block-selected > .doc-block-grip::before {
+  background: color-mix(in srgb, var(--doc-accent, var(--color-accent-fill)) 16%, transparent);
+}
+.doc-block-grip:active { color: inherit; }
+.doc-block-grip:active::before {
+  background: color-mix(in srgb, var(--doc-accent, var(--color-accent-fill)) 30%, transparent);
+}
+
+/* A block wrapper is focusable for the drag setup but takes no key itself: no browser focus ring. */
+.doc-render [data-block-id]:focus-visible { outline: none; }
+
 /* Empty section placeholder card (WysiwygSection) */
 .doc-empty-section {
   border-color: color-mix(in srgb, var(--doc-accent, var(--color-accent-fill)) 20%, transparent);

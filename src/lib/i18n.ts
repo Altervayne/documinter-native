@@ -54,6 +54,7 @@ export const translations = {
       typstQuarantineHintPrefix:       'Hint: ',
       // Section / block controls
       dragToReorder: 'Drag to reorder',
+      gripTitle:     'Click to select, drag to reorder',
       dragSection:   'Drag to reorder section',
       moveUp:        'Move up',
       moveDown:      'Move down',
@@ -3046,6 +3047,7 @@ export const translations = {
       typstQuarantineHintPrefix:       'Indice : ',
       // Section / block controls
       dragToReorder: 'Glisser pour réordonner',
+      gripTitle:     'Cliquer pour sélectionner, glisser pour réordonner',
       dragSection:   'Glisser pour réordonner la section',
       moveUp:        'Monter',
       moveDown:      'Descendre',

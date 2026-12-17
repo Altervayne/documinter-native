@@ -12,6 +12,7 @@ import { useDocumentHandles } from '../../contexts/DocumentHandlesContext'
 import { usePopAWindow } from 'react-pop-a-window'
 import { usePageBreaks } from '../../contexts/PageBreaksContext'
 import { useLang } from '../../contexts/LangContext'
+import { useSelectedBlock } from '../../contexts/BlockSelectionContext'
 import { useAnchorEditor } from './useAnchorEditor'
 import { useBlockContextMenu } from './useBlockContextMenu'
 
@@ -115,6 +116,8 @@ export function WysiwygBlock({
    const pageBreaks   = usePageBreaks()
    const isAnchorDupe = !readOnly && !!block.handle && allHandles.filter(handle => handle === block.handle).length > 1
    const isWindowOpen = !readOnly && editorWindow.isOpen(block.id)
+   const selection    = useSelectedBlock()
+   const isSelected   = !readOnly && selection.selectedBlockId === block.id
 
    // Unmount safety: a deleted / undone-away block clears its own open id so the coordinator never
    // holds a dangling reference. Unmount-only on purpose; depending on `editorWindow` would re-run
@@ -311,6 +314,7 @@ export function WysiwygBlock({
             !readOnly && hovered ? 'doc-block-hover' : '',
             isAnchorDupe ? 'ring-2 ring-amber-400/60' : '',
             isWindowOpen ? 'doc-block-editing' : '',
+            isSelected ? 'doc-block-selected' : '',
          ].join(' ')}
          onMouseEnter={readOnly ? undefined : () => setHovered(true)}
          onMouseLeave={readOnly ? undefined : () => setHovered(false)}
@@ -324,15 +328,20 @@ export function WysiwygBlock({
          {isDraggable && !readOnly && (
             <div
                {...sortable.listeners}
+               data-block-grip
+               // A press that moves less than the drag threshold is a click, and selects the block.
+               onClick={() => selection.selectFromGrip(block.id)}
                className={[
+                  'doc-block-grip',
                   gripSide === 'right'
                      ? 'absolute -right-12 inset-y-0 flex items-center justify-center w-6'
                      : 'absolute -left-12 inset-y-0 flex items-center justify-center w-6',
                   'cursor-grab active:cursor-grabbing transition-opacity',
                   'text-faint hover:text-muted',
-                  hovered ? 'opacity-100' : 'opacity-0',
+                  hovered || isSelected ? 'opacity-100' : 'opacity-0',
                ].join(' ')}
-               title={t.dragToReorder}
+               title={t.gripTitle}
+               aria-label={t.gripTitle}
             >
                <GripVertical size={30} />
             </div>
