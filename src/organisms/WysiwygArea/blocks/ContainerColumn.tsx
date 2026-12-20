@@ -4,6 +4,9 @@ import { SortableContext, type SortingStrategy } from '@dnd-kit/sortable'
 // -- Context / Hook Imports --
 import { useLang } from '../../../contexts/LangContext'
 
+// -- Lib Imports --
+import { endLineKey } from '../../../lib/documintCatalog/dropTarget'
+
 // -- Component Imports --
 // WysiwygBlock forms a circular dependency (ContainerColumn -> WysiwygBlock -> ContainerBlock ->
 // ContainerColumn), safe because both references are used inside function bodies, not at eval time.
@@ -83,7 +86,8 @@ export function ContainerColumn({ secId, blkId, side, blocks, cm, activeBlockId,
    }
 
    return (
-      <div className="container-col">
+      // The column markers let a catalog card held over the canvas find this column.
+      <div className="container-col" data-column-of={blkId} data-column-side={side}>
          <div className="container-col-label">{side === 'left' ? t.leftColumn : t.rightColumn}</div>
 
          {readOnly ? (
@@ -103,7 +107,7 @@ export function ContainerColumn({ secId, blkId, side, blocks, cm, activeBlockId,
             </div>
          )}
 
-         {!readOnly && <AddBlockRow insideContainer onAdd={(type: BlockType) => cm.addBlock(secId, blkId, side, type)} />}
+         {!readOnly && <AddBlockRow insideContainer onAdd={(type: BlockType) => cm.addBlock(secId, blkId, side, type)} dropLineKey={endLineKey(columnLoc)} />}
       </div>
    )
 }

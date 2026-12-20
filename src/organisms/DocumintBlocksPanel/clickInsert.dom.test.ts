@@ -131,9 +131,9 @@ const lastInsertedId = () => inserts[inserts.length - 1].id
 // #########
 
 describe('a click on a Documint catalog card', () => {
-   it('keeps the focus off the card and says a click inserts', async () => {
+   it('keeps the focus off the card and says a click inserts and a drag places', async () => {
       mount()
-      expect(card('Callout').title).toBe('Callout: Note, info, warning. Click to insert.')
+      expect(card('Callout').title).toBe('Callout: Note, info, warning. Click to insert or drag onto the page.')
       const press = await clickCard('Callout')
       expect(press.defaultPrevented).toBe(true)
    })

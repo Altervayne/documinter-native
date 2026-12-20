@@ -7,7 +7,7 @@
  */
 
 // -- Lib Imports --
-import { mkSection, type BlockLoc } from '../document'
+import { isNestRefused, mkSection, type BlockLoc } from '../document'
 
 // -- Type Imports --
 import type { Block, BlockType, Section } from '../../types'
@@ -55,8 +55,8 @@ function placeAfter(sections: Section[], blockId: string, type: BlockType): NewB
             const column = block[side] ?? []
             const columnIndex = column.findIndex(inner => inner.id === blockId)
             if (columnIndex === -1) continue
-            if (type === 'container') return { kind: 'list', loc: sectionLoc, beforeBlockId: nextId }
             const loc: BlockLoc = { kind: 'column', sectionId: section.id, blockId: block.id, side }
+            if (isNestRefused(type, loc)) return { kind: 'list', loc: sectionLoc, beforeBlockId: nextId }
             return { kind: 'list', loc, beforeBlockId: column[columnIndex + 1]?.id ?? null }
          }
       }
@@ -107,7 +107,7 @@ export function withNewBlock(sections: Section[], place: NewBlockPlace, block: B
       const index = found === -1 ? blocks.length : found
       return [...blocks.slice(0, index), block, ...blocks.slice(index)]
    }
-   if (loc.kind === 'column' && block.type === 'container') return sections
+   if (isNestRefused(block.type, loc)) return sections
    const section = sections.find(candidate => candidate.id === loc.sectionId)
    if (section === undefined) return sections
    if (loc.kind === 'section') return sections.map(candidate => (candidate === section ? { ...section, blocks: insert(section.blocks) } : candidate))

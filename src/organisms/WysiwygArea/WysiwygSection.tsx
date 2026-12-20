@@ -18,16 +18,19 @@ import type { ContextMenuEntry } from '../../molecules/ContextMenu'
 // -- Context / Hook Imports --
 import { useDocumentMutations } from '../../contexts/DocumentMutationsContext'
 import { useLang } from '../../contexts/LangContext'
+import { useCatalogDropLine } from '../../contexts/DocumintCanvasBridge'
 
 // -- Component Imports --
 import { PlainEditable } from '../../atoms/PlainEditable'
 import { AddBlockRow } from '../../molecules/AddBlockRow'
 import { BottomDropZone } from '../../atoms/BottomDropZone'
 import { DropIndicator } from '../../atoms/DropIndicator'
+import { BlockInsertLine } from '../../atoms/BlockInsertLine'
 import { WysiwygBlock } from './WysiwygBlock'
 
 // -- Lib Imports --
 import { mkSection } from '../../lib/document'
+import { endLineKey } from '../../lib/documintCatalog/dropTarget'
 
 // -- Type Imports --
 import type { Block, Section } from '../../types'
@@ -84,11 +87,13 @@ interface WysiwygSectionProps {
    /** Hide the end-of-section drop zone (paged mode uses a per-page end zone so a page ending
     *  mid-section still has an append target). The add-block row is kept. Default false. */
    suppressEndDropZone?: boolean
+   /** The block this slice opens with when it continues from the previous page (a split paragraph or list). */
+   continuedBlockId?: string
 }
 
 export function WysiwygSection({
    section, index, isLastSection, activeSectionId, activeBlockId, readOnly,
-   renderBlocks, showTitle = true, showAddRow = true, sortableId, sectionDragDisabled, suppressEndDropZone,
+   renderBlocks, showTitle = true, showAddRow = true, sortableId, sectionDragDisabled, suppressEndDropZone, continuedBlockId,
 }: WysiwygSectionProps) {
    const { t } = useLang()
    const [hovered, setHovered] = useState(false)
@@ -111,6 +116,9 @@ export function WysiwygSection({
    const bottomZoneId   = `${sortableId ?? section.id}-bottom`
    // This body's block-array location (drag data for the shared block DnD handler).
    const sectionLoc = { kind: 'section' as const, sectionId: section.id }
+   // A catalog card held below this section's last block lights the line on its Add block row, or on its empty card.
+   const endKey = endLineKey(sectionLoc)
+   const isEmptyDropLine = useCatalogDropLine(endKey)
 
    function handleTitleBlur(raw: string) {
       const stripped = raw.replace(/^\d+\.\s*/, '').trim()
@@ -200,8 +208,10 @@ export function WysiwygSection({
                         setEmptyPickerRect(emptyCardRef.current?.getBoundingClientRect() ?? null)
                         setEmptyPickerOpen(true)
                      }}
-                     className="doc-empty-section w-full flex flex-col items-center gap-3 py-10 px-6 rounded-xl border border-dashed text-center my-2 cursor-pointer select-none"
+                     data-drop-end={endKey}
+                     className="doc-empty-section relative w-full flex flex-col items-center gap-3 py-10 px-6 rounded-xl border border-dashed text-center my-2 cursor-pointer select-none"
                   >
+                     {isEmptyDropLine && <BlockInsertLine />}
                      <SquareDashed size={32} style={{ color: 'color-mix(in srgb, var(--doc-accent, var(--color-accent-fill)) 30%, transparent)' }} />
                      <div className="flex flex-col gap-1">
                         <p className="text-sm font-medium opacity-60">{t.emptySection}</p>
@@ -250,6 +260,7 @@ export function WysiwygSection({
                            activeBlockId={activeBlockId}
                            itemOffset={itemOffset}
                            isListTail={isListTail}
+                           isContinuedFragment={block.id === continuedBlockId}
                            onInsertBefore={type => insertBlockAt(section.id, blockIndex, type)}
                            onInsertAfter={type => insertBlockAt(section.id, blockIndex + 1, type)}
                            onMoveUp={blockIndex > 0 ? () => reorderBlocks(section.id, blockIndex, blockIndex - 1) : undefined}
@@ -263,7 +274,7 @@ export function WysiwygSection({
             )}
 
             {!readOnly && showAddRow && section.blocks.length > 0 && (
-               <AddBlockRow onAdd={type => addBlock(section.id, type)} />
+               <AddBlockRow onAdd={type => addBlock(section.id, type)} dropLineKey={endKey} />
             )}
          </div>
       </div>

@@ -13,6 +13,7 @@ import { usePopAWindow } from 'react-pop-a-window'
 import { usePageBreaks } from '../../contexts/PageBreaksContext'
 import { useLang } from '../../contexts/LangContext'
 import { useSelectedBlock } from '../../contexts/BlockSelectionContext'
+import { useCatalogDropLine } from '../../contexts/DocumintCanvasBridge'
 import { useAnchorEditor } from './useAnchorEditor'
 import { useBlockContextMenu } from './useBlockContextMenu'
 
@@ -33,6 +34,7 @@ import { HrBlock }          from './blocks/HrBlock'
 import { AnchorEditor }     from './blocks/AnchorEditor'
 import { BlockContextMenu } from '../../molecules/BlockContextMenu'
 import { BlockTypePicker }  from '../../molecules/BlockTypePicker'
+import { BlockInsertLine }  from '../../atoms/BlockInsertLine'
 
 // -- Type Imports --
 import type { Block, BlockType, ContainerMutations, InlineContent, ListItem } from '../../types'
@@ -62,6 +64,9 @@ interface WysiwygBlockProps {
    /** For a page-split list/checklist fragment: whether it holds the model's last root item (true for
     *  an unsplit list). Gates the add-item button so a split list shows it once, where it ends. */
    isListTail?: boolean
+   /** For a block split across a page break: this fragment continues one on the previous page, so the line a
+    *  catalog card lights before the block sits on the first fragment, not here. */
+   isContinuedFragment?: boolean
    // Handlers passed from the parent (used by both inner and outer blocks).
    onInsertBefore?: (type: BlockType) => void
    onInsertAfter?:  (type: BlockType) => void
@@ -99,7 +104,7 @@ interface WysiwygBlockProps {
 export function WysiwygBlock({
    secId, block, containerMutations, activeBlockId, blockLoc,
    inner, draggable, gripSide = 'left', readOnly,
-   itemOffset = 0, isListTail = true,
+   itemOffset = 0, isListTail = true, isContinuedFragment = false,
    onInsertBefore, onInsertAfter,
    onMoveUp, onMoveDown,
    onUpdate, onRemove, onDuplicate, onInsertBlockAfter,
@@ -142,7 +147,9 @@ export function WysiwygBlock({
          transition: sortable.isDragging ? undefined : sortable.transition,
          opacity:    sortable.isDragging ? 0 : 1,
       }
-   const showInsertLine = !readOnly && isDraggable && sortable.isOver && activeBlockId !== block.id
+   // The line also shows where a catalog card held over the canvas lands: before this block.
+   const isCatalogDropLine = useCatalogDropLine(block.id) && !isContinuedFragment
+   const showInsertLine = !readOnly && ((isDraggable && sortable.isOver && activeBlockId !== block.id) || isCatalogDropLine)
 
    // ==================
    //  Mutation handlers
@@ -320,10 +327,7 @@ export function WysiwygBlock({
          onMouseLeave={readOnly ? undefined : () => setHovered(false)}
          onContextMenu={readOnly ? undefined : openContextMenu}
       >
-         {showInsertLine && (
-            <div className="absolute -top-px left-0 right-0 h-0.5 rounded-sm opacity-70 pointer-events-none"
-               style={{ background: 'var(--doc-accent, var(--color-accent-fill))' }} />
-         )}
+         {showInsertLine && <BlockInsertLine />}
 
          {isDraggable && !readOnly && (
             <div

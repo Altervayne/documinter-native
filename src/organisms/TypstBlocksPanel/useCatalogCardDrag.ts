@@ -1,15 +1,15 @@
 // -- React Imports --
-import { useRef, useState } from 'react'
+import { useState } from 'react'
 import type { PointerEvent as ReactPointerEvent } from 'react'
 
 // -- Utils Imports --
-import { isPastDragActivation } from '../../lib/dragActivation'
 import { insertionGaps, nearestInsertionGap, pageBreakIndices } from '../../lib/typst/insertionGap'
 import { canAnchor } from '../../lib/typst/model/placedAnchors'
 import { hiddenFlowIndices } from '../../lib/typst/press/hiddenNodes'
 import { resolveCatalogDrop, type CatalogDropTarget } from '../../lib/typst/catalogDropTarget'
 import { isShapeCardKind } from '../../lib/typst/blockKinds'
 import { presetCardKind } from '../../lib/typst/shapePresets'
+import { useCardPointerDrag, type CardDragOrigin, type CardPointerDragSession } from '../../hooks/useCardPointerDrag'
 import { findCanvas, readDropBodies, readFlowBoxes, readPageAreas, readPlacedDrop, readShapeDrop, readTemplateDrop } from './canvasGeometry'
 
 // -- Type Imports --
@@ -110,64 +110,37 @@ export function useCatalogCardDrag(
    onRefused:        (kind: CatalogBlockKind) => void,
 ): CatalogCardDragApi {
    const [drag, setDrag] = useState<CatalogCardDrag | null>(null)
-   const isDragClick = useRef(false)
 
-   function beginDrag(source: CatalogBlockKind | ShapePreset, event: ReactPointerEvent<HTMLElement>): void {
-      if (event.button !== 0) return
+   function openDrag(source: CatalogBlockKind | ShapePreset, origin: CardDragOrigin): CardPointerDragSession {
       const preset = typeof source === 'string' ? undefined : source
       const kind = typeof source === 'string' ? source : presetCardKind(source)
-      const startX = event.clientX
-      const startY = event.clientY
-      const cardWidth = event.currentTarget.getBoundingClientRect().width
-      const catalogWidth = event.currentTarget.closest('[data-catalog]')?.getBoundingClientRect().width ?? cardWidth
       const typstDocument = readDocument()
-      let started = false
-
-      function handleMove(moveEvent: PointerEvent): void {
-         const { clientX, clientY } = moveEvent
-         if (!started) {
-            if (!isPastDragActivation(startX, startY, clientX, clientY)) return
-            started = true
-            window.document.body.style.userSelect = 'none'
-         }
-         const isOver = isOverCanvas(clientX, clientY)
-         const target = catalogDropAt(typstDocument, templateMasterId, kind, clientX, clientY, moveEvent.altKey, preset)
-         setDrag({
-            kind,
-            preset,
-            pointerX:     clientX,
-            pointerY:     clientY,
-            cardWidth,
-            catalogWidth,
-            isOverCanvas: isOver,
-            target,
-            isRefused:    isRefusedCardDrop(typstDocument, kind, templateMasterId, isOver),
-         })
+      return {
+         move: moveEvent => {
+            const { clientX, clientY } = moveEvent
+            const isOver = isOverCanvas(clientX, clientY)
+            const target = catalogDropAt(typstDocument, templateMasterId, kind, clientX, clientY, moveEvent.altKey, preset)
+            setDrag({
+               kind,
+               preset,
+               pointerX:     clientX,
+               pointerY:     clientY,
+               cardWidth:    origin.cardWidth,
+               catalogWidth: origin.catalogWidth,
+               isOverCanvas: isOver,
+               target,
+               isRefused:    isRefusedCardDrop(typstDocument, kind, templateMasterId, isOver),
+            })
+         },
+         release: upEvent => {
+            const target = catalogDropAt(typstDocument, templateMasterId, kind, upEvent.clientX, upEvent.clientY, upEvent.altKey, preset)
+            setDrag(null)
+            if (target !== null) onDrop(kind, target, preset)
+            else if (isRefusedCardDrop(typstDocument, kind, templateMasterId, isOverCanvas(upEvent.clientX, upEvent.clientY))) onRefused(kind)
+         },
       }
-
-      function handleUp(upEvent: PointerEvent): void {
-         window.removeEventListener('pointermove', handleMove)
-         window.removeEventListener('pointerup', handleUp)
-         if (!started) return
-         window.document.body.style.userSelect = ''
-         // A release over the card fires its click right after this; that click belongs to the drag.
-         isDragClick.current = true
-         window.setTimeout(() => { isDragClick.current = false }, 0)
-         const target = catalogDropAt(typstDocument, templateMasterId, kind, upEvent.clientX, upEvent.clientY, upEvent.altKey, preset)
-         setDrag(null)
-         if (target !== null) onDrop(kind, target, preset)
-         else if (isRefusedCardDrop(typstDocument, kind, templateMasterId, isOverCanvas(upEvent.clientX, upEvent.clientY))) onRefused(kind)
-      }
-
-      window.addEventListener('pointermove', handleMove)
-      window.addEventListener('pointerup', handleUp)
    }
 
-   function takeDragClick(): boolean {
-      const wasDragClick = isDragClick.current
-      isDragClick.current = false
-      return wasDragClick
-   }
-
+   const { beginDrag, takeDragClick } = useCardPointerDrag(openDrag)
    return { drag, beginDrag, takeDragClick }
 }

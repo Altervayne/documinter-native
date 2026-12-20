@@ -1,13 +1,17 @@
 /*
  * The bridge between the Documint canvas and the dock panels beside it. The canvas registers what a panel reads at
  * click time (its scroll element, its sections and its selection) after every render and withdraws it on unmount, so
- * a panel always reads the canvas of the tab in front. The object is stable: registering never renders a panel.
+ * a panel always reads the canvas of the tab in front. The object is stable: registering never renders a panel. It
+ * also carries the drop line a card dragged from a panel lights on the canvas.
  */
 
 /* eslint-disable react-refresh/only-export-components -- context + hook co-location is intentional */
 // -- React Imports --
-import { createContext, useContext, useState } from 'react'
+import { createContext, useContext, useState, useSyncExternalStore } from 'react'
 import type { ReactNode } from 'react'
+
+// -- Lib Imports --
+import { createDropLineStore, type DropLineStore } from '../lib/documintCatalog/dropLineStore'
 
 // -- Type Imports --
 import type { Section } from '../types'
@@ -32,6 +36,8 @@ export interface DocumintCanvasBridge {
    register: (handle: DocumintCanvasHandle) => () => void
    /** The registered canvas, or null when no Documint canvas is shown. */
    read:     () => DocumintCanvasHandle | null
+   /** The drop line a dragged card lights. */
+   dropLine: DropLineStore
 }
 
 // ###########
@@ -48,8 +54,12 @@ function createBridge(): DocumintCanvasBridge {
          return () => { if (current === handle) current = null }
       },
       read: () => current,
+      dropLine: createDropLineStore(),
    }
 }
+
+// Outside the provider no card is ever dragged, so no line lights.
+const NO_DROP_LINE = createDropLineStore()
 
 export function DocumintCanvasBridgeProvider({ children }: { children: ReactNode }) {
    const [bridge] = useState(createBridge)
@@ -59,4 +69,11 @@ export function DocumintCanvasBridgeProvider({ children }: { children: ReactNode
 /** The bridge, or null outside its provider (a canvas rendered on its own registers nowhere). */
 export function useDocumintCanvasBridge(): DocumintCanvasBridge | null {
    return useContext(DocumintCanvasBridgeContext)
+}
+
+/** Whether a dragged card lights the drop line of `lineKey`: a block's id, or a list end's key. Only the blocks whose
+ *  answer changes render on a pointer move. */
+export function useCatalogDropLine(lineKey: string): boolean {
+   const store = useContext(DocumintCanvasBridgeContext)?.dropLine ?? NO_DROP_LINE
+   return useSyncExternalStore(store.subscribe, () => store.read() === lineKey)
 }

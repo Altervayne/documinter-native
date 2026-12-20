@@ -262,6 +262,11 @@ export type BlockLoc =
    | { kind: 'section'; sectionId: string }
    | { kind: 'column';  sectionId: string; blockId: string; side: Side }
 
+/** Containers are one level deep: a container block never goes into a container column. */
+export function isNestRefused(blockType: BlockType, loc: BlockLoc): boolean {
+   return blockType === 'container' && loc.kind === 'column'
+}
+
 /** Reads one column of a container block; an absent side reads as empty. */
 function readColumn(container: Block, side: Side): Block[] {
    return (side === 'left' ? container.left : container.right) ?? []

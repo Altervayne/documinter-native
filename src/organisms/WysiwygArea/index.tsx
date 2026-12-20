@@ -35,7 +35,7 @@ import type { ContextMenuEntry } from '../../molecules/ContextMenu'
 import { OverflowNavigator } from '../../molecules/OverflowNavigator'
 import { WysiwygSection } from './WysiwygSection'
 import { WysiwygBlock } from './WysiwygBlock'
-import { findBlockOnCanvas, relocateBlock, type BlockLoc } from '../../lib/document'
+import { findBlockOnCanvas, isNestRefused, relocateBlock, type BlockLoc } from '../../lib/document'
 import { restoreSelectionRange } from '../../lib/inlineFormatting'
 
 // -- Type Imports --
@@ -834,8 +834,7 @@ export function WysiwygArea({
       // A block means insert before it; a bottom zone means append to that array.
       const to = over.data.current?.loc as BlockLoc | undefined
       if (!to) return
-      // Containers are one level deep: never drop a container block into a container column.
-      if (active.data.current?.blockType === 'container' && to.kind === 'column') return
+      if (isNestRefused(active.data.current?.blockType, to)) return
       const beforeBlockId = overType === 'block' ? String(over.id) : null
       // Paged: keep a boundary where the page ended when its anchor block is dragged away, and commit
       // the move + re-anchor as ONE undo entry. Infinite: a plain sections-only move.
@@ -1006,8 +1005,12 @@ export function WysiwygArea({
 
    // A section's contribution to a page becomes a WysiwygSection over the subset. A unique sortableId
    // + sectionDragDisabled keep a split section's two slices from clashing dnd ids.
-   function renderPageSlice(slice: PageSlice, page: Page): React.ReactNode {
+   function renderPageSlice(slice: PageSlice, page: Page, pageIndex: number): React.ReactNode {
       const sectionIndex = sections.findIndex(candidate => candidate.id === slice.section.id)
+      // A block split across the break opens this slice with the fragment that continues the previous page's last one.
+      const previousSlice = derivedPages?.[pageIndex - 1]?.slices.at(-1)
+      const openingId = slice.blocks[0]?.id
+      const continuedBlockId = previousSlice?.section.id === slice.section.id && previousSlice.blocks.at(-1)?.id === openingId ? openingId : undefined
       return (
          <WysiwygSection
             key={`${slice.section.id}::${page.id}`}
@@ -1023,6 +1026,7 @@ export function WysiwygArea({
             sortableId={`${slice.section.id}::${page.id}`}
             sectionDragDisabled
             suppressEndDropZone
+            continuedBlockId={continuedBlockId}
          />
       )
    }
@@ -1154,7 +1158,7 @@ export function WysiwygArea({
                        hint={t.blankPageDropHint}
                        dragging={activeBlockId != null}
                     />
-                  : page.slices.map(slice => renderPageSlice(slice, page))}
+                  : page.slices.map(slice => renderPageSlice(slice, page, pageIndex))}
                {/* Append target: drops a block at the end of THIS page even when it ends inside a
                    section (the section bottom zone is suppressed in paged mode). Mounted mid-drag only. */}
                {!showBlankDrop && !readOnly && onFormatChange && activeBlockId != null

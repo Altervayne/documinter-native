@@ -1,7 +1,8 @@
 /*
- * A click on a Documint catalog card: the anchor is read from the canvas as it is at the click, the text field being
- * typed in commits first, then the block is written as one undo step of its own and selected. The card keeps the
- * focus off itself (its mouse down is prevented), so the caret is still in its field when the click lands.
+ * A click on a Documint catalog card, or its drop: the place is read from the canvas as it is at the click or the
+ * release, the text field being typed in commits first, then the block is written as one undo step of its own and
+ * selected. The card keeps the focus off itself (its mouse down is prevented), so the caret is still in its field when
+ * the click lands.
  */
 
 // -- Lib Imports --
@@ -23,9 +24,9 @@ function focusedField(host: HTMLElement): HTMLElement | null {
    return active instanceof HTMLElement && host.contains(active) && isTypingTarget(active) ? active : null
 }
 
-/** Every wrapper of a top-level block: one outside any other block's wrapper. */
-function topLevelBoxes(host: HTMLElement): BlockBox[] {
-   return Array.from(host.querySelectorAll<HTMLElement>('[data-block-id]')).flatMap(wrapper => {
+/** Every wrapper of a top-level block inside `within`: one outside any other block's wrapper. */
+export function topLevelBoxes(within: HTMLElement): BlockBox[] {
+   return Array.from(within.querySelectorAll<HTMLElement>('[data-block-id]')).flatMap(wrapper => {
       const blockId = wrapper.getAttribute('data-block-id')
       if (blockId === null || wrapper.parentElement?.closest('[data-block-id]') != null) return []
       const box = wrapper.getBoundingClientRect()
@@ -58,7 +59,19 @@ export function insertFromCard(
 ): void {
    const canvas = bridge.read()
    if (canvas === null) return
-   const place = clickPlace(canvas.sections, type, readClickFacts(canvas))
+   insertAtPlace(bridge, clickPlace(canvas.sections, type, readClickFacts(canvas)), type, insertNewBlock, onInserted)
+}
+
+/** Inserts a block of `type` at `place`, a card's drop, then selects it; `onInserted` runs once it lands. */
+export function insertAtPlace(
+   bridge:         DocumintCanvasBridge,
+   place:          NewBlockPlace,
+   type:           BlockType,
+   insertNewBlock: (place: NewBlockPlace, type: BlockType) => string,
+   onInserted:     () => void,
+): void {
+   const canvas = bridge.read()
+   if (canvas === null) return
    const land = (): void => {
       const current = bridge.read()
       if (current === null || current.activeTabKey !== canvas.activeTabKey) return

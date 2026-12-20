@@ -14,7 +14,7 @@ import type { LoadedDocument } from './lib/documentRecord'
 
 // A click on a card of the Documint Blocks panel through the real app, under StrictMode: the text typed before the
 // click is committed once and stays when Undo takes the insert away, the insert is one undo step of its own, and a
-// click lands on the tab in front.
+// click lands on the tab in front. A card dragged onto the canvas is one undo step too.
 
 vi.mock('./lib/native/launchFile', async importOriginal => ({
    ...await importOriginal<typeof import('./lib/native/launchFile')>(),
@@ -184,5 +184,55 @@ describe('a catalog card clicked in the app', () => {
       act(() => { tabs.find(tab => tab.textContent?.includes('Report'))!.click() })
       await settle()
       expect(blockIds()).toEqual(['one-para', 'one-last'])
+   })
+})
+
+describe('a catalog card dragged in the app', () => {
+   // The canvas as drawn: [left, top, right, bottom] per marker.
+   const BOXES: Record<string, [number, number, number, number]> = {
+      'one-section':     [100, 60, 700, 400],
+      'one-para':        [100, 100, 700, 140],
+      'one-last':        [100, 160, 700, 200],
+      'end:one-section': [100, 240, 700, 280],
+   }
+   const realRect = Element.prototype.getBoundingClientRect
+
+   beforeEach(() => {
+      Element.prototype.getBoundingClientRect = function (this: Element) {
+         const key = this.getAttribute('data-scroll-memory') === 'documint-page' ? 'host'
+            : this.getAttribute('data-drop-end') ?? this.getAttribute('data-block-id') ?? this.getAttribute('data-section-id')
+         const box = key === 'host' ? [0, 0, 800, 1000] : key === null ? undefined : BOXES[key]
+         if (box === undefined) return realRect.call(this)
+         const [left, top, right, bottom] = box
+         return { left, top, right, bottom, width: right - left, height: bottom - top, x: left, y: top, toJSON: () => ({}) } as DOMRect
+      }
+   })
+
+   afterEach(() => {
+      Element.prototype.getBoundingClientRect = realRect
+   })
+
+   it('commits the typed text first and inserts at the drop as one undo step', async () => {
+      await renderApp()
+      const field = fieldOf('one-para')
+      act(() => { field.focus() })
+      act(() => { field.textContent = 'Typed before the drag' })
+      const card = Array.from(container.querySelectorAll<HTMLButtonElement>('[data-catalog] .grid > button'))
+         .find(button => button.querySelector('span.font-semibold')?.textContent === 'Quote')!
+      act(() => { card.dispatchEvent(new MouseEvent('pointerdown', { bubbles: true, button: 0, clientX: 900, clientY: 50 })) })
+      act(() => { window.dispatchEvent(new MouseEvent('pointermove', { clientX: 860, clientY: 50 })) })
+      act(() => { window.dispatchEvent(new MouseEvent('pointermove', { clientX: 300, clientY: 165 })) })
+      act(() => { window.dispatchEvent(new MouseEvent('pointerup', { clientX: 300, clientY: 165 })) })
+      await settle()
+
+      const inserted = blockIds().filter(id => id !== 'one-para' && id !== 'one-last')
+      expect(inserted).toHaveLength(1)
+      expect(blockIds()).toEqual(['one-para', inserted[0], 'one-last'])
+      expect(selected()).toEqual([inserted[0]])
+      expect(textOf('one-para')).toBe('Typed before the drag')
+
+      await undo()
+      expect(blockIds()).toEqual(['one-para', 'one-last'])
+      expect(textOf('one-para')).toBe('Typed before the drag')
    })
 })
