@@ -14,7 +14,7 @@ import {
 import { createCompileScheduler } from '../lib/typst/compileScheduler'
 import { onFieldPagesMissing } from '../lib/typst/fieldPages'
 import { reportError } from '../lib/errors'
-import { nextLastGoodNodes, regionHeightsPt } from '../lib/typst/quarantineCompile'
+import { nextHeightsPt, nextLastGoodNodes } from '../lib/typst/quarantineCompile'
 import { quarantinePanelWording } from '../lib/typst/blockDiagnostics'
 import { promoteDocumintForTypst } from '../lib/typst/documintPromotion'
 import { TYPST_DOCUMENT_LOOK } from '../lib/typst/emitDocument'
@@ -213,7 +213,7 @@ export function useTypstCompile(documentKey: string, source: TypstCompileSource)
          const quarantinedIds = new Set((compiled.quarantined ?? []).map(report => report.blockId))
          historyByDocument.set(request.documentKey, {
             lastGoodNodes: nextLastGoodNodes(previous?.lastGoodNodes ?? new Map(), outcome.document, quarantinedIds),
-            heightsPt:     regionHeightsPt(compiled.clickMap),
+            heightsPt:     nextHeightsPt(previous?.heightsPt ?? new Map(), compiled.clickMap, quarantinedIds),
          })
       }
 

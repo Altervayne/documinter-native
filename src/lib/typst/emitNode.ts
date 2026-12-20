@@ -17,7 +17,7 @@
 // -- Type Imports --
 import type { InlineContent } from '../../types'
 import type { SourceWriter } from './sourceWriter'
-import type { BlockEmitContext, ImageFrameContext } from './emitBlock'
+import type { BlockEmitContext, ImageFrameContext, QuarantinedNode } from './emitBlock'
 import type {
    AssetHash, BlockNode, BreakNode, DataPath, FlowNode, GridCell, GridNode, Length, NodeId, PageMaster, PlaceAlign,
    PlacedNode, PlacedStroke, RepeatNode, SlotOverflow, TrackSize, TypstAsset, TypstStyles,
@@ -30,8 +30,9 @@ import type { PageNumberStyle } from '../format'
 
 // -- Utils Imports --
 import {
-   blankAnchor, blankBox, blankLine, DEFAULT_STUB_HEIGHT_EM, fillSpreads, leafRunsAt, nodeContext, styleLookOpenings, templateScope,
-   visibilityTest, writeBlankTwin, writeBlockNode, writeConditioned, writeLeafText, writeMissingImage, writeOmitted, writeStandIn,
+   anchorLabel, blankAnchor, blankBox, blankLine, DEFAULT_STUB_HEIGHT_EM, fillSpreads, leafRunsAt, nodeContext, styleLookOpenings,
+   stubSource, templateScope, visibilityTest, writeBlankTwin, writeBlockNode, writeConditioned, writeLeafText, writeMissingImage,
+   writeOmitted, writeStandIn,
 } from './emitBlock'
 import { blankHeightIn, nestedBandFit } from './bandFit'
 import { isBlankText, isEmptyNode } from './emptyNodes'
@@ -666,8 +667,16 @@ function writeBreak(writer: SourceWriter, node: BreakNode, context: FlowEmitCont
 }
 
 /** A raw node's source, inside the text looks its rules give it: it holds no leaf to wrap. With no source it
- *  keeps a blank box. */
-function writeRaw(writer: SourceWriter, nodeId: NodeId, source: string, context: FlowEmitContext, anchor: string | null): void {
+ *  keeps a blank box. A quarantine `stub` replaces the source in the side file only, anchored there, so the main
+ *  source reads the same whether the node compiled or not. */
+function writeRaw(
+   writer:  SourceWriter,
+   nodeId:  NodeId,
+   source:  string,
+   context: FlowEmitContext,
+   anchor:  string | null,
+   stub:    Extract<QuarantinedNode, { kind: 'stub' }> | null,
+): void {
    if (source.trim() === '') {
       writer.syntax(blankBox(anchor, blankHeightIn(context.band, DEFAULT_STUB_HEIGHT_EM)))
       return
@@ -678,7 +687,11 @@ function writeRaw(writer: SourceWriter, nodeId: NodeId, source: string, context:
       writer.syntax(`#block(eval(${typstStringLiteral(source)}, mode: "markup"))`)
    } else {
       const path = rawFilePath(nodeId)
-      writer.sideFile(path, file => file.node(nodeId, 'raw', raw => raw.syntax(source)))
+      const stubAnchor = anchorLabel(nodeId)
+      writer.sideFile(path, file => {
+         if (stub === null) file.node(nodeId, 'raw', raw => raw.syntax(source))
+         else file.node(nodeId, 'raw', raw => raw.syntax(`${stubSource(stub.heightPt)} <${stubAnchor}>`), { anchor: stubAnchor })
+      })
       writer.syntax(`#block(include ${typstStringLiteral(path)})`)
    }
    writer.syntax(']'.repeat(looks.length))
@@ -725,7 +738,9 @@ export function writeFlowNode(writer: SourceWriter, node: FlowNode, context: Flo
    if (node.kind === 'block') return writeLeaf(writer, node, context, leading)
    const quarantined = context.quarantine?.get(node.id)
    if (quarantined?.kind === 'omitted') return writeOmitted(writer, node.id, node.kind, quarantined.heightPt, leading)
-   if (quarantined?.kind === 'stub' || quarantined?.kind === 'errorPanel') {
+   // A raw node's stub goes in its side file, where its source would be: the main source stays as it was.
+   const rawStub = quarantined?.kind === 'stub' && node.kind === 'raw' && context.layout === 'project' ? quarantined : null
+   if ((quarantined?.kind === 'stub' && rawStub === null) || quarantined?.kind === 'errorPanel') {
       return writeStandIn(writer, node.id, node.kind, quarantined, context.colors, leading)
    }
    const emitted = quarantined?.kind === 'lastGood' && quarantined.node.kind === node.kind ? quarantined.node : node
@@ -758,7 +773,7 @@ export function writeFlowNode(writer: SourceWriter, node: FlowNode, context: Flo
             return
          case 'placed':     writePlaced(conditioned, emitted, inner, fills, side, anchor); return
          case 'break':      writeBreak(conditioned, emitted, context); return
-         case 'raw':        framed(conditioned, fills, () => writeRaw(conditioned, emitted.id, emitted.source, inner, anchor)); return
+         case 'raw':        framed(conditioned, fills, () => writeRaw(conditioned, emitted.id, emitted.source, inner, anchor, rawStub)); return
          case 'pageNumber': conditioned.syntax(`#context { ${pageNumberExpression(emitted.style, context.pageWords)} }`); return
          case 'title':      writeTitle(conditioned, emitted.id, emitted.richText, inner, fills, anchor); return
       }

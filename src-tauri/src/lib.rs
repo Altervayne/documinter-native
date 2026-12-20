@@ -113,6 +113,10 @@ mod typst_svg_decor_tests;
 #[cfg(test)]
 mod typst_shape_paths_tests;
 
+// Raw nodes: an error kept to its side file, a stub compiling in its place, scope not leaking, page effects refused.
+#[cfg(test)]
+mod typst_raw_nodes_tests;
+
 // ####################
 // # BINDER FOLDER GRANT
 // ####################

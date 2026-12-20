@@ -49,6 +49,7 @@ import {
 import { byteEditOf, tablePatch, type ByteEdit, type PreviewTables } from './tablePatch'
 import { fieldPagesWanted, noteFieldPagesWalked } from './fieldPages'
 import { noteTraceResync } from './perfTrace'
+import { findNode } from './model/nodeIndex'
 
 /** The single `errors` entry returned off-desktop, so the panel can show its localized "desktop only"
  *  note instead of a raw compiler message. Left unlocalized on purpose; the panel maps it to a string. */
@@ -506,6 +507,7 @@ async function runPreviewCompile(
       compile,
       history,
       wording,
+      nodeId => findNode(document, nodeId)?.node.kind === 'raw',
    )
    if (!result.ok) return result
    const pages = session?.pages ?? createPreviewPageStore()

@@ -1,12 +1,12 @@
 import { describe, it, expect } from 'vitest'
 
 import {
-   compileWithQuarantine, EMPTY_QUARANTINE_HISTORY, MAX_QUARANTINE_PASSES, nextLastGoodNodes, regionHeightsPt,
+   compileWithQuarantine, EMPTY_QUARANTINE_HISTORY, MAX_QUARANTINE_PASSES, nextHeightsPt, nextLastGoodNodes, regionHeightsPt,
    type QuarantineHistory, type QuarantinePanelWording,
 } from './quarantineCompile'
 import type { TypstDiagnostic, TypstPageDescriptor, TypstPreviewResult } from './compilePreview'
 import type { QuarantinedNode } from './emitBlock'
-import type { BlockNode, FlowNode, GridNode } from './model/types'
+import type { BlockNode, FlowNode, GridNode, RawNode } from './model/types'
 import { flowDocument, leaf } from './emitTestDocuments'
 
 // ###########
@@ -37,10 +37,12 @@ const wording: QuarantinePanelWording = {
    moreErrors: count => `+${count} more`,
 }
 
-/** Runs the loop against a scripted compiler that answers from the quarantine each pass was emitted with. */
+/** Runs the loop against a scripted compiler that answers from the quarantine each pass was emitted with. The
+ *  nodes in `rawIds` are raw nodes. */
 async function run(
    respond: (quarantine: Quarantine, pass: number) => TypstPreviewResult,
    history: QuarantineHistory = EMPTY_QUARANTINE_HISTORY,
+   rawIds:  ReadonlySet<string> = new Set(),
 ): Promise<{ result: TypstPreviewResult; passes: Quarantine[] }> {
    const passes: Quarantine[] = []
    const result = await compileWithQuarantine(
@@ -51,12 +53,14 @@ async function run(
       async () => respond(passes[passes.length - 1], passes.length),
       history,
       wording,
+      nodeId => rawIds.has(nodeId),
    )
    return { result, passes }
 }
 
 const brokenMath: BlockNode = leaf('math', 'math', { mathLang: 'typst', typstMath: 'x^(' })
 const goodMath:   BlockNode = leaf('math', 'math', { mathLang: 'typst', typstMath: 'x^2' })
+const goodRaw:    RawNode   = { kind: 'raw', id: 'raw', source: '#rect(width: 1cm)' }
 
 // ########
 // # LOOP #
@@ -191,6 +195,70 @@ describe('compileWithQuarantine', () => {
 // ###########
 // # HISTORY #
 // ###########
+
+describe('compileWithQuarantine on a raw node', () => {
+   const raws = new Set(['raw'])
+   const failsUntilHeld = (quarantine: Quarantine): TypstPreviewResult => quarantine.has('raw') ? okResult() : failedResult([blockError('raw')])
+
+   it('stubs a settled raw node at its last good height, never as an error panel', async () => {
+      const history: QuarantineHistory = { ...EMPTY_QUARANTINE_HISTORY, heightsPt: new Map([['raw', 64]]) }
+      const { result, passes } = await run(failsUntilHeld, history, raws)
+      expect(passes[1].get('raw')).toEqual({ kind: 'stub', heightPt: 64 })
+      expect(passes).toHaveLength(2)
+      expect(result.quarantined).toEqual([{ blockId: 'raw', diagnostics: [blockError('raw')], state: 'error' }])
+   })
+
+   it('stubs a settled raw node that never compiled at the default height', async () => {
+      const { passes } = await run(failsUntilHeld, EMPTY_QUARANTINE_HISTORY, raws)
+      expect(passes[1].get('raw')).toEqual({ kind: 'stub', heightPt: undefined })
+   })
+
+   it('keeps the last good render of a raw node being typed, as pending', async () => {
+      const history: QuarantineHistory = { lastGoodNodes: new Map([['raw', goodRaw]]), heightsPt: new Map([['raw', 64]]), isEditing: true }
+      const { result, passes } = await run(failsUntilHeld, history, raws)
+      expect(passes[1].get('raw')).toEqual({ kind: 'lastGood', node: goodRaw })
+      expect(result.quarantined?.[0].state).toBe('pending')
+   })
+
+   it('stubs a raw node being typed at its last good height when it has no last good render', async () => {
+      const history: QuarantineHistory = { ...EMPTY_QUARANTINE_HISTORY, heightsPt: new Map([['raw', 64]]), isEditing: true }
+      const { result, passes } = await run(failsUntilHeld, history, raws)
+      expect(passes[1].get('raw')).toEqual({ kind: 'stub', heightPt: 64 })
+      expect(result.quarantined?.[0].state).toBe('pending')
+   })
+
+   it('panels the other kinds beside a stubbed raw node', async () => {
+      const history: QuarantineHistory = { ...EMPTY_QUARANTINE_HISTORY, heightsPt: new Map([['raw', 64], ['math', 20]]) }
+      const { passes } = await run(
+         quarantine => quarantine.has('raw') && quarantine.has('math') ? okResult() : failedResult([blockError('raw'), blockError('math')]),
+         history,
+         raws,
+      )
+      expect(passes[1].get('raw')).toEqual({ kind: 'stub', heightPt: 64 })
+      expect(passes[1].get('math')?.kind).toBe('errorPanel')
+   })
+})
+
+describe('nextHeightsPt', () => {
+   const region = (id: string, height: number) => ({ id, page: 0, x: 0, y: 0, width: 400, height })
+
+   it('keeps the last good height of a quarantined node across a compile that drew its stand-in', () => {
+      const previous = new Map([['raw', 64], ['p', 14]])
+      const next = nextHeightsPt(previous, [region('raw', 36), region('p', 28)], new Set(['raw']))
+      expect(next).toEqual(new Map([['raw', 64], ['p', 28]]))
+      const again = nextHeightsPt(next, [region('raw', 36), region('p', 28)], new Set(['raw']))
+      expect(again.get('raw')).toBe(64)
+   })
+
+   it('gives a quarantined node that never rendered as itself no height', () => {
+      expect(nextHeightsPt(new Map(), [region('raw', 36)], new Set(['raw'])).has('raw')).toBe(false)
+   })
+
+   it('takes the new height once the node compiles, and drops nodes no longer drawn', () => {
+      const next = nextHeightsPt(new Map([['raw', 64], ['gone', 10]]), [region('raw', 80)], new Set())
+      expect(next).toEqual(new Map([['raw', 80]]))
+   })
+})
 
 describe('regionHeightsPt', () => {
    it('sums the pieces of a block split across pages', () => {

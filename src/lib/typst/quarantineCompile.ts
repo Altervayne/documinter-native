@@ -2,9 +2,10 @@
  * The quarantine compile loop: when a compile fails on errors that sit inside nodes, those nodes are held out
  * of the flow and the document compiles again, so one broken node never costs the rest of the pages. The
  * innermost node a diagnostic points into is the one held out. A node edited moments ago stands in with its
- * last good version (pending); a settled one stands in as a panel showing its error. When that stand-in fails
- * too, the node falls back to an empty stub of its last rendered height. An error outside every node ends the
- * loop as a plain failure. Framework-free: the source builder, the compiler and the panel wording are injected.
+ * last good version (pending); a settled one stands in as a panel showing its error, except a raw node, which
+ * keeps an empty stub of its last good height so the page does not move. When a stand-in fails too, the node
+ * falls back to that stub. An error outside every node ends the loop as a plain failure. Framework-free: the
+ * source builder, the compiler, the panel wording and which nodes are raw are injected.
  */
 
 // -- Utils Imports --
@@ -44,7 +45,7 @@ export interface QuarantinedBlockReport {
 export interface QuarantineHistory {
    /** Each node as it was in the last compile it passed cleanly in, by node id. */
    lastGoodNodes: ReadonlyMap<NodeId, FlowNode>
-   /** Each node's rendered height in pt from the last good click map, by node id. */
+   /** Each node's rendered height in pt from the last compile it rendered as itself in, by node id. */
    heightsPt:      ReadonlyMap<NodeId, number>
    /** True while the document changed too recently for a failing block to be shown as an error. */
    isEditing:      boolean
@@ -70,7 +71,8 @@ export interface QuarantinePanelWording {
 // # LOOP #
 // ########
 
-/** Compiles `emit(quarantine)` through `compile`, quarantining failing blocks between passes. Returns the first
+/** Compiles `emit(quarantine)` through `compile`, quarantining failing blocks between passes; `isRawNode` tells
+ *  which blocks are raw nodes, stubbed instead of paneled once settled. Returns the first
  *  result untouched when nothing had to be quarantined; a successful quarantined compile comes back `ok` with
  *  its current pages plus `quarantined`. A failure keeps the quarantined blocks' errors in its diagnostics so
  *  none of them drops out of sight. The timings and the bytes transferred are summed over the passes. */
@@ -79,6 +81,7 @@ export async function compileWithQuarantine(
    compile: (bundle: WrittenSource) => Promise<TypstPreviewResult>,
    history: QuarantineHistory,
    wording: QuarantinePanelWording,
+   isRawNode: (nodeId: NodeId) => boolean,
 ): Promise<TypstPreviewResult> {
    const quarantine = new Map<NodeId, QuarantinedNode>()
    const reports    = new Map<string, QuarantinedBlockReport>()
@@ -121,7 +124,7 @@ export async function compileWithQuarantine(
       for (const [blockId, diagnostics] of errorsByBlock) {
          const current = quarantine.get(blockId)
          if (current === undefined) {
-            quarantine.set(blockId, firstStandIn(blockId, diagnostics, history, wording))
+            quarantine.set(blockId, firstStandIn(blockId, diagnostics, history, wording, isRawNode(blockId)))
             reports.set(blockId, { blockId, diagnostics, state: history.isEditing ? 'pending' : 'error' })
             hasProgressed = true
          } else if (current.kind !== 'stub') {
@@ -149,6 +152,23 @@ export function regionHeightsPt(clickMap: ClickRegion[]): Map<string, number> {
    const heights = new Map<string, number>()
    for (const [id, regions] of byNode) heights.set(id, regionsOfCopy(regions, id, null).reduce((total, region) => total + region.height, 0))
    return heights
+}
+
+/** The heights after a successful compile: a quarantined node keeps its earlier entry, since its stand-in is not
+ *  what it draws, and every other node takes its height in `clickMap`. A quarantined node with no earlier entry
+ *  has none, and nodes the click map no longer holds drop out. */
+export function nextHeightsPt(
+   previous:       ReadonlyMap<NodeId, number>,
+   clickMap:       ClickRegion[],
+   quarantinedIds: ReadonlySet<NodeId>,
+): Map<NodeId, number> {
+   const next = regionHeightsPt(clickMap)
+   for (const id of quarantinedIds) {
+      const kept = previous.get(id)
+      if (kept === undefined) next.delete(id)
+      else next.set(id, kept)
+   }
+   return next
 }
 
 /** The last good nodes after a successful compile of `document`: every node that rendered as itself, and for
@@ -186,18 +206,20 @@ function stubFor(blockId: string, history: QuarantineHistory): QuarantinedNode {
    return { kind: 'stub', heightPt: history.heightsPt.get(blockId) }
 }
 
-/** A block's first stand-in: its last good version while it is being typed, its error panel once settled, and
- *  a stub while typing a block that never compiled. */
+/** A block's first stand-in: its last good version while it is being typed, its error panel once settled (a
+ *  raw node's stub), and a stub while typing a block that never compiled. */
 function firstStandIn(
    blockId:     string,
    diagnostics: TypstDiagnostic[],
    history:     QuarantineHistory,
    wording:     QuarantinePanelWording,
+   isRaw:       boolean,
 ): QuarantinedNode {
    if (history.isEditing) {
       const lastGood = history.lastGoodNodes.get(blockId)
       return lastGood === undefined ? stubFor(blockId, history) : { kind: 'lastGood', node: lastGood }
    }
+   if (isRaw) return stubFor(blockId, history)
    const first = diagnostics[0]
    return {
       kind:       'errorPanel',

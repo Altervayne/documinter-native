@@ -1162,10 +1162,13 @@ export function writeStandIn(
    leading?:    string,
 ): boolean {
    const anchor = anchorLabel(nodeId)
-   const standIn = quarantined.kind === 'stub'
-      ? `#block(width: 100%, height: ${quarantined.heightPt === undefined ? DEFAULT_STUB_HEIGHT : `${Number(quarantined.heightPt.toFixed(2))}pt`})[]`
-      : errorPanelSource(quarantined, colors)
+   const standIn = quarantined.kind === 'stub' ? stubSource(quarantined.heightPt) : errorPanelSource(quarantined, colors)
    return writer.node(nodeId, kind, node => node.syntax(`${standIn} <${anchor}>`), { leading, anchor })
+}
+
+/** A quarantine stub: an empty block of a node's last rendered height, or of the default height when unknown. */
+export function stubSource(heightPt: number | undefined): string {
+   return `#block(width: 100%, height: ${heightPt === undefined ? DEFAULT_STUB_HEIGHT : `${Number(heightPt.toFixed(2))}pt`})[]`
 }
 
 /** A node an export leaves out: an empty block holding its height on the page, or nothing when the height is

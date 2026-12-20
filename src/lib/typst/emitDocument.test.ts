@@ -743,6 +743,52 @@ describe('structured nodes', () => {
       expect(rawFilePath('a/b')).toBe('/raw/612f62.typ')
    })
 
+   it('writes a raw stub into the raw file under its anchor, the main source unchanged', () => {
+      const raw: FlowNode = { kind: 'raw', id: 'r1', source: '#rect(width: 1cm' }
+      const document = flowDocument([text('a', 'Before'), raw, text('b', 'After')])
+      const plain = emitTypstDocument(document, TEST_ENVELOPE, { layout: 'project' })
+      const stubbed = (heightPt?: number) => emitTypstDocument(document, TEST_ENVELOPE, {
+         layout: 'project', quarantine: new Map<string, QuarantinedNode>([['r1', { kind: 'stub', heightPt }]]),
+      })
+      const kept = stubbed(41.237)
+      expect(kept.main).toBe(plain.main)
+      expect(kept.sideFiles.find(file => file.path === '/raw/r1.typ')?.text).toBe('#block(width: 100%, height: 41.24pt)[] <blk-r1>')
+      expect(stubbed().sideFiles.find(file => file.path === '/raw/r1.typ')?.text).toBe('#block(width: 100%, height: 2.5em)[] <blk-r1>')
+      const spans = kept.sourceMap.nodes.filter(span => span.nodeId === 'r1')
+      expect(spans.map(span => [span.file, span.anchor])).toEqual([['/main.typ', undefined], ['/raw/r1.typ', 'blk-r1']])
+      expect(spans[0]).toEqual(plain.sourceMap.nodes.find(span => span.nodeId === 'r1' && span.file === '/main.typ'))
+      expect(kept.sideFiles.filter(file => file.path !== '/raw/r1.typ')).toEqual(plain.sideFiles.filter(file => file.path !== '/raw/r1.typ'))
+   })
+
+   it('keeps the main source of a raw stub inside a grid cell', () => {
+      const grid: GridNode = { kind: 'grid', id: 'g', columns: [{ kind: 'fr', value: 1 }], cells: [{ id: 'c', body: [{ kind: 'raw', id: 'r1', source: '#broken(' }] }] }
+      const document = flowDocument([grid])
+      const plain = emitTypstDocument(document, TEST_ENVELOPE, { layout: 'project' })
+      const kept = emitTypstDocument(document, TEST_ENVELOPE, { layout: 'project', quarantine: new Map<string, QuarantinedNode>([['r1', { kind: 'stub', heightPt: 12 }]]) })
+      expect(kept.main).toBe(plain.main)
+      expect(kept.sideFiles.find(file => file.path === '/raw/r1.typ')?.text).toBe('#block(width: 100%, height: 12pt)[] <blk-r1>')
+   })
+
+   it('writes a raw last good version into the raw file, the main source unchanged', () => {
+      const document = flowDocument([{ kind: 'raw', id: 'r1', source: '#rect(width: 1cm' }])
+      const plain = emitTypstDocument(document, TEST_ENVELOPE, { layout: 'project' })
+      const lastGood: QuarantinedNode = { kind: 'lastGood', node: { kind: 'raw', id: 'r1', source: '#rect(width: 1cm)' } }
+      const held = emitTypstDocument(document, TEST_ENVELOPE, { layout: 'project', quarantine: new Map([['r1', lastGood]]) })
+      expect(held.main).toBe(plain.main)
+      expect(held.sideFiles.find(file => file.path === '/raw/r1.typ')?.text).toBe('#rect(width: 1cm)')
+   })
+
+   it('writes a raw stub in the main source standalone, where there is no raw file, and other kinds as before', () => {
+      const document = flowDocument([{ kind: 'raw', id: 'r1', source: '#rect(width: 1cm' }, text('p', 'Para')])
+      const quarantine = new Map<string, QuarantinedNode>([['r1', { kind: 'stub', heightPt: 12 }], ['p', { kind: 'stub', heightPt: 30 }]])
+      const standalone = emitTypstDocument(document, TEST_ENVELOPE, { layout: 'standalone', quarantine })
+      expect(standalone.main).toContain('#block(width: 100%, height: 12pt)[] <blk-r1>')
+      expect(standalone.main).not.toContain('eval(')
+      const project = emitTypstDocument(document, TEST_ENVELOPE, { layout: 'project', quarantine })
+      expect(project.main).toContain('#block(width: 100%, height: 30pt)[] <blk-p>')
+      expect(project.main).not.toContain('<blk-r1>')
+   })
+
    it('writes a slot as its text, and nothing while it is empty', () => {
       expect(emit([{ kind: 'block', id: 's', type: 'p', richText: [{ text: 'ACME', bold: true }], slot: { label: 'Client', placeholder: 'Name' } }])).toContain('\n#strong[ACME]\n')
       expect(emit([{ kind: 'block', id: 's', type: 'p', richText: [], slot: { label: 'Client', placeholder: 'Name' } }])).not.toContain('Name')
