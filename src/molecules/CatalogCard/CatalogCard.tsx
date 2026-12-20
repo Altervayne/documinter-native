@@ -23,6 +23,8 @@ interface CatalogCardProps {
    isWide?:        boolean
    /** The key that runs an action card, drawn on the corner of its miniature. */
    keyCap?:        string
+   /** A press leaves the focus where it is, so a text field being typed in keeps its caret until the click. */
+   keepsFocus?:    boolean
 }
 
 const VARIANT_CLASSES: Record<CatalogCardVariant, string> = {
@@ -36,7 +38,7 @@ const VARIANT_CLASSES: Record<CatalogCardVariant, string> = {
 /** One card of a block catalog: a miniature of the block on paper, then its name and a one-line description. The
  *  shell of both the Typst and the Documint catalogs, which each supply the texts and the miniature. */
 export function CatalogCard({
-   name, description, preview, variant, onClick, onPointerDown, title, isDisabled, disabledHint, isAction, isWide, keyCap,
+   name, description, preview, variant, onClick, onPointerDown, title, isDisabled, disabledHint, isAction, isWide, keyCap, keepsFocus,
 }: CatalogCardProps) {
    if (isDisabled === true) {
       return (
@@ -59,6 +61,7 @@ export function CatalogCard({
          type="button"
          onClick={onClick === undefined ? undefined : event => onClick(event.currentTarget)}
          onPointerDown={onPointerDown}
+         onMouseDown={keepsFocus === true ? event => event.preventDefault() : undefined}
          aria-pressed={isAction === true ? variant === 'armed' : undefined}
          title={title}
          className={`relative flex w-full min-w-0 touch-none select-none overflow-hidden rounded-[11px] border text-left transition-colors ${

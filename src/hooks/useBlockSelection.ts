@@ -9,7 +9,7 @@
  */
 
 // -- React Imports --
-import { useRef, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import type React from 'react'
 
 // -- Lib Imports --
@@ -25,8 +25,8 @@ import type { Section } from '../types'
 // # CONSTANTS #
 // #############
 
-// Focus moving into these keeps the selection: a block editor window, a menu, a modal.
-const KEEPS_SELECTION_SELECTOR = '.paw-window, [role="menu"], [aria-modal="true"]'
+// Focus moving into these keeps the selection: a block editor window, a menu, a modal, the block catalog.
+const KEEPS_SELECTION_SELECTOR = '.paw-window, [role="menu"], [aria-modal="true"], [data-catalog]'
 
 // A click on these keeps its own behaviour in a read-only canvas and selects nothing.
 const INTERACTIVE_SELECTOR = 'a, button, input, textarea, select, summary, label, [role="button"], [contenteditable="true"]'
@@ -39,6 +39,8 @@ interface HeldSelection {
    blockId: string
    /** The tab the block was selected in; another tab never shows it. */
    tabKey:  string | undefined
+   /** A block a write in the same batch adds: kept until it renders, then scrolled into view. */
+   awaitsBlock?: true
 }
 
 interface UseBlockSelectionOptions {
@@ -54,6 +56,8 @@ export interface BlockSelection {
    selectedBlockId: string | null
    /** Selects a block (focus moves to the host and the text selection collapses), or clears with null. */
    select:          (blockId: string | null) => void
+   /** Selects a block a write in the same batch adds, and scrolls it into view once it renders. */
+   selectInserted:  (blockId: string) => void
    /** A click on a block's grip; ignored when it closes a drag. */
    selectFromGrip:  (blockId: string) => void
    /** Brackets a block drag, so the click a drop can fire on the grip does not select. */
@@ -75,7 +79,7 @@ export interface BlockSelection {
 // ###########
 
 /** The block a canvas element belongs to: the innermost block wrapper, or the paragraph the edit overlay holds. */
-function blockIdAt(element: Element): string | null {
+export function blockIdAt(element: Element): string | null {
    const overlay = element.closest('[data-para-overlay]')
    if (overlay) return overlay.getAttribute('data-para-overlay') || null
    return element.closest('[data-block-id]')?.getAttribute('data-block-id') ?? null
@@ -90,15 +94,32 @@ export function useBlockSelection({ hostRef, sections, activeTabKey, readOnly }:
    const draggingRef     = useRef(false)
 
    // A selection that no longer applies is dropped, not hidden, so it never comes back with a redo or a return to
-   // its tab.
-   const isHeldValid = held !== null && held.tabKey === activeTabKey
-      && findBlockOnCanvas(sections, held.blockId) !== null
-   if (held !== null && !isHeldValid) setHeld(null)
-   const selectedBlockId = isHeldValid ? held.blockId : null
+   // its tab. One awaiting its block is kept until the block renders.
+   const isHeldOnTab = held !== null && held.tabKey === activeTabKey
+   const isHeldOnCanvas = isHeldOnTab && findBlockOnCanvas(sections, held.blockId) !== null
+   if (held !== null && !isHeldOnCanvas && !(isHeldOnTab && held.awaitsBlock === true)) setHeld(null)
+   if (isHeldOnCanvas && held.awaitsBlock === true) setHeld({ blockId: held.blockId, tabKey: held.tabKey })
+   const selectedBlockId = isHeldOnCanvas ? held.blockId : null
+
+   // The inserted block, scrolled into view after the render that first shows it.
+   const scrollTargetRef = useRef<string | null>(null)
+   useEffect(() => {
+      const target = scrollTargetRef.current
+      if (target === null || target !== selectedBlockId) return
+      scrollTargetRef.current = null
+      hostRef.current?.querySelector(`[data-block-id="${target}"]`)?.scrollIntoView({ block: 'nearest' })
+   })
 
    function select(blockId: string | null): void {
       if (blockId === null) { setHeld(null); return }
       setHeld({ blockId, tabKey: activeTabKey })
+      window.getSelection()?.removeAllRanges()
+      hostRef.current?.focus({ preventScroll: true })
+   }
+
+   function selectInserted(blockId: string): void {
+      setHeld({ blockId, tabKey: activeTabKey, awaitsBlock: true })
+      scrollTargetRef.current = blockId
       window.getSelection()?.removeAllRanges()
       hostRef.current?.focus({ preventScroll: true })
    }
@@ -188,6 +209,7 @@ export function useBlockSelection({ hostRef, sections, activeTabKey, readOnly }:
    return {
       selectedBlockId,
       select,
+      selectInserted,
       selectFromGrip,
       noteDragStart,
       noteDragEnd,

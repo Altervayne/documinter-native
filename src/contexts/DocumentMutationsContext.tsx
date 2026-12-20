@@ -6,11 +6,14 @@
 import { createContext, useContext } from 'react'
 import type { Block, BlockType, ContainerMutations, InlineContent, ListItem, Section } from '../types'
 import type { BlockLoc } from '../lib/document'
+import type { NewBlockPlace } from '../lib/documintCatalog/clickPlace'
 
 export interface DocumentMutations {
    updateBlock:       (secId: string, blkId: string, patch: Partial<Block>) => void
    addBlock:          (secId: string, type: BlockType) => void
    insertBlockAt:     (secId: string, index: number, type: BlockType) => void
+   /** Builds a block of `type` once, writes it at the place as one undo step of its own, and returns its id. */
+   insertNewBlock:    (place: NewBlockPlace, type: BlockType) => string
    /** Inserts an already-built block right after `blkId` (no `mkBlock` default, the caller
     *  supplies the full block, e.g. the graph<->table one-shot extract actions). */
    insertBlockAfter:  (secId: string, blkId: string, newBlock: Block) => void

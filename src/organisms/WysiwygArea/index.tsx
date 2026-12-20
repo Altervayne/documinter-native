@@ -10,6 +10,7 @@ const noopStrategy: SortingStrategy = () => null
 
 // -- Context / Hook Imports --
 import { useDocumentMutations } from '../../contexts/DocumentMutationsContext'
+import { useDocumintCanvasBridge } from '../../contexts/DocumintCanvasBridge'
 import { DocumentHandlesProvider } from '../../contexts/DocumentHandlesContext'
 import { DocumentTablesProvider, LinkableTablesProvider } from '../../contexts/DocumentTablesContext'
 import { DocThemeProvider } from '../../contexts/DocThemeContext'
@@ -481,6 +482,21 @@ export function WysiwygArea({
       selectedBlockId: blockSelection.selectedBlockId,
       selectFromGrip:  blockSelection.selectFromGrip,
    }
+
+   // The Blocks panel reads the canvas through the bridge at click time: registered after every render, withdrawn on
+   // unmount.
+   const canvasBridge = useDocumintCanvasBridge()
+   useEffect(() => {
+      const selectionHost = selectionHostRef.current
+      if (canvasBridge === null || selectionHost === null) return
+      return canvasBridge.register({
+         host:            selectionHost,
+         activeTabKey,
+         sections,
+         selectedBlockId: blockSelection.selectedBlockId,
+         selectInserted:  blockSelection.selectInserted,
+      })
+   })
 
    // Infinite-canvas sheet width. Absent format, bare infinite, or 'normal' all resolve to the same
    // 860px, so an untouched document's editor renders unchanged.

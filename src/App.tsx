@@ -6,7 +6,8 @@ import { flushSync } from 'react-dom'
 import { arrayMove } from '@dnd-kit/sortable'
 
 // -- Lib / Util Imports --
-import { mkSection, isEmptyDocument } from './lib/document'
+import { mkBlock, mkSection, isEmptyDocument } from './lib/document'
+import { withNewBlock, type NewBlockPlace } from './lib/documintCatalog/clickPlace'
 import { translations, type Lang, type T } from './lib/i18n'
 import { readAutosave, clearLegacyAutosave } from './lib/autosaveStorage'
 import { NameTakenError } from './lib/filesystem/filesystemBackend'
@@ -84,6 +85,7 @@ import { useBinderBackend } from './contexts/BinderBackendContext'
 import { useNativeBinderControls, type PendingLaunchOpen } from './contexts/NativeBinderContext'
 import { TypstDeferredDocument, TypstEditingProvider, type TypstCommitOptions, type TypstEditing, type TypstHistoryCaret } from './contexts/TypstEditingContext'
 import { TypstShellProvider } from './contexts/TypstShellContext'
+import { DocumintCanvasBridgeProvider } from './contexts/DocumintCanvasBridge'
 import type { TypstShellMenus } from './contexts/typstShell'
 import { SurfaceRecoveryContext, type SurfaceRecovery } from './contexts/SurfaceRecoveryContext'
 import { useTypstEditingState } from './hooks/useTypstEditingState'
@@ -179,7 +181,7 @@ import { importMarkdownFile } from './lib/markdown'
 import { openBinaryFile } from './lib/platform/fileTransfer'
 
 // -- Type Imports --
-import type { BinderDocumentRecord, BinderFolderRecord, DocMeta, DocState, DocumentKind, Mode, OpenDocument, PaneId, SaveStatus, Section } from './types'
+import type { BinderDocumentRecord, BinderFolderRecord, BlockType, DocMeta, DocState, DocumentKind, Mode, OpenDocument, PaneId, SaveStatus, Section } from './types'
 import type { DocPresentationExtras } from './lib/presentation'
 import type { DocFormat, PageKind } from './lib/format'
 import type { NewDocumentRequest } from './lib/newDocumentChoice'
@@ -2162,6 +2164,13 @@ export default function App() {
       t,
    })
 
+   // A block from the Blocks panel, built once outside the write so the id returned is the id stored.
+   function insertNewBlock(place: NewBlockPlace, type: BlockType): string {
+      const block = mkBlock(type, t)
+      setActiveSectionsStructural(current => withNewBlock(current, place, block, t.defaultSectionTitle))
+      return block.id
+   }
+
    // ######################
    // # SIDE-PANEL DOCK    #
    // ######################
@@ -2499,6 +2508,7 @@ export default function App() {
                updateBlock:       blockMutations.updateBlock,
                addBlock:          blockMutations.addBlock,
                insertBlockAt:     blockMutations.insertBlockAt,
+               insertNewBlock,
                insertBlockAfter:  blockMutations.insertBlockAfter,
                removeBlock:       blockMutations.removeBlk,
                duplicateBlock:    blockMutations.duplicateBlock,
@@ -2537,6 +2547,7 @@ export default function App() {
                moveSecDown:       sectionMutations.moveSecDown,
                toggleSec:         sectionMutations.toggleSec,
             }}>
+               <DocumintCanvasBridgeProvider>
                <TypstShellProvider revealPanel={dock.revealPanel} menus={typstMenus}>
                <TypstWorkspace editing={typstEditing} showsFooter={isPaneVisible(paneLayout, 'typst-canvas')}>
                <DockedWorkspace dock={dock} panelBodies={panelBodies}>
@@ -2619,6 +2630,7 @@ export default function App() {
                </DockedWorkspace>
                </TypstWorkspace>
                </TypstShellProvider>
+               </DocumintCanvasBridgeProvider>
             </DocumentMutationsContext.Provider>
           </>
          )}
