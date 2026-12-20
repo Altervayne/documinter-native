@@ -52,11 +52,12 @@ export interface PanelDescriptor {
    defaultSide: DockSide
    /** Whether the panel may be popped out into a floating window. */
    canFloat: boolean
-   /** Whether the panel auto-docks the first time it applies (Structure / Pages / Anchors do). A
+   /** Whether the panel auto-docks the first time it applies (Structure / Pages / Anchors do), or per document
+    *  kind when it is open on one and closed on the other. A
     *  default-closed panel never auto-opens: it stays hidden until the user reveals it, even though it
     *  is applicable. The settings-editor panels (Page setup, Presentation, Document nav) are all
     *  default-closed so they do not clutter a fresh document with three open editors. */
-   defaultOpen: boolean
+   defaultOpen: boolean | Record<DocumentKind, boolean>
    /** Docks above the column's existing groups the first time it opens, instead of below them. */
    defaultAtTop?: boolean
    /** Joins this panel's group as a background tab the first time it opens, when that panel is docked. */
@@ -143,11 +144,13 @@ export const PANEL_REGISTRY: Record<PanelId, PanelDescriptor> = {
       id:           'blocks',
       icon:         <Blocks size={16} />,
       title:        translations => translations.typstBlocksPanel,
-      // The catalog inserts into a Typst flow; it has nothing to insert into while previewing.
-      isApplicable: context => context.documentKind === 'typst' && !context.readOnly,
+      // A Typst tab has nothing to insert into while previewing, so it hides the catalog; a Documint tab keeps it
+      // there, disabled, so toggling Preview does not shift the canvas.
+      isApplicable: context => context.documentKind === 'documint' || !context.readOnly,
       defaultSide:  'left',
       canFloat:     true,
-      defaultOpen:  true,
+      // Open on a Typst tab, where it is the main way to insert; closed on a Documint tab, reachable from View.
+      defaultOpen:  { typst: true, documint: false },
       defaultAtTop: true,
    },
    block: {
@@ -218,11 +221,19 @@ export const DEFAULT_PANEL_SIDES: Record<PanelId, DockSide> = {
    conditionals: PANEL_REGISTRY.conditionals.defaultSide,
 }
 
-/** The panels that auto-dock the first time they apply, derived from each descriptor's `defaultOpen`.
- *  The dock policy consults this so a default-closed panel with no prior memory is never auto-opened. */
-export const PANELS_DEFAULT_OPEN: Set<PanelId> = new Set(
-   ALL_PANEL_IDS.filter(panelId => PANEL_REGISTRY[panelId].defaultOpen),
-)
+/** The panels that auto-dock the first time they apply to a document kind, derived from each descriptor's
+ *  `defaultOpen`. The dock policy consults this so a default-closed panel with no prior memory is never auto-opened. */
+export const PANELS_DEFAULT_OPEN: Record<DocumentKind, ReadonlySet<PanelId>> = {
+   documint: defaultOpenPanels('documint'),
+   typst:    defaultOpenPanels('typst'),
+}
+
+function defaultOpenPanels(kind: DocumentKind): ReadonlySet<PanelId> {
+   return new Set(ALL_PANEL_IDS.filter(panelId => {
+      const { defaultOpen } = PANEL_REGISTRY[panelId]
+      return typeof defaultOpen === 'boolean' ? defaultOpen : defaultOpen[kind]
+   }))
+}
 
 /** The panels that first dock above the groups already in their column. */
 export const PANELS_DEFAULT_AT_TOP: ReadonlySet<PanelId> = new Set(
@@ -237,10 +248,17 @@ export const DEFAULT_PANEL_TAB_HOSTS: Partial<Record<PanelId, PanelId>> = Object
    }),
 )
 
-/** The first-placement defaults of every panel, in the shape the dock policy reads. */
-export const PANEL_PLACEMENT_RULES: FirstPlacementRules = {
-   defaultSides:    DEFAULT_PANEL_SIDES,
-   defaultOpen:     PANELS_DEFAULT_OPEN,
-   defaultAtTop:    PANELS_DEFAULT_AT_TOP,
-   defaultTabHosts: DEFAULT_PANEL_TAB_HOSTS,
+/** The first-placement defaults of every panel for a document kind, in the shape the dock policy reads. */
+export const PANEL_PLACEMENT_RULES: Record<DocumentKind, FirstPlacementRules> = {
+   documint: placementRulesOf('documint'),
+   typst:    placementRulesOf('typst'),
+}
+
+function placementRulesOf(kind: DocumentKind): FirstPlacementRules {
+   return {
+      defaultSides:    DEFAULT_PANEL_SIDES,
+      defaultOpen:     PANELS_DEFAULT_OPEN[kind],
+      defaultAtTop:    PANELS_DEFAULT_AT_TOP,
+      defaultTabHosts: DEFAULT_PANEL_TAB_HOSTS,
+   }
 }

@@ -13,6 +13,6 @@ describe('what a document kind offers', () => {
       expect(applicablePanels({ documentKind: 'typst', formatKind: 'a4-portrait', readOnly: false }))
          .toEqual(['structure', 'templates', 'blocks', 'block', 'outline', 'data', 'conditionals'])
       expect(applicablePanels({ documentKind: 'documint', formatKind: 'a4-portrait', readOnly: false }))
-         .toEqual(['structure', 'pages', 'anchors', 'pagesetup', 'presentation', 'documentnav', 'templates'])
+         .toEqual(['structure', 'pages', 'anchors', 'pagesetup', 'presentation', 'documentnav', 'templates', 'blocks'])
    })
 })

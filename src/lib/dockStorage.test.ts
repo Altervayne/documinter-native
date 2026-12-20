@@ -10,7 +10,7 @@ function makeIdFactory() {
 }
 
 function normalize(raw: unknown) {
-   return normalizeDockStorage(raw, ALL_PANEL_IDS, PANEL_PLACEMENT_RULES, makeIdFactory())
+   return normalizeDockStorage(raw, ALL_PANEL_IDS, PANEL_PLACEMENT_RULES.typst, makeIdFactory())
 }
 
 const VALID = {

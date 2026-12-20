@@ -87,7 +87,8 @@ function migrateFromLegacy(): DockStorage {
 function loadStorage(): DockStorage {
    try {
       const raw = localStorage.getItem(STORAGE_KEY)
-      const normalized = raw === null ? null : normalizeDockStorage(JSON.parse(raw), ALL_PANEL_IDS, PANEL_PLACEMENT_RULES, newGroupId)
+      // Only the sides and hosts of the rules matter here; which panels open by default is read at placement.
+      const normalized = raw === null ? null : normalizeDockStorage(JSON.parse(raw), ALL_PANEL_IDS, PANEL_PLACEMENT_RULES.typst, newGroupId)
       if (normalized !== null) {
          return { activeLayout: normalized.layout, closedPanels: normalized.hidden, floatingPanels: normalized.floating }
       }
@@ -166,16 +167,18 @@ export function useDockState(context: PanelContext): DockStateResult {
 
    const applicable    = applicablePanels(context)
    const applicableKey = applicable.join(',')
+   const documentKind  = context.documentKind
 
-   // First placement whenever the applicable set changes, adjusted during render so a newly applicable panel is
-   // docked before the first paint. It only adds panels that have no place yet and leaves the state as it is
-   // when there is none, so a document switch never rewrites the saved layout.
+   // First placement whenever the applicable set changes (it differs between the kinds, so a kind switch counts),
+   // adjusted during render so a newly applicable panel is docked before the first paint. It only adds panels that
+   // have no place yet and leaves the state as it is when there is none, so a document switch never rewrites the
+   // saved layout.
    const [placedForKey, setPlacedForKey] = useState<string | null>(null)
    if (placedForKey !== applicableKey) {
       setPlacedForKey(applicableKey)
       const layout = dockNeverPlacedPanels(
          { layout: storage.activeLayout, floating: storage.floatingPanels, hidden: storage.closedPanels },
-         applicable, PANEL_PLACEMENT_RULES, newGroupId,
+         applicable, PANEL_PLACEMENT_RULES[documentKind], newGroupId,
       )
       if (layout !== storage.activeLayout) setStorage({ ...storage, activeLayout: layout })
    }

@@ -17,7 +17,7 @@ const DOCUMINT: PanelContext = { documentKind: 'documint', formatKind: 'a4-portr
 const DOCUMINT_INFINITE: PanelContext = { documentKind: 'documint', formatKind: 'infinite', readOnly: false }
 
 function place(layout: DockLayout, closed: ClosedPanels, context: PanelContext, idFactory: () => string): DockLayout {
-   return dockNeverPlacedPanels({ layout, floating: {}, hidden: closed }, applicablePanels(context), PANEL_PLACEMENT_RULES, idFactory)
+   return dockNeverPlacedPanels({ layout, floating: {}, hidden: closed }, applicablePanels(context), PANEL_PLACEMENT_RULES[context.documentKind], idFactory)
 }
 
 function shown(layout: DockLayout, context: PanelContext) {
@@ -41,23 +41,39 @@ describe('the dock panels of a Typst document', () => {
    it('registers the block catalog on the left and the Block panel on the right, both open by default', () => {
       expect(PANEL_REGISTRY.blocks.defaultSide).toBe('left')
       expect(PANEL_REGISTRY.block.defaultSide).toBe('right')
-      expect(PANELS_DEFAULT_OPEN.has('blocks')).toBe(true)
-      expect(PANELS_DEFAULT_OPEN.has('block')).toBe(true)
+      expect(PANELS_DEFAULT_OPEN.typst.has('blocks')).toBe(true)
+      expect(PANELS_DEFAULT_OPEN.typst.has('block')).toBe(true)
       expect(PANEL_REGISTRY.blocks.canFloat && PANEL_REGISTRY.block.canFloat).toBe(true)
    })
 
    it('registers the Outline open by default, floatable, tabbed in with Structure', () => {
       expect(PANEL_REGISTRY.outline.defaultSide).toBe('left')
-      expect(PANELS_DEFAULT_OPEN.has('outline')).toBe(true)
+      expect(PANELS_DEFAULT_OPEN.typst.has('outline')).toBe(true)
       expect(PANEL_REGISTRY.outline.canFloat).toBe(true)
       expect(DEFAULT_PANEL_TAB_HOSTS).toEqual({ outline: 'structure', data: 'blocks', conditionals: 'structure' })
    })
 
-   it('offers none of them to a Documint document, nor while previewing', () => {
-      for (const panelId of ['blocks', 'block', 'outline', 'data', 'conditionals'] as const) {
+   it('offers the Typst-only panels to no Documint document, nor any while a Typst document is previewed', () => {
+      for (const panelId of ['block', 'outline', 'data', 'conditionals'] as const) {
          expect(applicablePanels(DOCUMINT)).not.toContain(panelId)
       }
       expect(applicablePanels({ ...TYPST, readOnly: true })).toEqual(['structure'])
+   })
+
+   it('offers the block catalog to a Documint document, kept while previewing', () => {
+      expect(applicablePanels(DOCUMINT)).toContain('blocks')
+      expect(applicablePanels({ ...DOCUMINT, readOnly: true })).toContain('blocks')
+   })
+
+   it('opens the block catalog by default on a Typst document and not on a Documint one', () => {
+      expect(PANELS_DEFAULT_OPEN.typst.has('blocks')).toBe(true)
+      expect(PANELS_DEFAULT_OPEN.documint.has('blocks')).toBe(false)
+      expect(PANELS_DEFAULT_OPEN.documint.has('structure')).toBe(true)
+   })
+
+   it('never docks the block catalog on a first visit of a Documint document', () => {
+      const layout = place(createDefaultDockLayout('group-structure'), {}, DOCUMINT, makeIdFactory())
+      expect(columnPanels(layout, 'left').flat()).not.toContain('blocks')
    })
 
    it('first docks Blocks above Structure with Data behind it, the Outline as a background tab of Structure, the Block panel on the right', () => {
@@ -73,11 +89,11 @@ describe('the dock panels of a Typst document', () => {
       expect(columnPanels(layout, 'left')).toEqual([['blocks', 'data'], ['outline'], ['conditionals']])
    })
 
-   it('shows only the Documint panels on a Documint tab and brings every Typst panel back exactly where it was', () => {
+   it('shows only the Documint panels and the catalog on a Documint tab and brings every Typst panel back exactly where it was', () => {
       const idFactory = makeIdFactory()
       const typst = place(createDefaultDockLayout('group-structure'), {}, TYPST, idFactory)
       const documint = place(typst, {}, DOCUMINT, idFactory)
-      expect(shownPanels(documint, DOCUMINT, 'left')).toEqual([['structure'], ['anchors']])
+      expect(shownPanels(documint, DOCUMINT, 'left')).toEqual([['blocks'], ['structure'], ['anchors']])
       expect(shownPanels(documint, DOCUMINT, 'right')).toEqual([['pages']])
       // Back on Typst: the saved Typst groups never moved, so the view is the one it was.
       const back = place(documint, {}, TYPST, idFactory)
@@ -104,7 +120,7 @@ describe('the dock panels of a Typst document', () => {
       const idFactory = makeIdFactory()
       const typst = place(createDefaultDockLayout('group-structure'), {}, TYPST, idFactory)
       const outlineInFront = setActiveTab(typst, 'group-structure', 'outline')
-      expect(shownFronts(outlineInFront, DOCUMINT, 'left')[0]).toBe('structure')
+      expect(shownFronts(outlineInFront, DOCUMINT, 'left')[1]).toBe('structure')
       expect(shownFronts(outlineInFront, TYPST, 'left')).toEqual(['blocks', 'outline'])
    })
 

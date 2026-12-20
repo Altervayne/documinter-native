@@ -2,19 +2,18 @@
 import { useEffect, useRef, useState } from 'react'
 
 // -- Icon Imports --
-import { LayoutTemplate, Search } from 'lucide-react'
+import { LayoutTemplate } from 'lucide-react'
 
 // -- Type Imports --
-import type { CatalogBlockKind, CatalogCategory } from '../../lib/typst/blockKinds'
+import type { CatalogBlockKind } from '../../lib/typst/blockKinds'
+import type { CatalogCategory } from '../../lib/blockCatalog'
 import type { CatalogDropTarget } from '../../lib/typst/catalogDropTarget'
 import type { InsertionPlace } from '../../lib/typst/catalogInsertion'
 import type { InsertionHold } from '../../hooks/useTypstInsertion'
-import type { T } from '../../lib/i18n'
 
 // -- Lib / Context / Hook Imports --
-import {
-   CATALOG_CATEGORIES, catalogCategoryLabel, filterCatalog, isActionCardKind, isShapeCardKind, isTemplateOnlyKind, normalizedCatalogQuery,
-} from '../../lib/typst/blockKinds'
+import { filterCatalog, isActionCardKind, isShapeCardKind, isTemplateOnlyKind } from '../../lib/typst/blockKinds'
+import { CATALOG_CATEGORIES, catalogEmptyText, normalizedCatalogQuery } from '../../lib/blockCatalog'
 import { shortcutText } from '../../lib/shortcuts/shortcutText'
 import { placeOfDrop } from '../../lib/typst/catalogDropTarget'
 import { useLang } from '../../contexts/LangContext'
@@ -32,21 +31,7 @@ import { anchorRectOfDrop, findCanvas, holdOfDrop, lastPageOf, readFlowBoxes, re
 import { BlockCard } from './BlockCard'
 import { TypstPanelNote } from '../../molecules/TypstPanelNote'
 import { CatalogDragOverlay } from './CatalogDragOverlay'
-
-// -- Style Imports --
-import './blockCardPreviews.css'
-
-// ###########
-// # HELPERS #
-// ###########
-
-/** What the card list says when nothing is offered: no match for the search, or nothing in the category. */
-function emptyListText(query: string, category: CatalogCategory | 'all', t: T): string {
-   const categoryLabel = catalogCategoryLabel(category, t)
-   if (query === '') return t.typstCatalogNoneInCategory.replace('{category}', categoryLabel)
-   const template = category === 'all' ? t.typstCatalogNoMatch : t.typstCatalogNoMatchIn
-   return template.replace('{query}', query).replace('{category}', categoryLabel)
-}
+import { CatalogSearchHead } from '../../molecules/CatalogCard/CatalogSearchHead'
 
 // #############
 // # COMPONENT #
@@ -142,42 +127,14 @@ export function TypstBlocksPanel() {
 
    return (
       <div data-catalog="" className="@container flex min-h-0 flex-1 flex-col">
-         <div className="flex shrink-0 flex-col gap-2 border-b border-border bg-panel-head px-2 pb-[9px] pt-2">
-            <label className="flex h-9 items-center gap-2 rounded-lg border border-border bg-control px-[11px] text-muted focus-within:border-accent-fill/60">
-               <Search size={15} className="shrink-0" />
-               <input
-                  ref={searchRef}
-                  type="text"
-                  value={search}
-                  onChange={event => setSearch(event.target.value)}
-                  placeholder={t.typstCatalogSearch}
-                  aria-label={t.typstCatalogSearchLabel}
-                  autoComplete="off"
-                  spellCheck={false}
-                  className="min-w-0 flex-1 border-0 bg-transparent text-[13px] leading-[18px] text-text outline-none placeholder:text-faint"
-               />
-            </label>
-            <div role="group" aria-label={t.typstCatalogCategories} className="flex flex-wrap gap-[5px]">
-               {categories.map(candidate => {
-                  const isSelected = candidate === shownCategory
-                  return (
-                     <button
-                        key={candidate}
-                        type="button"
-                        aria-pressed={isSelected}
-                        onClick={() => setCategory(candidate)}
-                        className={`h-[26px] whitespace-nowrap rounded-full border px-[9px] text-xs font-medium transition-colors cursor-pointer ${
-                           isSelected
-                              ? 'border-[color-mix(in_srgb,var(--color-text)_24%,var(--color-panel-head))] bg-[color-mix(in_srgb,var(--color-text)_13%,var(--color-panel-head))] text-text'
-                              : 'border-border text-muted hover:border-faint hover:text-text'
-                        }`}
-                     >
-                        {catalogCategoryLabel(candidate, t)}
-                     </button>
-                  )
-               })}
-            </div>
-         </div>
+         <CatalogSearchHead
+            search={search}
+            onSearch={setSearch}
+            searchRef={searchRef}
+            categories={categories}
+            shownCategory={shownCategory}
+            onCategory={setCategory}
+         />
 
          <div className="min-h-0 flex-1 overflow-y-auto p-2">
             {templateMasterId !== null && (
@@ -187,7 +144,7 @@ export function TypstBlocksPanel() {
             )}
             {entries.length === 0 ? (
                <div className="px-2 py-5 text-center text-xs text-muted">
-                  {emptyListText(normalizedCatalogQuery(search), shownCategory, t)}
+                  {catalogEmptyText(normalizedCatalogQuery(search), shownCategory, t)}
                </div>
             ) : (
                <div className="grid grid-cols-1 gap-2 @min-[258px]:grid-cols-2">

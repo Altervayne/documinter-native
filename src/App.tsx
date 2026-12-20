@@ -124,6 +124,7 @@ import { TypstShapeLibrary } from './organisms/TypstShapeLibrary'
 import { TypstStructurePanel } from './organisms/TypstStructurePanel'
 import { TypstBlockPanel } from './organisms/TypstBlockPanel'
 import { TypstBlocksPanel } from './organisms/TypstBlocksPanel'
+import { DocumintBlocksPanel } from './organisms/DocumintBlocksPanel'
 import { TypstOutlinePanel } from './organisms/TypstOutlinePanel'
 import { TypstDataPanel } from './organisms/TypstDataPanel'
 import { TypstPressHost } from './organisms/TypstPressHost'
@@ -2287,7 +2288,7 @@ export default function App() {
                onApply={handleApplyTemplate}
             />
          ),
-         blocks:  kind === 'typst' ? TYPST_PANEL_BODIES.blocks : null,
+         blocks:  kind === 'typst' ? TYPST_PANEL_BODIES.blocks : <DocumintBlocksPanel readOnly={readOnlyReason} />,
          block:   kind === 'typst' ? TYPST_PANEL_BODIES.block : null,
          outline: kind === 'typst' ? TYPST_PANEL_BODIES.outline : null,
          data:    kind === 'typst' ? TYPST_PANEL_BODIES.data : null,

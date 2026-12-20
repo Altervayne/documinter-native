@@ -5,6 +5,7 @@
  */
 
 // -- Utils Imports --
+import { foldForSearch, normalizedCatalogQuery } from '../blockCatalog'
 import { placedOwnName } from './model/placedName'
 import { slotOf } from './model/slotSetting'
 
@@ -12,6 +13,7 @@ import { slotOf } from './model/slotSetting'
 import type { InlineContent } from '../../types'
 import type { FlowNode } from './model/types'
 import type { T } from '../i18n'
+import type { CatalogCategory } from '../blockCatalog'
 
 // #########
 // # TYPES #
@@ -38,8 +40,6 @@ export type CatalogCardKind = CatalogBlockKind | ActionCardKind
 /** Every kind a node can read as: the catalog kinds, plus the title, which a document carries but never inserts, and a
  *  path, which only the pen makes. */
 export type TypstBlockKind = CatalogBlockKind | 'title' | ActionCardKind
-
-export type CatalogCategory = 'text' | 'layout' | 'media' | 'shapes' | 'advanced'
 
 /** How much of the catalog an author sees, from everyday blocks to the raw escape hatch. */
 export type CatalogDensity = 'focused' | 'standard' | 'pro'
@@ -99,8 +99,6 @@ export const CATALOG_ENTRIES: readonly CatalogEntry[] = [
    { kind: 'code',       category: 'advanced', density: 'standard' },
    { kind: 'raw',        category: 'advanced', density: 'pro' },
 ]
-
-export const CATALOG_CATEGORIES: readonly CatalogCategory[] = ['text', 'layout', 'media', 'shapes', 'advanced']
 
 export const SHAPE_CARD_KINDS: readonly ShapeCardKind[] = ['rectangle', 'ellipse', 'line', 'polygon', 'star']
 
@@ -278,30 +276,9 @@ export function isTemplateOnlyKind(kind: CatalogBlockKind): boolean {
    return kind === 'page-number'
 }
 
-export function catalogCategoryLabel(category: CatalogCategory | 'all', t: T): string {
-   switch (category) {
-      case 'all':      return t.typstCatalogAll
-      case 'text':     return t.typstCatalogText
-      case 'layout':   return t.typstCatalogLayout
-      case 'media':    return t.typstCatalogMedia
-      case 'shapes':   return t.typstCatalogShapes
-      case 'advanced': return t.typstCatalogAdvanced
-   }
-}
-
 // ##########
 // # FILTER #
 // ##########
-
-/** Lower case with the accents stripped, so a query typed without accents still finds an accented name. */
-function foldForSearch(text: string): string {
-   return text.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase()
-}
-
-/** The search text a query matches: a leading slash is the insert shortcut, not part of the query. */
-export function normalizedCatalogQuery(query: string): string {
-   return query.trim().replace(/^\//, '').trim()
-}
 
 /** Whether the catalog offers a kind at a density. */
 export function isOfferedAt(kind: CatalogBlockKind, density: CatalogDensity): boolean {

@@ -69,7 +69,7 @@ describe('useDockState', () => {
       const before = saved()
       for (const context of [TYPST, DOCUMINT_INFINITE, DOCUMINT, { ...TYPST, readOnly: true }, TYPST, DOCUMINT]) render(context)
       expect(saved()).toBe(before)
-      expect(shownLeft()).toEqual([['structure'], ['anchors']])
+      expect(shownLeft()).toEqual([['blocks'], ['structure'], ['anchors']])
    })
 
    it('saves each adjustment at once and loads it back in a new session', () => {
@@ -108,7 +108,7 @@ describe('useDockState', () => {
       act(() => dock.togglePanelVisibility('pagesetup'))
       const before = saved()
       act(() => dock.revealPanel('block'))
-      act(() => dock.togglePanelVisibility('blocks'))
+      act(() => dock.togglePanelVisibility('outline'))
       render(DOCUMINT_INFINITE)
       act(() => dock.revealPanel('pages'))
       expect(saved()).toBe(before)

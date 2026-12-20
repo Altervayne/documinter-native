@@ -20,19 +20,11 @@ import { dropMarkLook, markBoxOf } from './dropMarkLook'
 
 // -- Component Imports --
 import { BlockCard } from './BlockCard'
+import { CatalogCardGhost } from '../../molecules/CatalogCard/CatalogCardGhost'
 import { ShapePresetTile } from '../TypstShapeLibrary/ShapePresetTile'
 import { TypstAnchorPin } from '../../molecules/TypstAnchorPin'
 import { TypstPageMark } from '../../molecules/TypstPageMark'
 import { TypstBlockPuck } from '../../molecules/TypstBlockPuck'
-
-// Where the ghost hangs from the pointer: just below it, so the insertion line under the pointer stays visible.
-const GHOST_OFFSET_X = 24
-const GHOST_OFFSET_Y = 12
-
-// The ghost's tilt, as it hangs and as it collapses into the puck's dot.
-const GHOST_TRANSFORM = 'rotate(-2deg) scale(1.02)'
-const FUNNELED_TRANSFORM = 'rotate(-2deg) scale(0.04)'
-const GHOST_OPACITY = 0.86
 
 const ANCHOR_NAME_LENGTH = 32
 
@@ -69,24 +61,15 @@ export function CatalogDragOverlay({ drag }: { drag: CatalogCardDrag }) {
                <div aria-hidden="true" className={DROP_FRAME_CLASS} style={markBoxOf(target.drop.frame)} />
             </>
          )}
-         {/* As wide as the catalog, so the card's thumbnail keeps the size the catalog's width gives it. */}
-         <div
-            className="@container pointer-events-none fixed z-[9999]"
-            style={{ left: drag.pointerX - GHOST_OFFSET_X, top: drag.pointerY + GHOST_OFFSET_Y, width: drag.catalogWidth }}
+         <CatalogCardGhost
+            pointerX={drag.pointerX}
+            pointerY={drag.pointerY}
+            catalogWidth={drag.catalogWidth}
+            cardWidth={drag.cardWidth}
+            isOverCanvas={isOverCanvas}
          >
-            <div
-               className="drag-funnel"
-               style={{
-                  width:           drag.cardWidth,
-                  // The collapse heads for the pointer, which sits this far right of and above the ghost's corner.
-                  transformOrigin: `${GHOST_OFFSET_X}px ${-GHOST_OFFSET_Y}px`,
-                  transform:       isOverCanvas ? FUNNELED_TRANSFORM : GHOST_TRANSFORM,
-                  opacity:         isOverCanvas ? 0 : GHOST_OPACITY,
-               }}
-            >
-               {drag.preset === undefined ? <BlockCard kind={drag.kind} variant="ghost" /> : <ShapePresetTile preset={drag.preset} variant="ghost" />}
-            </div>
-         </div>
+            {drag.preset === undefined ? <BlockCard kind={drag.kind} variant="ghost" /> : <ShapePresetTile preset={drag.preset} variant="ghost" />}
+         </CatalogCardGhost>
          <TypstBlockPuck
             label={drag.preset === undefined ? cardPuckLabel(drag.kind, t) : presetPuckLabel(drag.preset, t[drag.preset.nameKey])}
             isShown={isOverCanvas}

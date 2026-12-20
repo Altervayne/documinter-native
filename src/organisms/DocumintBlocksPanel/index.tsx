@@ -1,0 +1,76 @@
+// -- React Imports --
+import { useState } from 'react'
+
+// -- Icon Imports --
+import { Eye } from 'lucide-react'
+
+// -- Type Imports --
+import type { CatalogCategory } from '../../lib/blockCatalog'
+import type { ReadOnlyReason } from '../../lib/blockClipboard/menuState'
+
+// -- Lib / Context / Hook Imports --
+import { catalogEmptyText, normalizedCatalogQuery } from '../../lib/blockCatalog'
+import { DOCUMINT_CATALOG_CATEGORIES, documintCardDescription, documintCardName, filterDocumintCatalog } from '../../lib/documintCatalog/entries'
+import { BLOCKS_CATEGORY_CHOICE } from '../../lib/panelSettings'
+import { useLang } from '../../contexts/LangContext'
+import { useStoredChoice } from '../../hooks/useStoredChoice'
+
+// -- Component Imports --
+import { DocumintCardPreview } from './DocumintCardPreview'
+import { CatalogCard } from '../../molecules/CatalogCard/CatalogCard'
+import { CatalogSearchHead } from '../../molecules/CatalogCard/CatalogSearchHead'
+import { TypstPanelNote } from '../../molecules/TypstPanelNote'
+
+const CATEGORIES: (CatalogCategory | 'all')[] = ['all', ...DOCUMINT_CATALOG_CATEGORIES]
+
+/** The Blocks dock panel of a Documint document: the block catalog. A search, category chips and a card per block
+ *  type, the Typst catalog's look. On a read-only tab (preview, recovery copy) every card is disabled and one line
+ *  gives the reason. The chosen category is shared with the Typst panel; one this catalog lacks reads as All. */
+export function DocumintBlocksPanel({ readOnly }: { readOnly: ReadOnlyReason | null }) {
+   const { t } = useLang()
+   const [search, setSearch] = useState('')
+   const [category, setCategory] = useStoredChoice(BLOCKS_CATEGORY_CHOICE)
+
+   const shownCategory = CATEGORIES.includes(category) ? category : 'all'
+   const entries = filterDocumintCatalog({ category: shownCategory, query: search }, t)
+
+   return (
+      <div data-catalog="" className="@container flex min-h-0 flex-1 flex-col">
+         <CatalogSearchHead
+            search={search}
+            onSearch={setSearch}
+            categories={CATEGORIES}
+            shownCategory={shownCategory}
+            onCategory={setCategory}
+         />
+
+         <div className="min-h-0 flex-1 overflow-y-auto p-2">
+            {readOnly !== null && (
+               <div className="mb-2">
+                  <TypstPanelNote icon={<Eye size={13} />}>
+                     {readOnly === 'preview' ? t.documintCatalogReadOnlyPreview : t.documintCatalogReadOnlyRecovery}
+                  </TypstPanelNote>
+               </div>
+            )}
+            {entries.length === 0 ? (
+               <div className="px-2 py-5 text-center text-xs text-muted">
+                  {catalogEmptyText(normalizedCatalogQuery(search), shownCategory, t)}
+               </div>
+            ) : (
+               <div className="grid grid-cols-1 gap-2 @min-[258px]:grid-cols-2">
+                  {entries.map(entry => (
+                     <CatalogCard
+                        key={entry.type}
+                        name={documintCardName(entry.type, t)}
+                        description={documintCardDescription(entry.type, t)}
+                        preview={<DocumintCardPreview type={entry.type} />}
+                        variant="default"
+                        isDisabled={readOnly !== null}
+                     />
+                  ))}
+               </div>
+            )}
+         </div>
+      </div>
+   )
+}

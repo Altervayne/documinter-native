@@ -1,9 +1,10 @@
 import { describe, it, expect } from 'vitest'
 
 import { translations } from '../i18n'
+import { CATALOG_CATEGORIES, catalogCategoryLabel, normalizedCatalogQuery } from '../blockCatalog'
 import {
-   CATALOG_CATEGORIES, CATALOG_ENTRIES, SHAPE_CARD_KINDS, blockKindLabel, catalogCategoryLabel, catalogDescription, filterCatalog, isActionCardKind, isInsertingEntry, isOfferedAt, kindOfNode,
-   nodeDisplayName, nodeKindLabel, normalizedCatalogQuery,
+   CATALOG_ENTRIES, SHAPE_CARD_KINDS, blockKindLabel, catalogDescription, filterCatalog, isActionCardKind, isInsertingEntry, isOfferedAt, kindOfNode,
+   nodeDisplayName, nodeKindLabel,
 } from './blockKinds'
 import { buildTypstFixture } from './model/fixtures'
 import { findNode } from './model/nodeIndex'

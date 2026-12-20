@@ -8,7 +8,7 @@
  */
 
 // -- Lib Imports --
-import { CATALOG_CATEGORIES, type CatalogCategory } from './typst/blockKinds'
+import { CATALOG_CATEGORIES, type CatalogCategory } from './blockCatalog'
 
 // #########
 // # TYPES #
