@@ -4,7 +4,7 @@ import { useEffect, useEffectEvent, useLayoutEffect, useRef, useState, useSyncEx
 // -- Type Imports --
 import type { Lang, T } from '../lib/i18n'
 import type { DocumintSource } from '../lib/typst/model/promote'
-import type { FlowNode, NodeId, TypstDocument } from '../lib/typst/model/types'
+import type { TypstDocument } from '../lib/typst/model/types'
 import type { TypstEnvelope } from '../lib/typst/emitDocument'
 
 // -- Lib Imports --
@@ -15,6 +15,7 @@ import { createCompileScheduler } from '../lib/typst/compileScheduler'
 import { onFieldPagesMissing } from '../lib/typst/fieldPages'
 import { reportError } from '../lib/errors'
 import { nextHeightsPt, nextLastGoodNodes } from '../lib/typst/quarantineCompile'
+import { readQuarantineHistory, writeQuarantineHistory } from '../lib/typst/quarantineHistoryStore'
 import { quarantinePanelWording } from '../lib/typst/blockDiagnostics'
 import { promoteDocumintForTypst } from '../lib/typst/documintPromotion'
 import { TYPST_DOCUMENT_LOOK } from '../lib/typst/emitDocument'
@@ -65,12 +66,6 @@ interface CompileRequest {
    lang:        Lang
    /** When the document last changed, or null for a compile that is not answering an edit. */
    editedAtMs:  number | null
-}
-
-/** What a document's earlier successful compiles leave behind for quarantining a failing node. */
-interface DocumentHistory {
-   lastGoodNodes: ReadonlyMap<NodeId, FlowNode>
-   heightsPt:     ReadonlyMap<NodeId, number>
 }
 
 interface CompileOutcome {
@@ -155,6 +150,7 @@ export interface TypstCompileState {
  *
  * Results are kept per `documentKey` (the tab), so switching tabs shows that document's own last good pages at
  * once, never the previous tab's, and a compile that settles after a switch lands on the document it compiled.
+ * The quarantine history of each tab goes to its store (quarantineHistoryStore.ts), which the export check reads.
  */
 export function useTypstCompile(documentKey: string, source: TypstCompileSource): TypstCompileState {
    const { t, lang } = useLang()
@@ -192,7 +188,6 @@ export function useTypstCompile(documentKey: string, source: TypstCompileSource)
       // The request a Typst edit queued ahead of the render, until the render asks for the same compile.
       let aheadRequest: CompileRequest | null = null
       let nextStartTimer: ReturnType<typeof setTimeout> | null = null
-      const historyByDocument = new Map<string, DocumentHistory>()
 
       function clearSlowTimer(): void {
          if (slowTimer === null) return
@@ -209,9 +204,9 @@ export function useTypstCompile(documentKey: string, source: TypstCompileSource)
       function recordHistory(request: CompileRequest, outcome: CompileOutcome): void {
          const { compiled } = outcome
          if (!compiled.ok) return
-         const previous = historyByDocument.get(request.documentKey)
+         const previous = readQuarantineHistory(request.documentKey)
          const quarantinedIds = new Set((compiled.quarantined ?? []).map(report => report.blockId))
-         historyByDocument.set(request.documentKey, {
+         writeQuarantineHistory(request.documentKey, {
             lastGoodNodes: nextLastGoodNodes(previous?.lastGoodNodes ?? new Map(), outcome.document, quarantinedIds),
             heightsPt:     nextHeightsPt(previous?.heightsPt ?? new Map(), compiled.clickMap, quarantinedIds),
          })
@@ -294,7 +289,7 @@ export function useTypstCompile(documentKey: string, source: TypstCompileSource)
             const onEmit = isPerfTraceEnabled()
                ? (startedAtMs: number, endedAtMs: number) => { emitMs = (emitMs ?? 0) + endedAtMs - startedAtMs }
                : undefined
-            const history   = historyByDocument.get(request.documentKey)
+            const history   = readQuarantineHistory(request.documentKey)
             const isEditing = request.editedAtMs !== null && nowMs() - request.editedAtMs < PENDING_WINDOW_MS
             const { t, lang } = request
             const document = request.source.kind === 'typst'

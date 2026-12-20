@@ -40,7 +40,7 @@ function carryOf(
 describe('nextQuarantineCarry', () => {
    it('keeps the stub a raw node settled into, in its error state, for the next edit', () => {
       const carry = carryOf()
-      expect(carry?.nodes.get('raw')).toEqual({ source: brokenRaw.source, standIn: { kind: 'stub', heightPt: 64 }, diagnostics: [error], state: 'error' })
+      expect(carry?.nodes.get('raw')).toEqual({ source: brokenRaw.source, itemArray: null, standIn: { kind: 'stub', heightPt: 64 }, diagnostics: [error], state: 'error' })
    })
 
    it('keeps the last good render of a raw node still pending', () => {
@@ -83,6 +83,16 @@ describe('carriedRawNodes', () => {
    it('tries every raw node again once the preamble or the Press data changed', () => {
       expect(carriedRawNodes(carryOf(), 'tab', { ...document, preamble: '#let size = 2cm' }).size).toBe(0)
       expect(carriedRawNodes(carryOf(), 'tab', { ...document, press: { fields: [], samples: [] } }).size).toBe(0)
+   })
+
+   it('tries a raw node again once it sits under a repeat over another array, whose item it reads', () => {
+      const inRepeat = (array: string): TypstDocument => flowDocument([paragraph, { kind: 'repeat', id: 'cards', array, body: [brokenRaw] }])
+      const carry = carryOf(inRepeat('items'))
+      expect(carry?.nodes.get('raw')?.itemArray).toBe('items')
+      expect(carriedRawNodes(carry, 'tab', inRepeat('items')).size).toBe(1)
+      expect(carriedRawNodes(carry, 'tab', inRepeat('rows')).size).toBe(0)
+      expect(carriedRawNodes(carry, 'tab', document).size).toBe(0)
+      expect(carriedRawNodes(carryOf(), 'tab', inRepeat('items')).size).toBe(0)
    })
 
    it('carries nothing into another tab, nor a raw node gone or turned into another kind', () => {

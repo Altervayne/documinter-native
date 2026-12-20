@@ -1,0 +1,82 @@
+[
+  {
+    "id": "before",
+    "file": "/main.typ",
+    "start": 1099,
+    "end": 1121
+  },
+  {
+    "id": "raw-good",
+    "file": "/main.typ",
+    "start": 1123,
+    "end": 1158
+  },
+  {
+    "id": "mark-1",
+    "file": "/main.typ",
+    "start": 1160,
+    "end": 1166
+  },
+  {
+    "id": "raw-broken",
+    "file": "/main.typ",
+    "start": 1168,
+    "end": 1205
+  },
+  {
+    "id": "mark-2",
+    "file": "/main.typ",
+    "start": 1207,
+    "end": 1213
+  },
+  {
+    "id": "raw-data",
+    "file": "/main.typ",
+    "start": 1215,
+    "end": 1250
+  },
+  {
+    "id": "lines",
+    "file": "/main.typ",
+    "start": 1252,
+    "end": 1575,
+    "repeat": true
+  },
+  {
+    "id": "raw-item",
+    "file": "/main.typ",
+    "start": 1461,
+    "end": 1524
+  },
+  {
+    "id": "after",
+    "file": "/main.typ",
+    "start": 1577,
+    "end": 1598
+  },
+  {
+    "id": "raw-broken",
+    "file": "/raw/raw-broken.typ",
+    "start": 24,
+    "end": 76,
+    "anchor": "blk-raw-broken"
+  },
+  {
+    "id": "raw-data",
+    "file": "/raw/raw-data.typ",
+    "start": 24,
+    "end": 72
+  },
+  {
+    "id": "raw-good",
+    "file": "/raw/raw-good.typ",
+    "start": 24,
+    "end": 95
+  },
+  {
+    "id": "raw-item",
+    "file": "/raw/raw-item.typ",
+    "start": 24,
+    "end": 76
+  }
+]

@@ -1,7 +1,8 @@
 /*
  * Known-broken carry-forward for raw nodes. A raw node held out of the last compile of a tab still fails the next
- * one while its source and what it reads beside itself (the raw preamble, the Press data) are unchanged, so the
- * next compile answering an edit holds it out from its first pass instead of failing a pass to find it again. It
+ * one while its source and what it reads beside itself (the raw preamble, the Press data, the array of the repeat
+ * whose item it reads) are unchanged, so the next compile answering an edit holds it out from its first pass
+ * instead of failing a pass to find it again. It
  * keeps the stand-in and the state it ended the last compile with: one that settled into an error stays a stub
  * while the user types elsewhere, so the page and its side file do not change, and one still pending keeps its last
  * good render until a settle compile. A compile that does not answer an edit (the settle compile, a manual Compile, a tab opened) carries
@@ -11,20 +12,23 @@
 
 // -- Utils Imports --
 import { findNode, walkDocument } from './model/nodeIndex'
+import { enclosingArray } from './model/pressScope'
 import { editingStandIn, type CarriedRawNode, type QuarantineHistory } from './quarantineCompile'
 
 // -- Type Imports --
 import type { QuarantinedNode } from './emitBlock'
 import type { TypstPreviewResult } from './compilePreview'
-import type { FlowNode, NodeId, PressLayer, TypstDocument } from './model/types'
+import type { DataPath, FlowNode, NodeId, PressLayer, TypstDocument } from './model/types'
 
 // #########
 // # TYPES #
 // #########
 
-/** A carried raw node with the source it failed with. */
+/** A carried raw node with the source it failed with and the array of the repeat around it (null outside every
+ *  template), whose item it reads. */
 interface CarriedRawRecord extends CarriedRawNode {
-   source: string
+   source:    string
+   itemArray: DataPath | null
 }
 
 /** The raw nodes the last compile of a tab held out, and what their sources could read in that compile. */
@@ -57,13 +61,14 @@ export function nextQuarantineCarry(
       const node = findNode(document, report.blockId)?.node
       if (node?.kind !== 'raw') continue
       const standIn = finalQuarantine.get(report.blockId) ?? editingStandIn(report.blockId, history)
-      nodes.set(report.blockId, { source: node.source, standIn, diagnostics: report.diagnostics, state: report.state })
+      nodes.set(report.blockId, { source: node.source, itemArray: enclosingArray(document, report.blockId), standIn, diagnostics: report.diagnostics, state: report.state })
    }
    return nodes.size === 0 ? null : { documentKey, preamble: document.preamble, press: document.press, nodes }
 }
 
 /** The carried raw nodes a compile of `document` in the tab `documentKey` holds out from its first pass: those
- *  still in it as raw nodes with the same source, when its preamble and Press data are the ones they failed with. */
+ *  still in it as raw nodes with the same source under a repeat over the same array, when its preamble and Press
+ *  data are the ones they failed with. */
 export function carriedRawNodes(
    carry:       QuarantineCarry | null,
    documentKey: string | null,
@@ -74,7 +79,7 @@ export function carriedRawNodes(
    const carried = new Map<NodeId, CarriedRawNode>()
    for (const [nodeId, record] of carry.nodes) {
       const node = findNode(document, nodeId)?.node
-      if (node?.kind === 'raw' && node.source === record.source) {
+      if (node?.kind === 'raw' && node.source === record.source && enclosingArray(document, nodeId) === record.itemArray) {
          carried.set(nodeId, { standIn: record.standIn, diagnostics: record.diagnostics, state: record.state })
       }
    }

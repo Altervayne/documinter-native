@@ -117,6 +117,10 @@ mod typst_shape_paths_tests;
 #[cfg(test)]
 mod typst_raw_nodes_tests;
 
+// Raw nodes in a document filled from data: the Press names and the item in every form, the broken one left out alike.
+#[cfg(test)]
+mod typst_raw_press_tests;
+
 // ####################
 // # BINDER FOLDER GRANT
 // ####################

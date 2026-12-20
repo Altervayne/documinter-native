@@ -120,6 +120,8 @@ interface HeaderMenuBarProps {
    onShowInSample?: (sampleId: string) => void
    /** How many slots set to Warn print past their boxes, for the Export dialog's line. */
    typstOverflowSlots?: number
+   /** The active tab's key, whose quarantine history the Export dialog's Typst check compiles with. */
+   documentKey?: string | null
    /** A Typst document's Document menu, View > Page view and View > Highlight data fields: the objects the Typst
     *  page background's menu reads too (TypstShellContext). Null on a Documint document. */
    typstMenus?: TypstShellMenus | null
@@ -196,7 +198,7 @@ export function HeaderMenuBar({
    onUndo, onRedo, canUndo, canRedo, onNew, onAddSection, onToggleMainMenu,
    onImportMarkdownFile, onDocumentImported, onSaveTin, onOpenTin, onDocThemeChange, onDocAccentChange,
    exportOpen, onOpenExport, onCloseExport, onOpenPresentation, onOpenNav,
-   onOpenFormat, onGoToTypstError, onShowInSample, typstOverflowSlots, typstMenus = null,
+   onOpenFormat, onGoToTypstError, onShowInSample, typstOverflowSlots, documentKey = null, typstMenus = null,
 }: HeaderMenuBarProps) {
    const { t, lang }                       = useLang()
    const { showToast }                     = useToast()
@@ -427,6 +429,7 @@ export function HeaderMenuBar({
             <DialogBoundary onClose={onCloseExport} surface="export-dialog">
                <ExportModal
                   body={activeDocument}
+                  documentKey={documentKey}
                   lang={lang}
                   onClose={onCloseExport}
                   onOpenPresentation={onOpenPresentation}

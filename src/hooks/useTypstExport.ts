@@ -85,6 +85,8 @@ export interface TypstExportState {
 
 interface UseTypstExportOptions {
    body:          MintBody
+   /** The tab the body is open in, whose quarantine history the check compiles with; null when unknown. */
+   documentKey?:  string | null
    /** True while the .typ format is selected: only then is the document's Typst form worked out ahead. */
    isTypSelected: boolean
    /** Called after a successful export, to toast and close the dialog. */
@@ -128,7 +130,7 @@ function documintSourceOf(body: MintBody & { kind: 'documint' }): DocumintSource
  * export waits on a question (go to the error, or export without them). A Documint document exports what its
  * promotion produces and is never held.
  */
-export function useTypstExport({ body, isTypSelected, onExported, onGoToError }: UseTypstExportOptions): TypstExportState {
+export function useTypstExport({ body, documentKey = null, isTypSelected, onExported, onGoToError }: UseTypstExportOptions): TypstExportState {
    const { t, lang } = useLang()
    const { showToast } = useToast()
    const dataSampleName = body.kind === 'typst' && (body.typst.press?.fields.length ?? 0) > 0 ? activeSampleOf(body.typst.press)?.name ?? '' : null
@@ -215,7 +217,7 @@ export function useTypstExport({ body, isTypSelected, onExported, onGoToError }:
       try {
          const document = known ?? await resolveDocument()
          if (quarantine === undefined && body.kind === 'typst') {
-            const check = await checkTypstExport(document, envelopeOf(body, document, t, lang), quarantinePanelWording(document, t))
+            const check = await checkTypstExport(document, envelopeOf(body, document, t, lang), quarantinePanelWording(document, t), documentKey)
             if (check.kind === 'ask') {
                setPending({ target, document, issues: check.issues })
                return

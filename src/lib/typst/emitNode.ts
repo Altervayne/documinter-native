@@ -46,7 +46,8 @@ import { isImageFrame } from './model/placedOperations'
 import { flowItemSideIn, type HorizontalSide } from './model/placedAnchors'
 import { repeatNumbersItems } from './model/itemNumbering'
 import { ownRepeatSource } from './model/pressScope'
-import { copyLabel, holdsOpenTree, repeatLoopHead, repeatScope, testScope } from './pressEmit'
+import { copyLabel, holdsOpenTree, PRESS_IMPORT, repeatLoopHead, repeatScope, testScope } from './pressEmit'
+import { rawBodyCall, rawBodyFunction, rawEvalCall } from './rawPressScope'
 import { PROBE_STROKE } from './tableLinesEmit'
 import { frameOpening } from './ruleEmit'
 import { paintSource, scaledAlpha, shapeSource, strokeArgument, transparentized } from './shapeEmit'
@@ -668,7 +669,8 @@ function writeBreak(writer: SourceWriter, node: BreakNode, context: FlowEmitCont
 
 /** A raw node's source, inside the text looks its rules give it: it holds no leaf to wrap. With no source it
  *  keeps a blank box. A quarantine `stub` replaces the source in the side file only, anchored there, so the main
- *  source reads the same whether the node compiled or not. */
+ *  source reads the same whether the node compiled or not. With a Press the source reads its names, and inside a
+ *  template the current item as `item` (rawPressScope.ts). */
 function writeRaw(
    writer:  SourceWriter,
    nodeId:  NodeId,
@@ -682,17 +684,19 @@ function writeRaw(
       return
    }
    const looks = context.looks ?? []
+   const item = context.repeat?.item ?? null
    writer.syntax(looks.join(''))
    if (context.layout === 'standalone') {
-      writer.syntax(`#block(eval(${typstStringLiteral(source)}, mode: "markup"))`)
+      writer.syntax(`#block(${rawEvalCall(source, context.press !== undefined, item)})`)
    } else {
       const path = rawFilePath(nodeId)
       const stubAnchor = anchorLabel(nodeId)
+      const body = stub === null ? source : `${stubSource(stub.heightPt)} <${stubAnchor}>`
       writer.sideFile(path, file => {
-         if (stub === null) file.node(nodeId, 'raw', raw => raw.syntax(source))
-         else file.node(nodeId, 'raw', raw => raw.syntax(`${stubSource(stub.heightPt)} <${stubAnchor}>`), { anchor: stubAnchor })
+         if (context.press !== undefined) file.owned('template', owned => owned.syntax(`${PRESS_IMPORT}\n`))
+         file.node(nodeId, 'raw', raw => raw.syntax(item === null ? body : rawBodyFunction(body)), stub === null ? undefined : { anchor: stubAnchor })
       })
-      writer.syntax(`#block(include ${typstStringLiteral(path)})`)
+      writer.syntax(`#block(${item === null ? `include ${typstStringLiteral(path)}` : rawBodyCall(path, item)})`)
    }
    writer.syntax(']'.repeat(looks.length))
 }

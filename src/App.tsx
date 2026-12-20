@@ -2375,6 +2375,7 @@ export default function App() {
          <HeaderMenuBar
             mode={mainMenuShown ? 'binder' : 'document'}
             document={activeDocument === undefined ? null : mintBodyOf(activeDocument)}
+            documentKey={activeDocument?.tabKey ?? null}
             kind={kind}
             docTheme={docTheme}
             docAccent={docAccent}

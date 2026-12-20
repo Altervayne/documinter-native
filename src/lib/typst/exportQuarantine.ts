@@ -10,7 +10,8 @@ import { isTauri } from '../platform'
 
 // -- Utils Imports --
 import { compileTypstPreview, type TypstPreviewResult } from './compilePreview'
-import { EMPTY_QUARANTINE_HISTORY, regionHeightsPt, type QuarantinePanelWording } from './quarantineCompile'
+import { regionHeightsPt, type QuarantinePanelWording } from './quarantineCompile'
+import { exportQuarantineHistory } from './quarantineHistoryStore'
 
 // -- Type Imports --
 import type { QuarantinedNode, TypstEnvelope } from './emitDocument'
@@ -68,14 +69,16 @@ export function omittedStandIns(issues: readonly ExportQuarantineIssue[]): Map<N
    return new Map(issues.map(issue => [issue.blockId, { kind: 'omitted', heightPt: issue.heightPt }]))
 }
 
-/** Compiles the document as the page does and reads the decision off the result. Off-desktop there is no
- *  compiler, so nothing can be known and the export goes ahead. */
+/** Compiles the document as the page does, with the quarantine history of its tab `documentKey` (the empty one
+ *  for a tab that never compiled), and reads the decision off the result: a node left out keeps the height the
+ *  page shows for it. Off-desktop there is no compiler, so nothing can be known and the export goes ahead. */
 export async function checkTypstExport(
-   document: TypstDocument,
-   envelope: TypstEnvelope,
-   wording:  QuarantinePanelWording,
+   document:    TypstDocument,
+   envelope:    TypstEnvelope,
+   wording:     QuarantinePanelWording,
+   documentKey: string | null = null,
 ): Promise<ExportCheck> {
    if (!isTauri()) return { kind: 'clear' }
-   const result = await compileTypstPreview(document, envelope, undefined, EMPTY_QUARANTINE_HISTORY, wording)
+   const result = await compileTypstPreview(document, envelope, undefined, exportQuarantineHistory(documentKey), wording)
    return exportCheckOf(result)
 }

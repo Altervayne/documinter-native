@@ -1,0 +1,32 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "Raw blocks",
+  "type": "object",
+  "properties": {
+    "client": {
+      "type": "string"
+    },
+    "items": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "properties": {
+          "name": {
+            "type": "string"
+          },
+          "qty": {
+            "type": "number"
+          }
+        },
+        "required": [
+          "name",
+          "qty"
+        ]
+      }
+    }
+  },
+  "required": [
+    "client",
+    "items"
+  ]
+}

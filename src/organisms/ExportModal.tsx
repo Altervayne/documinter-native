@@ -28,6 +28,8 @@ interface ExportModalProps {
     *  Documint PDF prints the export HTML, a Typst PDF compiles the source through the native engine. Its
     *  own theme and accent are the defaults of the HTML export's overrides. */
    body: MintBody
+   /** The tab the document is open in: a Typst export's check compiles with its quarantine history. */
+   documentKey?: string | null
    lang: Lang
    onClose: () => void
    /** Opens the document-level Presentation window (watermark / header / nav editing). */
@@ -49,7 +51,7 @@ interface ExportModalProps {
  *  and actions show. Each reuses the document's own serializers. HTML and PDF await ensureTemmlReady()
  *  first because Temml renders math to MathML and loads asynchronously; the others need no await. Mint
  *  is the native document file, a full-fidelity copy that reopens here, the counterpart to Open. */
-export function ExportModal({ body, lang, onClose, onOpenPresentation, onGoToTypstError, onShowInSample, typstOverflowSlots = 0 }: ExportModalProps) {
+export function ExportModal({ body, documentKey = null, lang, onClose, onOpenPresentation, onGoToTypstError, onShowInSample, typstOverflowSlots = 0 }: ExportModalProps) {
    const { meta, docTheme: defaultTheme, docAccent: defaultAccent, presentation, format: docFormat } = body
    const isTypst = body.kind === 'typst'
    // Typst has no HTML target, so its dialog opens on the native document file instead of HTML.
@@ -73,6 +75,7 @@ export function ExportModal({ body, lang, onClose, onOpenPresentation, onGoToTyp
    // accent, never the HTML overrides above.
    const typstExport = useTypstExport({
       body,
+      documentKey,
       isTypSelected: format === 'typ',
       onExported:    () => {
          showToast(t.downloaded, { type: 'success' })

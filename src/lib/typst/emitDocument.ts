@@ -29,6 +29,7 @@ import { walkDocument, walkNodes } from './model/nodeIndex'
 import { activeSampleJson } from './model/pressData'
 import { documentRuleSites, nodeRuleSites } from './model/ruleSites'
 import { DATA_FILE, PRESS_FILE, PRESS_IMPORT, pressEmission, pressLocale, pressPreamble } from './pressEmit'
+import { rawScopeBinding } from './rawPressScope'
 import { imageFilesBinding } from './sampleImageEmit'
 import { TEMPLATE_FILE, TEMPLATE_IMPORT, templateModuleLines, type TemplateUses } from './templateModule'
 
@@ -157,7 +158,8 @@ function firstContentStart(master: PageMaster): string | null {
 
 /** The data layer of the preamble, for a document with a Press, written before the page setup since a header or
  *  a footer may hold chips and rules. The project layout puts the binding, the helpers and the named conditions
- *  in /press.typ, imported here, and the active sample in /data.json; the standalone layout writes them inline. */
+ *  in /press.typ, imported here, and the active sample in /data.json; the standalone layout writes them inline,
+ *  followed, when `holdsRaw`, by the binding of every name they define that the raw blocks' `eval` takes. */
 function writePressPreamble(
    writer:        SourceWriter,
    document:      TypstDocument,
@@ -165,6 +167,7 @@ function writePressPreamble(
    uses:          PressUses,
    layout:        TypstSourceLayout,
    data:          PressDataForm,
+   holdsRaw:      boolean,
    assetPathFor?: (dataUrl: string) => string | null,
 ): void {
    const sampleJson = activeSampleJson(press)
@@ -177,7 +180,7 @@ function writePressPreamble(
       images: uses.images ? { files: imageFilesBinding(press, document.assets, imageForm, assetPathFor), reading: imageForm === 'preview' ? 'preview' : data === 'embedded' ? 'embedded' : 'folder' } : undefined,
    })
    if (layout === 'standalone') {
-      writer.syntax(helpers)
+      writer.syntax(holdsRaw ? `${helpers}\n${rawScopeBinding(helpers)}` : helpers)
       return
    }
    writer.sideFile(PRESS_FILE, file => file.owned('template', owned => owned.syntax(helpers)))
@@ -240,7 +243,11 @@ export function emitTypstDocumentWithFlow(
 ): { written: WrittenSource; flow: FlowEmission | null } {
    const colors = resolveColors(envelope.docTheme)
    const leaves: BlockNode[] = []
-   walkDocument(document, ({ node }) => { if (node.kind === 'block') leaves.push(node) })
+   let holdsRaw = false
+   walkDocument(document, ({ node }) => {
+      if (node.kind === 'block') leaves.push(node)
+      if (node.kind === 'raw') holdsRaw = true
+   })
    const layout = options.layout ?? 'standalone'
    const emission = document.press === undefined ? null : pressEmission(document, document.press, emittedRuleSites(document, options.quarantine), lastGoodNodes(options.quarantine))
    const press: PressEmitter | undefined = emission?.emitter
@@ -271,7 +278,7 @@ export function emitTypstDocumentWithFlow(
       writeTemplateModule(preamble, templateModuleLines(envelope.docAccent || DEFAULT_DOC_ACCENT, templateUses(document, leaves, colors, flowItems)), layout)
       preamble.syntax(documentPreamble({ title: envelope.title, styles: document.styles, colors, hasQuote: leaves.some(leaf => leaf.type === 'quote') }).join('\n'))
       preamble.syntax('\n')
-      if (document.press !== undefined && emission !== null) writePressPreamble(preamble, document, document.press, emission.uses, layout, options.pressData ?? 'embedded', options.assetPathFor)
+      if (document.press !== undefined && emission !== null) writePressPreamble(preamble, document, document.press, emission.uses, layout, options.pressData ?? 'embedded', holdsRaw, options.assetPathFor)
       if (document.preamble !== undefined && document.preamble.trim() !== '') {
          preamble.syntax(document.preamble)
          preamble.syntax('\n')
