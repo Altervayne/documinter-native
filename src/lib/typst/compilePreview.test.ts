@@ -3,9 +3,10 @@ import { beforeEach, describe, it, expect, vi } from 'vitest'
 import { placeDiagnostics, readPreviewResponse, type InvokeStamp } from './compilePreview'
 import { emitTypstDocument } from './emitDocument'
 import { flowDocument, leaf, TEST_ENVELOPE } from './emitTestDocuments'
-import { EMPTY_QUARANTINE_HISTORY } from './quarantineCompile'
+import { EMPTY_QUARANTINE_HISTORY, type QuarantineHistory } from './quarantineCompile'
 import { applySplice, checkedSplice, spliceCheck, type CheckedSplice } from './sourceSplice'
 import { editText } from './model/textEdits'
+import type { RawNode, TypstDocument } from './model/types'
 
 const PAGE_BYTES = [137, 80, 78, 71]
 
@@ -64,6 +65,8 @@ const nativeCalls = vi.hoisted(() => ({
    tables: new Map<string, { version: number; nodes: NodeRow[] }>(),
    // Set to refuse the next table patch as if the session did not hold its base.
    refusesNextPatch: false,
+   // Whether each preview bundle asked of bundlePatch.ts came back patched.
+   patches: [] as boolean[],
 }))
 
 /** The native side in small: applies the files to its session the way typst_preview_session.rs does, fails on a
@@ -104,6 +107,11 @@ function nativeCompile(request: PreviewRequest): object {
       const diagnostic = { message: 'expected expression', severity: 'error', file: broken.path, start: row?.start ?? 0, end: row?.start ?? 0, line: 1, column: 1, node: row?.id ?? null }
       return { ok: false, pages: [], errors: ['expected expression'], warnings: [], clickMap: [], diagnostics: [diagnostic], timings }
    }
+   // Typst refuses a page call inside a container with an error placed in no file.
+   if (request.files.some(file => files.get(file.path)?.text.includes('#page['))) {
+      const diagnostic = { message: 'pagebreaks are not allowed inside of containers', severity: 'error', file: null, start: null, end: null, line: null, column: null, node: null }
+      return { ok: false, pages: [], errors: [diagnostic.message], warnings: [], clickMap: [], diagnostics: [diagnostic], timings }
+   }
    const main = files.get('/main.typ')?.text ?? ''
    const pageKeys = [`main-${main.length}-${main.slice(-40)}`, 'second-page']
    const pageData = pageKeys
@@ -134,6 +142,18 @@ vi.mock('./pageImage', async importOriginal => ({
    },
 }))
 
+vi.mock('./bundlePatch', async importOriginal => {
+   const actual = await importOriginal<typeof import('./bundlePatch')>()
+   return {
+      ...actual,
+      patchPreviewBundle: (...args: Parameters<typeof actual.patchPreviewBundle>) => {
+         const patched = actual.patchPreviewBundle(...args)
+         nativeCalls.patches.push(patched !== null)
+         return patched
+      },
+   }
+})
+
 vi.mock('../platform', async importOriginal => ({ ...await importOriginal<typeof import('../platform')>(), isTauri: () => true }))
 
 const WORDING = { header: () => '', hintPrefix: '', moreErrors: () => '' }
@@ -154,6 +174,7 @@ beforeEach(() => {
    nativeCalls.refusesNextSplice = false
    nativeCalls.tables = new Map()
    nativeCalls.refusesNextPatch = false
+   nativeCalls.patches = []
 })
 
 describe('placeDiagnostics', () => {
@@ -457,5 +478,152 @@ describe('a preview session', () => {
       expect(result.clickMap).toHaveLength(2)
       const sent = nativeCalls.requests.reduce((total, request) => total + new TextEncoder().encode(JSON.stringify(request)).byteLength, 0)
       expect(result.transfer?.requestBytes).toBe(sent)
+   })
+})
+
+describe('a raw block broken in the last compile', () => {
+   const goodRaw:   RawNode = { kind: 'raw', id: 'raw', source: '#box[Good]' }
+   const brokenRaw: RawNode = { kind: 'raw', id: 'raw', source: '#(1 +)' }
+   const editing: QuarantineHistory = { lastGoodNodes: new Map([['raw', goodRaw]]), heightsPt: new Map([['raw', 40]]), isEditing: true }
+   const settled: QuarantineHistory = { ...editing, isEditing: false }
+   const broken = flowDocument([leaf('intro', 'p', { richText: [{ text: 'Intro' }] }), brokenRaw])
+
+   function typedInto(document: TypstDocument, insert: string): TypstDocument {
+      const offset = document.flow[0].kind === 'block' ? (document.flow[0].richText ?? []).map(run => ('text' in run ? run.text : '')).join('').length : 0
+      return editText(document, { nodeId: 'intro', field: { kind: 'richText' }, splice: { offset, deleteLength: 0, insert } }).document
+   }
+
+   function compileWith(module: typeof import('./compilePreview'), document: TypstDocument, history: QuarantineHistory, onEmit?: (startedAtMs: number) => void) {
+      return module.compileTypstPreview(document, envelope('Doc'), undefined, history, WORDING, onEmit, null, 'tab-a')
+   }
+
+   function mainOf(request: PreviewRequest): RequestFile | undefined {
+      return request.files.find(file => file.path === '/main.typ')
+   }
+
+   function rawTextIn(): string | undefined {
+      return nativeCalls.sessions.get(nativeCalls.requests[0].session)?.get('/raw/raw.typ')?.text
+   }
+
+   it('keeps a settled stub and its side file as they are while typing elsewhere, key after key and through the settle', async () => {
+      const module = await freshModule()
+      await compileWith(module, broken, settled)
+      expect(nativeCalls.requests).toHaveLength(2)
+      const stubText = rawTextIn()
+      expect(stubText).toContain('height: 40pt')
+      let document = broken
+      for (const [key, insert] of [', one', ' two', ' three'].entries()) {
+         document = typedInto(document, insert)
+         const result = await compileWith(module, document, editing)
+         expect(nativeCalls.requests).toHaveLength(3 + key)
+         const request = nativeCalls.requests[2 + key]
+         expect(mainOf(request)?.text).toBeUndefined()
+         expect(mainOf(request)?.splice?.insert).toBe(insert)
+         expect(request.files.find(file => file.path === '/raw/raw.typ')?.splice?.insert).toBe('')
+         expect(nativeCalls.patches.at(-1)).toBe(true)
+         expect(rawTextIn()).toBe(stubText)
+         expect(result.quarantined).toEqual([expect.objectContaining({ blockId: 'raw', state: 'error' })])
+      }
+      const settledResult = await compileWith(module, document, settled)
+      expect(nativeCalls.requests).toHaveLength(7)
+      expect(rawTextIn()).toBe(stubText)
+      expect(settledResult.quarantined).toEqual([expect.objectContaining({ blockId: 'raw', state: 'error' })])
+   })
+
+   it('takes a raw block whose own source is edited to its last good render while pending, then the stub on settle', async () => {
+      const module = await freshModule()
+      await compileWith(module, broken, settled)
+      const stubText = rawTextIn()
+      const edited: TypstDocument = { ...broken, flow: [broken.flow[0], { ...brokenRaw, source: '#(1 +) more' }] }
+      const pending = await compileWith(module, edited, editing)
+      expect(nativeCalls.requests).toHaveLength(4)
+      expect(rawTextIn()).toContain(goodRaw.source)
+      expect(pending.quarantined).toEqual([expect.objectContaining({ blockId: 'raw', state: 'pending' })])
+      const settledResult = await compileWith(module, edited, settled)
+      expect(nativeCalls.requests).toHaveLength(6)
+      expect(rawTextIn()).toBe(stubText)
+      expect(settledResult.quarantined).toEqual([expect.objectContaining({ blockId: 'raw', state: 'error' })])
+   })
+
+   it('keeps a raw block that broke while typed and never settled pending, as the two-pass loop does', async () => {
+      const module = await freshModule()
+      await compileWith(module, broken, editing)
+      const typed = typedInto(broken, ', typed')
+      const carried = await compileWith(module, typed, editing)
+      expect(nativeCalls.requests).toHaveLength(3)
+      expect(carried.quarantined).toEqual([expect.objectContaining({ blockId: 'raw', state: 'pending' })])
+
+      const fresh = await freshModule()
+      nativeCalls.sessions = new Map()
+      nativeCalls.requests = []
+      const twoPass = await compileWith(fresh, typed, editing)
+      expect(nativeCalls.requests).toHaveLength(2)
+      expect(carried.pages).toEqual(twoPass.pages)
+      expect(carried.clickMap).toEqual(twoPass.clickMap)
+      expect(carried.quarantined).toEqual(twoPass.quarantined)
+      expect(rawTextIn()).toContain(goodRaw.source)
+   })
+
+   it('tries it again on the settle compile and on a manual Compile, neither of which answers an edit', async () => {
+      const module = await freshModule()
+      await compileWith(module, broken, settled)
+      const typed = typedInto(broken, ', typed')
+      await compileWith(module, typed, editing)
+      expect(nativeCalls.requests).toHaveLength(3)
+      const result = await compileWith(module, typed, settled)
+      expect(nativeCalls.requests).toHaveLength(5)
+      // Its first pass sends the broken source again in place of the stand-in.
+      const rawFile = nativeCalls.requests[3].files.find(file => file.path === '/raw/raw.typ')
+      expect(rawFile?.text ?? rawFile?.splice?.insert).toContain('1 +')
+      expect(result.quarantined).toEqual([expect.objectContaining({ blockId: 'raw', state: 'error' })])
+   })
+
+   it('shows a fixed source at once', async () => {
+      const module = await freshModule()
+      await compileWith(module, broken, settled)
+      const fixed: TypstDocument = { ...broken, flow: [broken.flow[0], { ...brokenRaw, source: '#box[Fixed]' }] }
+      const result = await compileWith(module, fixed, editing)
+      expect(nativeCalls.requests).toHaveLength(3)
+      expect(result.ok).toBe(true)
+      expect(result.quarantined).toBeUndefined()
+   })
+
+   it('starts the compile ahead of the render with the same stand-in, which the preview compile takes as it is', async () => {
+      const module = await freshModule()
+      await compileWith(module, broken, settled)
+      const once = typedInto(broken, ', typed')
+      await compileWith(module, once, editing)
+      const twice = typedInto(once, ' more')
+      expect(module.compileTypstPreviewAhead(twice, envelope('Doc'), 5, null)).toBe(true)
+      expect(nativeCalls.requests).toHaveLength(4)
+      const emits: number[] = []
+      const result = await compileWith(module, twice, editing, startedAtMs => emits.push(startedAtMs))
+      expect(nativeCalls.requests).toHaveLength(4)
+      expect(emits).toEqual([])
+      expect(mainOf(nativeCalls.requests[3])?.splice?.insert).toBe(' more')
+      expect(result.quarantined?.map(report => report.blockId)).toEqual(['raw'])
+   })
+
+   it('holds out the one raw block that changed when an error has no place, then carries it', async () => {
+      const module = await freshModule()
+      const paged = flowDocument([leaf('intro', 'p', { richText: [{ text: 'Intro' }] }), { kind: 'raw', id: 'raw', source: '#page[Inside.]' }])
+      const result = await compileWith(module, paged, settled)
+      expect(nativeCalls.requests).toHaveLength(2)
+      expect(result.ok).toBe(true)
+      expect(result.quarantined).toEqual([{
+         blockId: 'raw', state: 'error', diagnostics: [expect.objectContaining({ message: 'pagebreaks are not allowed inside of containers', blockId: 'raw', blockLine: null })],
+      }])
+      await compileWith(module, typedInto(paged, ', typed'), editing)
+      expect(nativeCalls.requests).toHaveLength(3)
+   })
+
+   it('fails the whole document on an error with no place when no raw block changed', async () => {
+      const module = await freshModule()
+      const pageRaw: RawNode = { kind: 'raw', id: 'raw', source: '#page[Inside.]' }
+      const paged = flowDocument([leaf('intro', 'p', { richText: [{ text: 'Intro' }] }), pageRaw])
+      const result = await compileWith(module, paged, { ...settled, lastGoodNodes: new Map([['raw', pageRaw]]) })
+      expect(nativeCalls.requests).toHaveLength(1)
+      expect(result.ok).toBe(false)
+      expect(result.errors).toEqual(['pagebreaks are not allowed inside of containers'])
    })
 })

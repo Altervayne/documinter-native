@@ -7,16 +7,19 @@
  * and suffix, and moves the source map past the fragment by the edit. The edit comes back with the bundle, so the
  * preview session sends it as the splice without comparing the two sources.
  *
- * Anything else is emitted whole: no bundle emitted last, another envelope, other images or an asset resolver
- * answering otherwise for them, a document differing
+ * A bundle keeps the quarantine stand-ins it was emitted with, and a patch keeps them: a raw node held out writes its
+ * stand-in in its own side file, which the patch carries over as it is.
+ *
+ * Anything else is emitted whole: no bundle emitted last, another envelope, other stand-ins, other images or an asset
+ * resolver answering otherwise for them, a document differing
  * outside its main flow or in more than one top-level node, a change that is not text (marks, chips, ranges, a turn
  * into, a node added or moved), a node written afresh on every emit, a document with a graph (it reads the text of
  * every table), and a fragment with side files, other line breaks, or a map of another shape.
  */
 
 // -- Type Imports --
-import type { FlowEmission, TypstEnvelope } from './emitDocument'
-import type { FlowNode, TypstDocument } from './model/types'
+import type { FlowEmission, QuarantinedNode, TypstEnvelope } from './emitDocument'
+import type { FlowNode, NodeId, TypstDocument } from './model/types'
 import type { LeafMap, NodeSpan, OwnerSpan, SourceMap } from './sourceMap'
 import type { WrittenSource } from './sourceWriter'
 import type { TextSplice } from './sourceSplice'
@@ -26,6 +29,7 @@ import type { ByteEdit } from './tablePatch'
 import { emitTypstDocumentWithFlow, previewEmitOptions } from './emitDocument'
 import { cachedFlowFragment } from './emitCache'
 import { flowItemSideIn } from './model/placedAnchors'
+import { isSameQuarantine } from './quarantineCarry'
 import { MAIN_FILE } from './sourceWriter'
 import { spliceBetween } from './sourceSplice'
 import { utf8Length } from './tablePatch'
@@ -36,13 +40,14 @@ import { leafFieldKey } from './textLeafTable'
 // #########
 
 /** A preview bundle with what it was emitted from: the document, the envelope, the asset resolver and the image data
- *  URLs it was prepared for, and what its main flow was written with. `topUnits` holds the UTF-16 offset of each top-level span of the main file by its index in
+ *  URLs it was prepared for, the quarantine stand-ins, and what its main flow was written with. `topUnits` holds the UTF-16 offset of each top-level span of the main file by its index in
  *  the source map, built the first time a patch needs it. */
 export interface EmittedBundle {
    document:     TypstDocument
    envelope:     TypstEnvelope
    assetPathFor: (dataUrl: string) => string | null
    dataUrls:     readonly string[]
+   quarantine:   ReadonlyMap<NodeId, QuarantinedNode>
    bundle:       WrittenSource
    flow:         FlowEmission | null
    topUnits:     Map<number, number> | null
@@ -66,6 +71,12 @@ interface FragmentWrite {
    map:      SourceMap
    newlines: number
 }
+
+// #############
+// # CONSTANTS #
+// #############
+
+const NO_QUARANTINE: ReadonlyMap<NodeId, QuarantinedNode> = new Map()
 
 // ###########
 // # HELPERS #
@@ -234,13 +245,15 @@ function replacedRun<Row extends { file: string }>(rows: readonly Row[], first: 
 // # PUBLIC API #
 // ##############
 
-/** The preview bundle of a document, emitted whole, with what a later patch needs. `dataUrls` are the document's
- *  images, the ones `assetPathFor` was prepared for. */
+/** The preview bundle of a document, emitted whole with the stand-ins of `quarantine`, with what a later patch
+ *  needs. `dataUrls` are the document's images, the ones `assetPathFor` was prepared for. */
 export function emitPreviewBundle(
    document: TypstDocument, envelope: TypstEnvelope, assetPathFor: (dataUrl: string) => string | null, dataUrls: readonly string[],
+   quarantine: ReadonlyMap<NodeId, QuarantinedNode> = NO_QUARANTINE,
 ): EmittedBundle {
-   const { written, flow } = emitTypstDocumentWithFlow(document, envelope, previewEmitOptions(assetPathFor, new Map()))
-   return { document, envelope, assetPathFor, dataUrls, bundle: written, flow, topUnits: null }
+   const held = new Map(quarantine)
+   const { written, flow } = emitTypstDocumentWithFlow(document, envelope, previewEmitOptions(assetPathFor, held))
+   return { document, envelope, assetPathFor, dataUrls, quarantine: held, bundle: written, flow, topUnits: null }
 }
 
 /** True when a resolver prepared for `dataUrls` names every image as the base's resolver does. Resolvers are made
@@ -257,13 +270,15 @@ export function isSameEnvelope(before: TypstEnvelope, after: TypstEnvelope): boo
       && before.missingImage === after.missingImage && before.pageWords?.page === after.pageWords?.page && before.pageWords?.of === after.pageWords?.of
 }
 
-/** The preview bundle of `document` as `base` patched, with the edit of its main source; null when the document must
- *  be emitted whole (see the head of this file). */
+/** The preview bundle of `document` with the stand-ins of `quarantine` as `base` patched, with the edit of its main
+ *  source; null when the document must be emitted whole (see the head of this file). */
 export function patchPreviewBundle(
    base: EmittedBundle, document: TypstDocument, envelope: TypstEnvelope, assetPathFor: (dataUrl: string) => string | null, dataUrls: readonly string[],
+   quarantine: ReadonlyMap<NodeId, QuarantinedNode> = NO_QUARANTINE,
 ): PatchedBundle | null {
    const flow = base.flow
    if (flow === null || flow.hasGraph || !isSameEnvelope(base.envelope, envelope) || !resolvesAlike(base, assetPathFor, dataUrls)) return null
+   if (!isSameQuarantine(base.quarantine, quarantine)) return null
    const index = changedFlowIndex(base.document, document)
    if (index === null) return null
    const before = base.document.flow[index]
@@ -324,7 +339,9 @@ export function patchPreviewBundle(
    for (const [heldIndex, unit] of topUnits) movedUnits.set(heldIndex, heldIndex > spanIndex ? unit + unitShift : unit)
    movedUnits.set(spanIndex, unitBase + unitsAt(next.text, next.map.nodes[0].start))
    return {
-      emitted: { document, envelope, assetPathFor, dataUrls, bundle: { main, sideFiles: base.bundle.sideFiles, sourceMap }, flow, topUnits: movedUnits },
+      emitted: {
+         document, envelope, assetPathFor, dataUrls, quarantine: base.quarantine, bundle: { main, sideFiles: base.bundle.sideFiles, sourceMap }, flow, topUnits: movedUnits,
+      },
       edit:    { baseText: base.bundle.main, splice, byteEdit },
    }
 }

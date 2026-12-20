@@ -218,10 +218,11 @@ export function useTypstCompile(documentKey: string, source: TypstCompileSource)
       }
 
       // A pending block settles into an error only through a compile that runs after the edit window closes,
-      // so one is queued for then unless a newer edit has taken over.
+      // so one is queued for then unless a newer edit has taken over. An edit's compile holding out a block
+      // already in error queues one too: a raw node carried forward is tried again only there.
       function scheduleSettle(request: CompileRequest, compiled: TypstPreviewResult): void {
-         const hasPending = (compiled.quarantined ?? []).some(report => report.state === 'pending')
-         if (!hasPending || request.editedAtMs === null) return
+         const isHoldingOut = (compiled.quarantined ?? []).length > 0
+         if (!isHoldingOut || request.editedAtMs === null) return
          const delayMs = Math.max(0, request.editedAtMs + PENDING_WINDOW_MS - nowMs())
          clearSettleTimer()
          settleTimer = setTimeout(() => {

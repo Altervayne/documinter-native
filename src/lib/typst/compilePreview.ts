@@ -10,7 +10,8 @@
  * emitting it whole and sends the patch's own edit as that splice (bundlePatch.ts), the node and leaf tables go as a
  * patch of the ones sent last (tablePatch.ts), the boxes of the pages and the fields already held are not sent again (previewPageStore.ts),
  * and the fields are walked only on the pages near the view and the caret's (fieldPages.ts), so a keystroke costs
- * what it changed. Native-only:
+ * what it changed. A raw node held out of the tab's last compile stays held out of the first pass of the next edit's
+ * (quarantineCarry.ts), in the bundle started ahead of the render and in the patched one alike. Native-only:
  * the browser PWA has no compiler, so the call resolves to a sentinel result the preview panel maps to a
  * localized "desktop only" note.
  */
@@ -37,6 +38,9 @@ import { atomTable, rangeAtomTable, type AtomBox, type RangeBox } from './atomBo
 import {
    compileWithQuarantine, type QuarantineHistory, type QuarantinedBlockReport, type QuarantinePanelWording,
 } from './quarantineCompile'
+import {
+   carriedQuarantine, carriedRawNodes, changedRawIds, isSameQuarantine, nextQuarantineCarry, NO_CARRIED_NODES, type QuarantineCarry,
+} from './quarantineCarry'
 import { collectImageDataUrls, isMissingAssetMessage, type AssetPathResolver } from './assetTable'
 import { nativeAssetTable, reregisterNativeAssets } from './nativeAssetTable'
 import { textLeafTable } from './textLeafTable'
@@ -402,7 +406,12 @@ let lastPrepared: { dataUrls: readonly string[]; assetPathFor: AssetPathResolver
 
 // The bundle the last compile started ahead of the render emitted, and what it emitted it from. The preview compile of
 // that same document object takes it as its first pass instead of emitting the whole document again.
-let lastAheadEmit: { document: TypstDocument; envelope: TypstEnvelope; dataUrls: readonly string[]; bundle: WrittenSource } | null = null
+let lastAheadEmit: {
+   document: TypstDocument; envelope: TypstEnvelope; dataUrls: readonly string[]; quarantine: ReadonlyMap<NodeId, QuarantinedNode>; bundle: WrittenSource
+} | null = null
+
+// The raw nodes the last compile of a tab held out, which the next compile of an edit there holds out from its first pass.
+let lastCarry: QuarantineCarry | null = null
 
 // The preview bundle emitted or patched last, which the next one is patched from, and the edit each patched bundle
 // made to the main source of the one before.
@@ -413,20 +422,24 @@ const mainEdits = new WeakMap<WrittenSource, MainEdit>()
 // differ.
 const CHECKS_PATCHES = import.meta.env.DEV
 
-/** The preview bundle of a document without quarantine, its images `dataUrls` named by `assetPathFor`: the bundle
- *  emitted last patched when the edit allows it (bundlePatch.ts), else emitted whole. Either way it becomes the bundle
- *  the next one is patched from. */
-function previewBundle(document: TypstDocument, envelope: TypstEnvelope, assetPathFor: AssetPathResolver, dataUrls: readonly string[]): WrittenSource {
+/** The preview bundle of a document with the stand-ins of `quarantine`, its images `dataUrls` named by
+ *  `assetPathFor`: the bundle emitted last patched when the edit allows it (bundlePatch.ts), else emitted whole.
+ *  Either way it becomes the bundle the next one is patched from. */
+function previewBundle(
+   document: TypstDocument, envelope: TypstEnvelope, assetPathFor: AssetPathResolver, dataUrls: readonly string[], quarantine: ReadonlyMap<NodeId, QuarantinedNode>,
+): WrittenSource {
    const base = lastPreviewBundle
-   if (base !== null && base.document === document && base.assetPathFor === assetPathFor && isSameEnvelope(base.envelope, envelope)) return base.bundle
-   const patched = base === null ? null : patchPreviewBundle(base, document, envelope, assetPathFor, dataUrls)
+   if (base !== null && base.document === document && base.assetPathFor === assetPathFor && isSameEnvelope(base.envelope, envelope) && isSameQuarantine(base.quarantine, quarantine)) {
+      return base.bundle
+   }
+   const patched = base === null ? null : patchPreviewBundle(base, document, envelope, assetPathFor, dataUrls, quarantine)
    let emitted: EmittedBundle
-   if (patched !== null && (!CHECKS_PATCHES || isSameBundle(patched.emitted.bundle, emitTypstDocument(document, envelope, previewEmitOptions(assetPathFor, new Map()))))) {
+   if (patched !== null && (!CHECKS_PATCHES || isSameBundle(patched.emitted.bundle, emitTypstDocument(document, envelope, previewEmitOptions(assetPathFor, quarantine))))) {
       emitted = patched.emitted
       mainEdits.set(emitted.bundle, patched.edit)
    } else {
       if (patched !== null) reportError('typst.compile.preview', new Error('a patched preview bundle differs from the whole emit'))
-      emitted = emitPreviewBundle(document, envelope, assetPathFor, dataUrls)
+      emitted = emitPreviewBundle(document, envelope, assetPathFor, dataUrls, quarantine)
    }
    lastPreviewBundle = emitted
    return emitted.bundle
@@ -441,8 +454,9 @@ const MAX_INVOKES = 3
  *  command. Off-desktop there is no compiler, so this returns the NOT_TAURI sentinel; a thrown invoke (a
  *  compiler crash, a missing command) is caught and surfaced as a failed result rather than rejecting. Nodes
  *  that fail on their own are quarantined and the rest compiles again (see compileWithQuarantine), with
- *  `history` supplying their stand-ins and `wording` their error panels' text. Identical compiles coalesce onto
- *  one invoke, so N render panes cost one compile per pass. Plain raster images are registered with the compiler
+ *  `history` supplying their stand-ins and `wording` their error panels' text; a compile answering an edit
+ *  (`history.isEditing`) holds the raw nodes the tab's last compile held out from its first pass. Identical
+ *  compiles coalesce onto one invoke, so N render panes cost one compile per pass. Plain raster images are registered with the compiler
  *  first and named by path in the source. `onInvokeStart` receives the stamp of each serving invoke (the shared
  *  one when the call coalesced), for the latency trace; `onEmit` receives the start and end time of each emission
  *  of the sources (one per quarantine pass), when given. A `priorityPage` comes back rendered with the result. A
@@ -495,20 +509,27 @@ async function runPreviewCompile(
       forgetCoalescedCompile(bundle)
       return compileBundleCoalesced(bundle, document, priorityPage, session, onInvokeStart)
    }
+   const isRawNode = (nodeId: NodeId): boolean => findNode(document, nodeId)?.node.kind === 'raw'
+   const carried = history.isEditing ? carriedRawNodes(lastCarry, documentKey, document) : NO_CARRIED_NODES
+   let finalQuarantine: ReadonlyMap<NodeId, QuarantinedNode> = new Map()
    const emit = (quarantine: ReadonlyMap<NodeId, QuarantinedNode>): WrittenSource => {
-      if (ahead !== null && quarantine.size === 0) return ahead.bundle
+      finalQuarantine = new Map(quarantine)
+      if (ahead !== null && isSameQuarantine(ahead.quarantine, quarantine)) return ahead.bundle
       const startedAtMs = onEmit === undefined ? 0 : performance.now()
-      const written = quarantine.size === 0 ? previewBundle(document, envelope, assetPathFor, dataUrls) : emitTypstDocument(document, envelope, previewEmitOptions(assetPathFor, quarantine))
+      // A quarantine of raw nodes alone is the one the next edit's first pass carries, so its bundle is the one to
+      // patch the next from; any other is emitted for this pass only.
+      const written = [...quarantine.keys()].every(isRawNode)
+         ? previewBundle(document, envelope, assetPathFor, dataUrls, quarantine)
+         : emitTypstDocument(document, envelope, previewEmitOptions(assetPathFor, quarantine))
       onEmit?.(startedAtMs, performance.now())
       return written
    }
-   const result = await compileWithQuarantine(
-      emit,
-      compile,
-      history,
-      wording,
-      nodeId => findNode(document, nodeId)?.node.kind === 'raw',
-   )
+   const result = await compileWithQuarantine(emit, compile, history, wording, {
+      isRawNode,
+      carried,
+      changedIds: () => changedRawIds(document, history.lastGoodNodes),
+   })
+   if (documentKey !== null) lastCarry = nextQuarantineCarry(documentKey, document, history, result, finalQuarantine)
    if (!result.ok) return result
    const pages = session?.pages ?? createPreviewPageStore()
    return { ...result, clickMap: placeInContainers(pages, result.clickMap, result.pages, document) }
@@ -527,22 +548,24 @@ export function compileTypstPreviewAhead(
    const prepared = lastPrepared
    const dataUrls = collectImageDataUrls(document)
    if (dataUrls.length !== prepared.dataUrls.length || dataUrls.some((dataUrl, index) => dataUrl !== prepared.dataUrls[index])) return false
+   // An ahead compile answers an edit: it holds out what the preview compile of that edit will.
+   const quarantine = carriedQuarantine(carriedRawNodes(lastCarry, currentSession?.documentKey ?? null, document))
    let bundle: WrittenSource
    const emitStartedAtMs = performance.now()
    try {
-      bundle = previewBundle(document, envelope, prepared.assetPathFor, dataUrls)
+      bundle = previewBundle(document, envelope, prepared.assetPathFor, dataUrls, quarantine)
    } catch {
       // The preview compile emits the same document and reports the failure.
       return false
    }
    const emitMs = performance.now() - emitStartedAtMs
-   lastAheadEmit = { document, envelope, dataUrls, bundle }
+   lastAheadEmit = { document, envelope, dataUrls, quarantine, bundle }
    aheadCompile = startNativeCompile(bundle, document, priorityPage, currentSession, { requestedAtMs, emitMs })
    return true
 }
 
 /** The emission of the last compile started ahead of the render, when it was made from this very document object
- *  with the same envelope: emitting is pure, so its bundle is what emitting again without quarantine would give. */
+ *  with the same envelope: emitting is pure, so its bundle is what emitting again with its quarantine would give. */
 function aheadEmitOf(document: TypstDocument, envelope: TypstEnvelope): typeof lastAheadEmit {
    const ahead = lastAheadEmit
    if (ahead === null || ahead.document !== document) return null

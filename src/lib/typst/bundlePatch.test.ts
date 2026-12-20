@@ -9,7 +9,8 @@ import { MAIN_FILE } from './sourceWriter'
 import { leafFieldKey } from './textLeafTable'
 import { utf8Length } from './tablePatch'
 import { buildBlanksDocument, cellsEnvelope, typingFixture, type TypingFixtureName } from './typingFixtures'
-import type { TypstDocument } from './model/types'
+import type { QuarantinedNode } from './emitBlock'
+import type { RawNode, TypstDocument } from './model/types'
 
 // A patched bundle must be the whole emit of its document, byte for byte and row for row of the source map. Each sweep
 // types into every text leaf the main source holds, the edit at the start, the middle and the end, with the characters
@@ -224,5 +225,29 @@ describe('a document emitted whole instead', () => {
 
    it('takes a base emitted without the emit cache', () => {
       expect(patchPreviewBundle({ ...base, flow: null }, typed, envelope, resolver, NO_IMAGES)).toBeNull()
+   })
+})
+
+describe('a bundle holding a raw node out', () => {
+   const { document: fixture, envelope } = typingFixture('memoir-20')
+   const raw: RawNode = { kind: 'raw', id: 'raw-broken', source: '#(1 +)' }
+   const document: TypstDocument = { ...fixture, flow: [...fixture.flow, raw] }
+   const paragraph = document.flow.find(node => node.kind === 'block' && node.type === 'p')
+   if (paragraph === undefined) throw new Error('a paragraph')
+   const typed = editText(document, { nodeId: paragraph.id, field: { kind: 'richText' }, splice: { offset: 3, deleteLength: 0, insert: 'x' } }).document
+   const stub = new Map<string, QuarantinedNode>([[raw.id, { kind: 'stub', heightPt: 48 }]])
+   const base = emitPreviewBundle(document, envelope, resolver, NO_IMAGES, stub)
+
+   it('patches a keystroke elsewhere into the whole emit with the same stand-in, its side file kept', () => {
+      const patched = patchPreviewBundle(base, typed, envelope, resolver, NO_IMAGES, new Map(stub))
+      if (patched === null) throw new Error('a patch')
+      const whole = emitTypstDocument(typed, envelope, { ...previewEmitOptions(resolver, stub), cache: false })
+      expect(isSameBundle(patched.emitted.bundle, whole)).toBe(true)
+      expect(patched.emitted.bundle.sideFiles.find(file => file.path === '/raw/raw-broken.typ')?.text).toContain('height: 48pt')
+   })
+
+   it('emits whole for another stand-in or none', () => {
+      expect(patchPreviewBundle(base, typed, envelope, resolver, NO_IMAGES)).toBeNull()
+      expect(patchPreviewBundle(base, typed, envelope, resolver, NO_IMAGES, new Map([[raw.id, { kind: 'stub', heightPt: 20 }]]))).toBeNull()
    })
 })
