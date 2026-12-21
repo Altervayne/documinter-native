@@ -87,6 +87,12 @@ describe('the label of a raw stub', () => {
       expect(buttonNamed('Go to error')).toBeDefined()
    })
 
+   it('shows the code-around sentence with no Replace when code on both sides keeps the break in place', () => {
+      draw({ raw: { ...PAGE_BREAK, detail: 'Move the code before or after the page break out of this block, then replace it with a Page break block.', canReplace: false } })
+      expect(container.textContent).toContain('Move the code before or after the page break out of this block')
+      expect(buttonNamed('Replace with Page break block')).toBeUndefined()
+   })
+
    it('names Pro as where the source is edited in Focused, on a tall stub and on a tab', () => {
       draw({ raw: { ...SYNTAX, isFocused: true } })
       expect(container.textContent).toBe('Raw Typst error - line 3: unclosed delimiterEdited in Pro density.Go to error')

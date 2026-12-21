@@ -15,8 +15,7 @@ import type { T } from '../i18n'
 // -- Utils Imports --
 import { findNode } from './model/nodeIndex'
 import { typstNodeLabel } from './nodeLabel'
-import { offersPageBreakReplace, rawStubViewOf, type RawQuarantineContext, type RawStubView } from './rawQuarantine'
-import { rawErrorSentence } from './rawPageEffects'
+import { offersPageBreakReplace, rawSentenceOf, rawStubViewOf, type RawQuarantineContext, type RawStubView } from './rawQuarantine'
 
 // #########
 // # TYPES #
@@ -39,12 +38,16 @@ export interface QuarantineSummary {
    raw?:      RawStubView
 }
 
-/** A block a good compile held out, as a raw node's source window reads it: its state and the line of its first
- *  error. */
+/** A block a good compile held out, as a raw node's source window reads it: its state, the line and the message of
+ *  its first error (the compiler's own words). */
 export interface QuarantineFact {
-   nodeId: string
-   state:  QuarantineState
-   line:   number | null
+   nodeId:    string
+   state:     QuarantineState
+   line:      number | null
+   column:    number | null
+   message:   string | null
+   /** It was held out with nothing to keep: no last good height, so a stub of the default height stands in. */
+   neverCompiled: boolean
 }
 
 // ###########
@@ -54,7 +57,26 @@ export interface QuarantineFact {
 /** The blocks a good compile held out, as facts. Empty for a failed compile or one that held nothing out. */
 export function quarantineFacts(result: TypstPreviewResult): QuarantineFact[] {
    if (!result.ok) return []
-   return (result.quarantined ?? []).map(report => ({ nodeId: report.blockId, state: report.state, line: report.diagnostics[0]?.blockLine ?? null }))
+   return (result.quarantined ?? []).map(report => ({
+      nodeId:  report.blockId,
+      state:   report.state,
+      line:    report.diagnostics[0]?.blockLine ?? null,
+      column:  report.diagnostics[0]?.column ?? null,
+      message: report.diagnostics[0]?.message ?? null,
+      neverCompiled: report.neverCompiled === true,
+   }))
+}
+
+/** The 0-based page each raw node of a good compile starts on, by node id, as its source window shows it. A raw
+ *  node the compile did not draw has no entry. */
+export function rawPageFacts(result: TypstPreviewResult, document: TypstDocument): Record<string, number> {
+   const pages: Record<string, number> = {}
+   if (!result.ok) return pages
+   for (const region of result.clickMap) {
+      if (findNode(document, region.id)?.node.kind !== 'raw') continue
+      pages[region.id] = Math.min(pages[region.id] ?? region.page, region.page)
+   }
+   return pages
 }
 
 /** The strip lines for one severity, in compiler order. */
@@ -75,7 +97,7 @@ export function quarantinedErrorLines(result: TypstPreviewResult, raw?: RawQuara
       .filter(report => report.state === 'error')
       .flatMap(report => report.diagnostics.map((diagnostic): DiagnosticLine => {
          if (raw === undefined || findNode(raw.document, report.blockId)?.node.kind !== 'raw') return { message: diagnostic.message, blockId: report.blockId }
-         const line: DiagnosticLine = { message: rawErrorSentence(diagnostic.message, raw.t), blockId: report.blockId }
+         const line: DiagnosticLine = { message: rawSentenceOf(raw, report.blockId, diagnostic.message), blockId: report.blockId }
          return offersPageBreakReplace(raw, report.blockId, diagnostic) ? { ...line, canReplacePageBreak: true } : line
       }))
 }

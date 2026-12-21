@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 
 import { flowDocument, leaf } from '../emitTestDocuments'
-import { canReplaceRawPageBreak, replaceRawPageBreak } from './rawOperations'
+import { canReplaceRawPageBreak, rawPageBreakRefusal, replaceRawPageBreak } from './rawOperations'
 import type { FlowNode, PlacedNode, TypstDocument } from './types'
 
 const placed: PlacedNode = {
@@ -86,5 +86,21 @@ describe('replaceRawPageBreak', () => {
 
    it('offers the action when the page would stay the same', () => {
       expect(canReplaceRawPageBreak(documentWith('#pagebreak()\n#rect()'), 'raw')).toBe(true)
+   })
+})
+
+describe('rawPageBreakRefusal', () => {
+   it('is null when the call can move out', () => {
+      expect(rawPageBreakRefusal(documentWith('#pagebreak()\n#rect()'), 'raw')).toBeNull()
+   })
+
+   it('names code on both sides of the call as the reason', () => {
+      expect(rawPageBreakRefusal(documentWith('#rect()\n#pagebreak()\n#circle()'), 'raw')).toBe('codeOnBothSides')
+   })
+
+   it('says other for any other refusal: a call with arguments, anchored items, a missing node', () => {
+      expect(rawPageBreakRefusal(documentWith('#pagebreak(weak: true)\n#rect()'), 'raw')).toBe('other')
+      expect(rawPageBreakRefusal(documentWith('#pagebreak()', [placed]), 'raw')).toBe('other')
+      expect(rawPageBreakRefusal(documentWith('#rect()'), 'nobody')).toBe('other')
    })
 })

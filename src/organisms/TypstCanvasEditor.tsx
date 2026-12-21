@@ -23,7 +23,7 @@ import type { PreviewStore } from '../lib/typst/cardPreview/previewWriter'
 
 // -- Lib / Context / Hook Imports --
 import { NOT_TAURI_SENTINEL } from '../lib/typst/compilePreview'
-import { diagnosticLines, errorStripOf, quarantineById, quarantineFacts } from '../lib/typst/blockDiagnostics'
+import { diagnosticLines, errorStripOf, quarantineById, quarantineFacts, rawPageFacts } from '../lib/typst/blockDiagnostics'
 import { createPageLoadScheduler } from '../lib/typst/pageLoadScheduler'
 import { createPageHostStore } from '../lib/typst/pageHosts'
 import { createPageFrameStore, type PageFrameFacts } from '../lib/typst/pageFrames'
@@ -284,6 +284,13 @@ export function TypstCanvasEditor({
       if (lastGoodResult !== null) editing.noteCanvasFacts({ quarantined: quarantineFacts(lastGoodResult) })
    })
    useEffect(() => { if (quarantineFactsKey !== null) noteQuarantine() }, [quarantineFactsKey])
+
+   // The page each raw node starts on, for the same window's meta row.
+   const rawPagesKey = lastGoodResult === null || lastGoodDocument === null ? null : JSON.stringify(rawPageFacts(lastGoodResult, lastGoodDocument))
+   const noteRawPages = useEffectEvent(() => {
+      if (lastGoodResult !== null && lastGoodDocument !== null) editing.noteCanvasFacts({ rawPages: rawPageFacts(lastGoodResult, lastGoodDocument) })
+   })
+   useEffect(() => { if (rawPagesKey !== null) noteRawPages() }, [rawPagesKey])
    const settledZoomPercent = useSettledNumber(shownZoomPercent ?? 0, LIFT_SETTLE_MS)
 
    // The page template of each shown page, and the template mode around the page.

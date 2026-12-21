@@ -42,6 +42,8 @@ export interface QuarantinedBlockReport {
    blockId:     string
    diagnostics: TypstDiagnostic[]
    state:       QuarantineState
+   /** Held out as a stub with no last good height to keep: it has never compiled. Absent otherwise. */
+   neverCompiled?: true
 }
 
 /** What the loop knows about the document's earlier compiles. */
@@ -142,7 +144,11 @@ export async function compileWithQuarantine(
 
       if (result.ok) {
          if (reports.size === 0) return result
-         return withTransfer({ ...result, timings, quarantined: [...reports.values()] })
+         const held = [...reports.values()].map((report): QuarantinedBlockReport => {
+            const standIn = quarantine.get(report.blockId)
+            return standIn?.kind === 'stub' && standIn.heightPt === undefined ? { ...report, neverCompiled: true } : report
+         })
+         return withTransfer({ ...result, timings, quarantined: held })
       }
 
       const placed = blockErrors(result, quarantine, raw.changedIds)

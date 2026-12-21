@@ -82,8 +82,21 @@ function type(value: string): void {
    })
 }
 
-function factsOf(quarantined: TypstCanvasFacts['quarantined']): TypstCanvasFacts {
-   return { pageMasterIds: [], warnOverflowCount: 0, columns: null, zoomPercent: null, quarantined }
+function factsOf(quarantined: TypstCanvasFacts['quarantined'], rawPages?: TypstCanvasFacts['rawPages']): TypstCanvasFacts {
+   return { pageMasterIds: [], warnOverflowCount: 0, columns: null, zoomPercent: null, quarantined, rawPages }
+}
+
+function stateRow(): HTMLElement {
+   const row = document.body.querySelector<HTMLElement>('[data-raw-state]')
+   if (row === null) throw new Error('no state row')
+   return row
+}
+
+/** Presses a key in the field and says whether the page let it act (default not prevented). */
+function press(init: KeyboardEventInit): boolean {
+   let notPrevented = true
+   act(() => { notPrevented = field().dispatchEvent(new KeyboardEvent('keydown', { bubbles: true, cancelable: true, ...init })) })
+   return notPrevented
 }
 
 function markedLines(): string[] {
@@ -184,9 +197,90 @@ describe('the raw source window', () => {
    })
 })
 
+describe('the meta row and the state row', () => {
+   const message = (text: string, column: number | null = null, neverCompiled = false) => ({ nodeId: RAW_ID, state: 'error' as const, line: 2, column, message: text, neverCompiled })
+
+   it('says the block compiles on its own, with the page it starts on', () => {
+      open('#a', factsOf([], { [RAW_ID]: 1 }))
+      expect(document.body.textContent).toContain(en.typstRawSourceMeta)
+      expect(document.body.querySelector('[data-raw-page]')?.textContent).toBe('Page 2')
+   })
+
+   it('shows no page while it is not known', () => {
+      open('#a', factsOf([]))
+      expect(document.body.querySelector('[data-raw-page]')).toBeNull()
+   })
+
+   it('reads pending before the first compile and for a pending block', () => {
+      open('#a', null)
+      expect(stateRow().dataset.rawState).toBe('pending')
+      expect(stateRow().textContent).toBe(en.typstRawStatePending)
+      facts = factsOf([{ nodeId: RAW_ID, state: 'pending', line: null, column: null, message: null, neverCompiled: false }])
+      render()
+      expect(stateRow().dataset.rawState).toBe('pending')
+   })
+
+   it('reads compiles for a block the compile did not hold out', () => {
+      open('#a', factsOf([]))
+      expect(stateRow().dataset.rawState).toBe('compiles')
+      expect(stateRow().textContent).toBe(en.typstRawStateCompiles)
+   })
+
+   it('reads the error with its line, in Typst\'s words', () => {
+      open('#a\n#b(', factsOf([message('unclosed delimiter')]))
+      expect(stateRow().dataset.rawState).toBe('error')
+      expect(stateRow().textContent).toContain('Line 2: unclosed delimiter')
+   })
+
+   it('adds the column when the diagnostic span gives one', () => {
+      open('#a\n#b(', factsOf([message('unclosed delimiter', 4)]))
+      expect(stateRow().textContent).toContain('Line 2, column 4: unclosed delimiter')
+   })
+
+   it('words the hold-out under the error: the last good height, or the default stub of a block that never compiled', () => {
+      open('#a\n#b(', factsOf([message('unclosed delimiter')]))
+      expect(stateRow().textContent).toContain(en.typstRawQuarantinedKept)
+      facts = factsOf([message('unclosed delimiter', null, true)])
+      render()
+      expect(stateRow().textContent).toContain(en.typstRawQuarantinedNever)
+      expect(stateRow().textContent).not.toContain(en.typstRawQuarantinedKept)
+   })
+
+   it('words a refused page break in the app\'s sentence', () => {
+      open('#a()\n#pagebreak()\n#b()', factsOf([message('pagebreaks are not allowed inside of containers')]))
+      expect(stateRow().textContent).toContain('Line 2: ' + en.typstRawPageBreakCodeAround)
+   })
+})
+
+describe('Tab in the field', () => {
+   it('types two spaces at the caret as one commit of the same burst, and stays in the field', () => {
+      open('ab')
+      field().setSelectionRange(1, 1)
+      expect(press({ key: 'Tab' })).toBe(false)
+      expect(field().value).toBe('a  b')
+      expect(sourceOf(current)).toBe('a  b')
+      expect(commits.map(commit => commit.kind)).toEqual([typstPropertyUndoKind(RAW_ID, 'source')])
+      expect(field().selectionStart).toBe(3)
+   })
+
+   it('replaces a selection', () => {
+      open('abc')
+      field().setSelectionRange(0, 2)
+      press({ key: 'Tab' })
+      expect(field().value).toBe('  c')
+   })
+
+   it('leaves Shift+Tab alone', () => {
+      open('ab')
+      expect(press({ key: 'Tab', shiftKey: true })).toBe(true)
+      expect(commits).toHaveLength(0)
+      expect(field().value).toBe('ab')
+   })
+})
+
 describe('the failing-line mark', () => {
    it('marks the line of a settled error in the gutter and behind the field', () => {
-      open('#a\n#b\n#c', factsOf([{ nodeId: RAW_ID, state: 'error', line: 2 }]))
+      open('#a\n#b\n#c', factsOf([{ nodeId: RAW_ID, state: 'error', line: 2, column: null, message: null, neverCompiled: false }]))
       expect(markedLines()).toEqual(['2'])
       expect(document.body.querySelector('[data-error-band]')).not.toBeNull()
    })
@@ -198,38 +292,38 @@ describe('the failing-line mark', () => {
    })
 
    it('ignores the error of another block', () => {
-      open('#a\n#b', factsOf([{ nodeId: 'other', state: 'error', line: 1 }]))
+      open('#a\n#b', factsOf([{ nodeId: 'other', state: 'error', line: 1, column: null, message: null, neverCompiled: false }]))
       expect(markedLines()).toEqual([])
    })
 
    it('keeps the mark where it was while the block is pending, and draws none of its own', () => {
-      open('#a\n#b\n#c', factsOf([{ nodeId: RAW_ID, state: 'error', line: 2 }]))
-      facts = factsOf([{ nodeId: RAW_ID, state: 'pending', line: 3 }])
+      open('#a\n#b\n#c', factsOf([{ nodeId: RAW_ID, state: 'error', line: 2, column: null, message: null, neverCompiled: false }]))
+      facts = factsOf([{ nodeId: RAW_ID, state: 'pending', line: 3, column: null, message: null, neverCompiled: false }])
       render()
       expect(markedLines()).toEqual(['2'])
    })
 
    it('opens with no mark while the first compile is still pending', () => {
-      open('#a\n#b', factsOf([{ nodeId: RAW_ID, state: 'pending', line: 2 }]))
+      open('#a\n#b', factsOf([{ nodeId: RAW_ID, state: 'pending', line: 2, column: null, message: null, neverCompiled: false }]))
       expect(markedLines()).toEqual([])
    })
 
    it('moves to the line of the next settled error', () => {
-      open('#a\n#b\n#c', factsOf([{ nodeId: RAW_ID, state: 'error', line: 1 }]))
-      facts = factsOf([{ nodeId: RAW_ID, state: 'error', line: 3 }])
+      open('#a\n#b\n#c', factsOf([{ nodeId: RAW_ID, state: 'error', line: 1, column: null, message: null, neverCompiled: false }]))
+      facts = factsOf([{ nodeId: RAW_ID, state: 'error', line: 3, column: null, message: null, neverCompiled: false }])
       render()
       expect(markedLines()).toEqual(['3'])
    })
 
    it('clears on a good compile', () => {
-      open('#a\n#b', factsOf([{ nodeId: RAW_ID, state: 'error', line: 2 }]))
+      open('#a\n#b', factsOf([{ nodeId: RAW_ID, state: 'error', line: 2, column: null, message: null, neverCompiled: false }]))
       facts = factsOf([])
       render()
       expect(markedLines()).toEqual([])
    })
 
    it('draws no mark past the last line of a source that shrank', () => {
-      open('#a\n#b\n#c', factsOf([{ nodeId: RAW_ID, state: 'error', line: 3 }]))
+      open('#a\n#b\n#c', factsOf([{ nodeId: RAW_ID, state: 'error', line: 3, column: null, message: null, neverCompiled: false }]))
       type('#a')
       expect(markedLines()).toEqual([])
    })

@@ -3,7 +3,7 @@
  */
 
 // -- Utils Imports --
-import { planPageBreakReplacement } from '../rawPageEffects'
+import { pageBreakPlanOf } from '../rawPageEffects'
 import { findNode } from './nodeIndex'
 import { insertNodes, removeNodes, updateNode } from './operations'
 import { anchoredIndicesIn } from './placedAnchors'
@@ -24,9 +24,9 @@ import type { BreakNode, NodeId, OperationResult, TypstDocument } from './types'
 export function replaceRawPageBreak(document: TypstDocument, id: NodeId, newId: () => NodeId): OperationResult {
    const location = findNode(document, id)
    if (location === null || location.node.kind !== 'raw') return { document, touched: [] }
-   const plan = planPageBreakReplacement(location.node.source)
+   const plan = pageBreakPlanOf(location.node.source)
    const list = resolveParent(document, location.parent)?.list
-   if (plan === null || list === undefined) return { document, touched: [] }
+   if (typeof plan === 'string' || list === undefined) return { document, touched: [] }
    const anchored = anchoredIndicesIn(list, location.index)
    if (plan.placement === 'only' && anchored.length > 0) return { document, touched: [] }
 
@@ -40,7 +40,15 @@ export function replaceRawPageBreak(document: TypstDocument, id: NodeId, newId: 
    return { document: removed.document, touched: [pageBreak.id, ...removed.touched] }
 }
 
+/** Why the page break call in a raw node cannot move out of it, null when it can: code on both sides of it, or any
+ *  other reason (no plain call, anchored items, a node outside the main flow). */
+export function rawPageBreakRefusal(document: TypstDocument, id: NodeId): 'codeOnBothSides' | 'other' | null {
+   const source = findNode(document, id)?.node
+   if (source?.kind === 'raw' && pageBreakPlanOf(source.source) === 'codeOnBothSides') return 'codeOnBothSides'
+   return replaceRawPageBreak(document, id, () => 'probe').touched.length > 0 ? null : 'other'
+}
+
 /** Whether the page break call in a raw node can move out of it without changing the page. */
 export function canReplaceRawPageBreak(document: TypstDocument, id: NodeId): boolean {
-   return replaceRawPageBreak(document, id, () => 'probe').touched.length > 0
+   return rawPageBreakRefusal(document, id) === null
 }

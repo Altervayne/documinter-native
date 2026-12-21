@@ -7,7 +7,7 @@
 // -- Utils Imports --
 import { densityOf } from './model/density'
 import { findNode } from './model/nodeIndex'
-import { canReplaceRawPageBreak } from './model/rawOperations'
+import { canReplaceRawPageBreak, rawPageBreakRefusal } from './model/rawOperations'
 import { rawErrorSentence, rawPageEffectOf } from './rawPageEffects'
 
 // -- Type Imports --
@@ -52,6 +52,15 @@ export function offersPageBreakReplace(context: RawQuarantineContext, nodeId: No
       && canReplaceRawPageBreak(context.document, nodeId)
 }
 
+/** The sentence for a raw node's error message. A refused page break that only code on both sides of it keeps in
+ *  place asks for that code to move out; Focused density shows no code, so it keeps the plain sentence. */
+export function rawSentenceOf(context: RawQuarantineContext, nodeId: NodeId, message: string): string {
+   const isBlockedByCode = rawPageEffectOf(message) === 'pageBreak'
+      && densityOf(context.document) !== 'focused'
+      && rawPageBreakRefusal(context.document, nodeId) === 'codeOnBothSides'
+   return rawErrorSentence(message, context.t, isBlockedByCode)
+}
+
 /** The stub label of a raw node's first error, or null when the node is not a raw node of the document. */
 export function rawStubViewOf(context: RawQuarantineContext, nodeId: NodeId, diagnostics: TypstDiagnostic[], firstPage: number): RawStubView | null {
    const node = findNode(context.document, nodeId)?.node
@@ -62,7 +71,7 @@ export function rawStubViewOf(context: RawQuarantineContext, nodeId: NodeId, dia
    const template = line === null ? t.typstQuarantineErrorTitleNoLine : t.typstQuarantineErrorTitle
    return {
       title:        template.replace('{type}', () => t.typstNodeRaw).replace('{line}', () => String(line)),
-      detail:       first === undefined ? '' : rawErrorSentence(first.message, t),
+      detail:       first === undefined ? '' : rawSentenceOf(context, nodeId, first.message),
       isPageEffect: first !== undefined && rawPageEffectOf(first.message) !== null,
       canReplace:   first !== undefined && offersPageBreakReplace(context, nodeId, first),
       isFocused:    densityOf(context.document) === 'focused',

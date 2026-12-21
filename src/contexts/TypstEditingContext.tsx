@@ -102,6 +102,8 @@ export interface TypstCanvasFacts {
    /** The blocks the last good compile held out, read by a raw node's source window for its failing-line mark
     *  (absent: none). */
    quarantined?:      readonly QuarantineFact[]
+   /** The 0-based page each raw node starts on, by node id, for the meta row of its source window (absent: none). */
+   rawPages?:         Readonly<Record<NodeId, number>>
    columns:           TypstColumnFacts | null
    zoomPercent:       number | null
 }

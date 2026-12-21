@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 
 import { translations } from '../i18n'
-import { planPageBreakReplacement, rawErrorSentence, rawPageEffectOf } from './rawPageEffects'
+import { pageBreakPlanOf, planPageBreakReplacement, rawErrorSentence, rawPageEffectOf } from './rawPageEffects'
 
 const en = translations.en
 const fr = translations.fr
@@ -30,9 +30,25 @@ describe('rawErrorSentence', () => {
       expect(rawErrorSentence(PAGE_SET_MESSAGE, fr)).toBe('Le format et les marges de la page appartiennent au modèle de page.')
    })
 
+   it('asks for the code around a page break to move out first when only that keeps the break in place', () => {
+      expect(rawErrorSentence(PAGE_BREAK_MESSAGE, en, true)).toBe('Move the code before or after the page break out of this block, then replace it with a Page break block.')
+      expect(rawErrorSentence(PAGE_BREAK_MESSAGE, fr, true)).toBe('Sortez de ce bloc le code placé avant ou après le saut de page, puis remplacez-le par un bloc Saut de page.')
+      expect(rawErrorSentence(PAGE_SET_MESSAGE, en, true)).toBe('Page size and margins belong to the page template.')
+      expect(rawErrorSentence('unclosed delimiter', en, true)).toBe('unclosed delimiter')
+   })
+
    it('falls back to Typst\'s own text for a message it does not know, never to nothing', () => {
       expect(rawErrorSentence('unclosed delimiter', en)).toBe('unclosed delimiter')
       expect(rawErrorSentence('a new refusal of a later Typst', fr)).toBe('a new refusal of a later Typst')
+   })
+})
+
+describe('pageBreakPlanOf', () => {
+   it('says why a source offers no replacement', () => {
+      expect(pageBreakPlanOf('#rect()\n#pagebreak()\n#circle()')).toBe('codeOnBothSides')
+      expect(pageBreakPlanOf('#pagebreak(weak: true)\n#rect()')).toBe('noCall')
+      expect(pageBreakPlanOf('#rect()')).toBe('noCall')
+      expect(pageBreakPlanOf('#pagebreak()\n#rect()')).toEqual({ placement: 'before', source: '#rect()' })
    })
 })
 

@@ -1,7 +1,7 @@
 import { describe, it, expect } from 'vitest'
 
 import {
-   diagnosticLines, errorStripOf, quarantineById, quarantineCounts, quarantinedErrorLines, quarantineFacts, quarantinePanelWording,
+   diagnosticLines, errorStripOf, quarantineById, quarantineCounts, quarantinedErrorLines, quarantineFacts, quarantinePanelWording, rawPageFacts,
 } from './blockDiagnostics'
 import type { TypstPageDescriptor, TypstPreviewResult } from './compilePreview'
 import { translations } from '../i18n'
@@ -71,14 +71,39 @@ describe('quarantineById', () => {
 describe('quarantineFacts', () => {
    it('folds each held-out block into its state and the line of its first error', () => {
       expect(quarantineFacts(quarantinedResult())).toEqual([
-         { nodeId: 'beta', state: 'error', line: 3 },
-         { nodeId: 'gamma', state: 'pending', line: null },
+         { nodeId: 'beta', state: 'error', line: 3, column: null, message: 'unclosed delimiter', neverCompiled: false },
+         { nodeId: 'gamma', state: 'pending', line: null, column: null, message: 'missing argument', neverCompiled: false },
       ])
+   })
+
+   it('carries the column of the first error and whether the block never compiled', () => {
+      const result: TypstPreviewResult = {
+         ok: true, pages: [PAGE], errors: [], warnings: [], clickMap: [],
+         quarantined: [{ blockId: 'raw', state: 'error', neverCompiled: true, diagnostics: [{ message: 'x', severity: 'error', blockId: 'raw', blockLine: 2, column: 5 }] }],
+      }
+      expect(quarantineFacts(result)).toEqual([{ nodeId: 'raw', state: 'error', line: 2, column: 5, message: 'x', neverCompiled: true }])
    })
 
    it('is empty for a failed compile and a clean one', () => {
       expect(quarantineFacts(failedResult({ quarantined: quarantinedResult().quarantined }))).toEqual([])
       expect(quarantineFacts({ ok: true, pages: [PAGE], errors: [], warnings: [], clickMap: [] })).toEqual([])
+   })
+})
+
+describe('rawPageFacts', () => {
+   const document = flowDocument([leaf('head', 'p', { richText: [{ text: 'Before' }] }), { kind: 'raw', id: 'raw', source: '#rect()' }])
+   const REGION = { x: 0, y: 0, width: 100, height: 40 }
+
+   it('gives the first page each raw node is drawn on, and none for another kind', () => {
+      const result: TypstPreviewResult = {
+         ok: true, pages: [PAGE, PAGE], errors: [], warnings: [],
+         clickMap: [{ id: 'head', page: 0, ...REGION }, { id: 'raw', page: 1, ...REGION }, { id: 'raw', page: 0, ...REGION }],
+      }
+      expect(rawPageFacts(result, document)).toEqual({ raw: 0 })
+   })
+
+   it('is empty for a failed compile', () => {
+      expect(rawPageFacts(failedResult({ clickMap: [{ id: 'raw', page: 0, ...REGION }] }), document)).toEqual({})
    })
 })
 
@@ -168,9 +193,17 @@ describe('a quarantined raw node', () => {
       expect(view).toMatchObject({ detail: 'Page breaks belong to the flow: use a Page break block.', isPageEffect: true, canReplace: true })
    })
 
-   it('offers no Replace with code on both sides, and says the same sentence', () => {
+   it('offers no Replace with code on both sides, and asks for that code to move out', () => {
       const view = quarantineById(rawResult(PAGE_BREAK), { document: documentOf('#a()\n#pagebreak()\n#b()', 'pro'), t: translations.en }).get('raw')?.raw
-      expect(view).toMatchObject({ detail: 'Page breaks belong to the flow: use a Page break block.', canReplace: false })
+      expect(view).toMatchObject({ detail: 'Move the code before or after the page break out of this block, then replace it with a Page break block.', canReplace: false })
+   })
+
+   it('keeps the plain sentence for every other refusal: Focused density, a call with arguments, a block with anchored items', () => {
+      const plain = 'Page breaks belong to the flow: use a Page break block.'
+      const read = (source: string, density: 'focused' | 'pro') =>
+         quarantineById(rawResult(PAGE_BREAK), { document: documentOf(source, density), t: translations.en }).get('raw')?.raw
+      expect(read('#a()\n#pagebreak()\n#b()', 'focused')?.detail).toBe(plain)
+      expect(read('#a()\n#pagebreak(weak: true)\n#b()', 'pro')?.detail).toBe(plain)
    })
 
    it('offers no Replace in Focused density, which shows no code, and says so', () => {
@@ -192,7 +225,7 @@ describe('a quarantined raw node', () => {
       const strip = errorStripOf(rawResult(PAGE_BREAK), t, documentOf('#pagebreak()\n#rect()', 'pro'))
       expect(strip?.lines).toEqual([{ message: 'Page breaks belong to the flow: use a Page break block.', blockId: 'raw', canReplacePageBreak: true }])
       expect(errorStripOf(rawResult(PAGE_BREAK), t, documentOf('#a()\n#pagebreak()\n#b()', 'pro'))?.lines)
-         .toEqual([{ message: 'Page breaks belong to the flow: use a Page break block.', blockId: 'raw' }])
+         .toEqual([{ message: 'Move the code before or after the page break out of this block, then replace it with a Page break block.', blockId: 'raw' }])
       expect(errorStripOf(rawResult('unclosed delimiter'), t, documentOf('#rect(', 'pro'))?.lines).toEqual([{ message: 'unclosed delimiter', blockId: 'raw' }])
       expect(errorStripOf(rawResult(PAGE_BREAK), t)?.lines).toEqual([{ message: PAGE_BREAK, blockId: 'raw' }])
    })

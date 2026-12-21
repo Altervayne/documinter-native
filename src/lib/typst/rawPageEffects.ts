@@ -14,6 +14,9 @@ import type { T } from '../i18n'
 
 export type RawPageEffect = 'pageBreak' | 'pageSet'
 
+/** Why no Page break block can take a call out of a source: no plain call to take, or code on both sides of it. */
+export type PageBreakPlanRefusal = 'noCall' | 'codeOnBothSides'
+
 /** Where a Page break block goes against the raw block, and the source the raw block keeps. `only` replaces the
  *  block: the source held nothing but the call. */
 export interface PageBreakSplit {
@@ -47,10 +50,11 @@ export function rawPageEffectOf(message: string): RawPageEffect | null {
    return null
 }
 
-/** The sentence shown for a raw node's error: the app's own for a page effect, else Typst's message as it is. */
-export function rawErrorSentence(message: string, t: T): string {
+/** The sentence shown for a raw node's error: the app's own for a page effect, else Typst's message as it is. A
+ *  page break held in place only by code on both sides of it asks for that code to move out first. */
+export function rawErrorSentence(message: string, t: T, isBlockedByCode = false): string {
    switch (rawPageEffectOf(message)) {
-      case 'pageBreak': return t.typstRawPageBreakRefused
+      case 'pageBreak': return isBlockedByCode ? t.typstRawPageBreakCodeAround : t.typstRawPageBreakRefused
       case 'pageSet':   return t.typstRawPageSetRefused
       case null:        return message
    }
@@ -75,12 +79,13 @@ function cutCall(source: string, start: number, length: number): string {
 
 /** Where a Page break block can stand so the page stays as the source printed it: before the raw block when only
  *  blank text or comments precede the first call, after it when only blank text follows the last, in place of it
- *  when the source is the call alone. Null when code sits on both sides, or no plain call is found: nothing
- *  moves, so nothing is offered. Only the one call that qualifies is cut; another is refused on the next pass. */
-export function planPageBreakReplacement(source: string): PageBreakSplit | null {
+ *  when the source is the call alone. Otherwise why none: code sits on both sides, or no plain call is found, so
+ *  nothing moves and nothing is offered. Only the one call that qualifies is cut; another is refused on the next
+ *  pass. */
+export function pageBreakPlanOf(source: string): PageBreakSplit | PageBreakPlanRefusal {
    const masked = withoutComments(source)
    const calls = [...masked.matchAll(PAGE_BREAK_CALL)]
-   if (calls.length === 0) return null
+   if (calls.length === 0) return 'noCall'
    const first = calls[0]
    const last = calls[calls.length - 1]
    if (masked.slice(0, first.index).trim() === '') {
@@ -90,5 +95,11 @@ export function planPageBreakReplacement(source: string): PageBreakSplit | null 
    if (masked.slice(last.index + last[0].length).trim() === '') {
       return { placement: 'after', source: cutCall(source, last.index, last[0].length) }
    }
-   return null
+   return 'codeOnBothSides'
+}
+
+/** The split of a refused page break out of the source, null when none is offered. */
+export function planPageBreakReplacement(source: string): PageBreakSplit | null {
+   const plan = pageBreakPlanOf(source)
+   return typeof plan === 'string' ? null : plan
 }
