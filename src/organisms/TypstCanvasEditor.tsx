@@ -92,6 +92,7 @@ import { historyCaretOf, liveFieldOf, resolvedCaretState, useTypstTextEditing } 
 import { useTypstTextFormat } from '../hooks/useTypstTextFormat'
 import { turnedCaretOf, turnLeafInto, type TurnIntoKind } from '../lib/typst/model/turnInto'
 import { TYPST_STRUCTURE_UNDO_KIND } from '../lib/typst/model/undoKinds'
+import { replaceRawPageBreak } from '../lib/typst/model/rawOperations'
 import { endFieldOf } from '../lib/typst/typableFields'
 import { useTypstEcho } from './TypstEcho/useTypstEcho'
 import { useTypstSelectionPicker } from '../hooks/useTypstSelectionPicker'
@@ -184,6 +185,7 @@ interface CanvasPageEvents {
    pressText:           (regionId: string, copy: CopyTrail | null, event: MouseEvent<HTMLElement>) => boolean
    resizeWidth:         (page: number, percent: number, outline: PageRect) => void
    goToError:           (nodeId: NodeId) => void
+   replacePageBreak:    (nodeId: NodeId) => void
    retargetContextMenu: (target: Element, event: MouseEvent<HTMLElement>) => void
    pressGuide:          (masterId: string, line: GuideLineView, event: PointerEvent<HTMLElement>) => void
    doubleClickGuide:    (masterId: string, line: GuideLineView) => void
@@ -518,8 +520,15 @@ export function TypstCanvasEditor({
       if (masterId !== null && !canEditContent(typst, nodeId, mode)) editing.enterTemplate(masterId, nodeId)
       else editing.select(nodeId)
       if (scroller && region !== null) scrollToCenterWithin(scroller, region, { horizontal: true })
+      // Focused shows no code: a raw node is selected, its error stays in the strip, and no window opens.
+      if (findNode(typst, nodeId)?.node.kind === 'raw' && densityOf(typst) === 'focused') return
       const anchor = region?.getBoundingClientRect() ?? scroller?.getBoundingClientRect() ?? new DOMRect()
       openEditor(nodeId, anchor, quarantineById(lastGoodResult).get(nodeId)?.blockLine ?? null)
+   }
+
+   // The refused page break moves out of a raw node into a Page break block: one undo step.
+   function handleReplacePageBreak(nodeId: NodeId): void {
+      editing.commit(TYPST_STRUCTURE_UNDO_KIND, document => replaceRawPageBreak(document, nodeId, () => crypto.randomUUID()), { coalesce: false })
    }
 
    // A Go to error asked from outside the page (the export question) runs here, where the regions are, once
@@ -541,10 +550,10 @@ export function TypstCanvasEditor({
       ? t.typstTableLinesCompiling.replace('{page}', String(tablePage + 1))
       : null
 
-   const errorStrip   = result !== null && !isDesktopOnly ? errorStripOf(result, t) : null
+   const errorStrip   = result !== null && !isDesktopOnly ? errorStripOf(result, t, typst) : null
    const warningLines = result !== null && !isDesktopOnly && result.warnings.length > 0 ? diagnosticLines(result, 'warning') : null
    // Frames follow the compile the pages come from, so each one sits over the stand-in it was compiled with.
-   const quarantine   = quarantineById(lastGoodResult)
+   const quarantine   = quarantineById(lastGoodResult, { document: typst, t })
    const breakMarkers = lastGoodResult === null || mode === 'template' ? [] : pageBreakMarkers(typst, lastGoodResult.clickMap, lastGoodResult.pages)
    // Regions stack in the page's paint order, so the one drawn on top takes the click.
    const stackedRegions = lastGoodResult === null ? [] : stackRegions(lastGoodDocument ?? typst, lastGoodResult.clickMap, selectedId)
@@ -743,6 +752,7 @@ export function TypstCanvasEditor({
       pressText:           text.pressText,
       resizeWidth:         handleResizeWidth,
       goToError:           handleGoToError,
+      replacePageBreak:    handleReplacePageBreak,
       retargetContextMenu: canvasMenu.handleContextMenuOn,
       pressGuide:          (masterId, line, event) => guideDrag.beginFromGuide({ masterId, guideId: line.id }, line.axis, event),
       doubleClickGuide:    (masterId, line) => {
@@ -881,7 +891,7 @@ export function TypstCanvasEditor({
                      <div className="flex flex-col items-center gap-8" style={{ minWidth: zoom.columnMinWidth }}>
                         {(errorStrip !== null || warningLines !== null) && (
                            <div className="flex w-full max-w-[760px] flex-col gap-2">
-                              {errorStrip !== null && <TypstDiagnosticsStrip tone="error" title={errorStrip.title} lines={errorStrip.lines} onGoToError={handleGoToError} />}
+                              {errorStrip !== null && <TypstDiagnosticsStrip tone="error" title={errorStrip.title} lines={errorStrip.lines} onGoToError={handleGoToError} onReplacePageBreak={handleReplacePageBreak} />}
                               {warningLines !== null && <TypstDiagnosticsStrip tone="warning" title={t.typstPreviewWarnings} lines={warningLines} />}
                            </div>
                         )}
@@ -1051,6 +1061,7 @@ export function TypstCanvasEditor({
                                  heldMarks={heldMarks}
                                  quarantine={quarantine}
                                  onGoToError={nodeId => drawnPageElements.events().goToError(nodeId)}
+                                 onReplacePageBreak={nodeId => drawnPageElements.events().replacePageBreak(nodeId)}
                                  overlay={(scale, hoveredId) => (
                                     <>
                                        {cellBox !== null && (
@@ -1124,7 +1135,7 @@ export function TypstCanvasEditor({
                      </div>
                   ) : errorStrip !== null ? (
                      <div className="flex flex-col gap-2">
-                        <TypstDiagnosticsStrip tone="error" title={errorStrip.title} lines={errorStrip.lines} onGoToError={handleGoToError} />
+                        <TypstDiagnosticsStrip tone="error" title={errorStrip.title} lines={errorStrip.lines} onGoToError={handleGoToError} onReplacePageBreak={handleReplacePageBreak} />
                      </div>
                   ) : (
                      <EmptyNote icon={<ScanEye size={20} className="text-muted" />} text={t.typstPreviewEmpty} />

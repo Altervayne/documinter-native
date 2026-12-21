@@ -1,4 +1,5 @@
 // -- Type Imports --
+import type { RawStubView } from '../lib/typst/rawQuarantine'
 import type { QuarantineState } from '../lib/typst/quarantineCompile'
 
 // -- Icon Imports --
@@ -6,6 +7,7 @@ import { ArrowRight, CircleDot } from 'lucide-react'
 
 // -- Component Imports --
 import { Button } from '../atoms/Button'
+import { TypstRawStubChrome } from './TypstRawStubChrome'
 
 // -- Context Imports --
 import { useLang } from '../contexts/LangContext'
@@ -28,14 +30,24 @@ interface TypstQuarantineFrameProps {
    box:         { left: number; top: number; width: number; height: number }
    state:       QuarantineState
    onGoToError: () => void
+   /** A raw node in error: its stub's label, drawn in place of the error panel's button. */
+   raw?:        RawStubView
+   /** The page the region is on, which tells a stub's first piece from its continuation. */
+   pageIndex?:  number
+   onReplacePageBreak?: () => void
 }
 
 /** The chrome over a quarantined block's region. An error is drawn by Typst itself as a panel in the flow, so
- *  it only gets a "Go to error" button in its top-right corner, on the panel's title line; a pending block
- *  keeps its last good render under a dashed yellow outline and a "Pending" tag. Only the button takes
- *  clicks; everything else falls through to the region below. */
-export function TypstQuarantineFrame({ box, state, onGoToError }: TypstQuarantineFrameProps) {
+ *  it only gets a "Go to error" button in its top-right corner, on the panel's title line, except a raw
+ *  node's, an empty stub whose error is drawn here (TypstRawStubChrome); a pending block keeps its last good
+ *  render under a dashed yellow outline and a "Pending" tag. Only the button takes clicks; everything else
+ *  falls through to the region below. */
+export function TypstQuarantineFrame({ box, state, onGoToError, raw, pageIndex = 0, onReplacePageBreak }: TypstQuarantineFrameProps) {
    const { t } = useLang()
+
+   if (state === 'error' && raw !== undefined) {
+      return <TypstRawStubChrome box={box} raw={raw} pageIndex={pageIndex} onGoToError={onGoToError} onReplacePageBreak={onReplacePageBreak} />
+   }
 
    if (state === 'error') {
       return (

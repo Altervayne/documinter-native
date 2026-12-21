@@ -122,3 +122,64 @@ describe('quarantinePanelWording', () => {
       expect(wording.moreErrors(2)).toBe('+2 de plus')
    })
 })
+
+// A raw node in error is a stub with its label in chrome: the label's words, the strip's sentence and the
+// Replace action all come from the same reading of the compile and the document.
+describe('a quarantined raw node', () => {
+   const PAGE_BREAK = 'pagebreaks are not allowed inside of containers'
+   const REGION = { page: 1, x: 0, y: 0, width: 100, height: 40 }
+
+   function rawResult(message: string, blockLine: number | null = 3): TypstPreviewResult {
+      return {
+         ok: true, pages: [PAGE, PAGE], errors: [], warnings: [],
+         clickMap: [{ id: 'raw', ...REGION }, { id: 'raw', ...REGION, page: 2 }],
+         quarantined: [{ blockId: 'raw', state: 'error', diagnostics: [{ message, severity: 'error', blockId: 'raw', blockLine }] }],
+      }
+   }
+
+   function documentOf(source: string, density?: 'focused' | 'pro') {
+      const document = flowDocument([leaf('head', 'p', { richText: [{ text: 'Before' }] }), { kind: 'raw', id: 'raw', source }])
+      return density === undefined ? document : { ...document, density }
+   }
+
+   it('reads its label: the line, the compiler\'s words, and the first page it is drawn on', () => {
+      const context = { document: documentOf('#rect(', 'pro'), t: translations.en }
+      expect(quarantineById(rawResult('unclosed delimiter'), context).get('raw')?.raw).toEqual({
+         title: 'Raw Typst error - line 3', detail: 'unclosed delimiter', isPageEffect: false, canReplace: false, isFocused: false, firstPage: 1,
+      })
+   })
+
+   it('words a refused page break in the app\'s sentence and offers Replace when the page stays the same', () => {
+      const view = quarantineById(rawResult(PAGE_BREAK), { document: documentOf('#pagebreak()\n#rect()', 'pro'), t: translations.en }).get('raw')?.raw
+      expect(view).toMatchObject({ detail: 'Page breaks belong to the flow: use a Page break block.', isPageEffect: true, canReplace: true })
+   })
+
+   it('offers no Replace with code on both sides, and says the same sentence', () => {
+      const view = quarantineById(rawResult(PAGE_BREAK), { document: documentOf('#a()\n#pagebreak()\n#b()', 'pro'), t: translations.en }).get('raw')?.raw
+      expect(view).toMatchObject({ detail: 'Page breaks belong to the flow: use a Page break block.', canReplace: false })
+   })
+
+   it('offers no Replace in Focused density, which shows no code, and says so', () => {
+      const view = quarantineById(rawResult(PAGE_BREAK), { document: documentOf('#pagebreak()\n#rect()', 'focused'), t: translations.en }).get('raw')?.raw
+      expect(view).toMatchObject({ canReplace: false, isFocused: true })
+   })
+
+   it('has no view for a pending raw node, another node kind, or a call with no document', () => {
+      const context = { document: documentOf('#rect(', 'pro'), t: translations.en }
+      const pending: TypstPreviewResult = { ...rawResult('x'), quarantined: [{ blockId: 'raw', state: 'pending', diagnostics: [] }] }
+      expect(quarantineById(pending, context).get('raw')?.raw).toBeUndefined()
+      expect(quarantineById(rawResult('x')).get('raw')?.raw).toBeUndefined()
+      const other: TypstPreviewResult = { ...rawResult('x'), quarantined: [{ blockId: 'head', state: 'error', diagnostics: [] }], clickMap: [{ id: 'head', ...REGION }] }
+      expect(quarantineById(other, context).get('head')?.raw).toBeUndefined()
+   })
+
+   it('lists its page break in the strip in the app\'s sentence with the Replace action, and others as they are', () => {
+      const t = translations.en
+      const strip = errorStripOf(rawResult(PAGE_BREAK), t, documentOf('#pagebreak()\n#rect()', 'pro'))
+      expect(strip?.lines).toEqual([{ message: 'Page breaks belong to the flow: use a Page break block.', blockId: 'raw', canReplacePageBreak: true }])
+      expect(errorStripOf(rawResult(PAGE_BREAK), t, documentOf('#a()\n#pagebreak()\n#b()', 'pro'))?.lines)
+         .toEqual([{ message: 'Page breaks belong to the flow: use a Page break block.', blockId: 'raw' }])
+      expect(errorStripOf(rawResult('unclosed delimiter'), t, documentOf('#rect(', 'pro'))?.lines).toEqual([{ message: 'unclosed delimiter', blockId: 'raw' }])
+      expect(errorStripOf(rawResult(PAGE_BREAK), t)?.lines).toEqual([{ message: PAGE_BREAK, blockId: 'raw' }])
+   })
+})

@@ -27,6 +27,13 @@ describe('the block catalog', () => {
       expect(kinds(filterCatalog({ density: 'pro', category: 'all', query: '' }, en))).toContain('raw')
    })
 
+   it('never offers the Raw Typst card at Focused or Standard', () => {
+      for (const density of ['focused', 'standard'] as const) {
+         expect(kinds(filterCatalog({ density, category: 'all', query: 'raw' }, en))).not.toContain('raw')
+         expect(kinds(filterCatalog({ density, category: 'advanced', query: '' }, en))).not.toContain('raw')
+      }
+   })
+
    it('offers the everyday blocks alone at the Focused density', () => {
       expect(kinds(filterCatalog({ density: 'focused', category: 'all', query: '' }, en)))
          .toEqual(['paragraph', 'heading', 'quote', 'callout', 'list', 'checklist', 'image', 'table'])
@@ -148,6 +155,7 @@ describe('what each density level offers', () => {
       expect(isOfferedAt('paragraph', 'focused')).toBe(true)
       expect(isOfferedAt('slot', 'focused')).toBe(false)
       expect(isOfferedAt('slot', 'standard')).toBe(true)
+      expect(isOfferedAt('raw', 'focused')).toBe(false)
       expect(isOfferedAt('raw', 'standard')).toBe(false)
       expect(isOfferedAt('raw', 'pro')).toBe(true)
    })

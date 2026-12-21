@@ -15,15 +15,19 @@ import type { T } from '../i18n'
 // -- Utils Imports --
 import { findNode } from './model/nodeIndex'
 import { typstNodeLabel } from './nodeLabel'
+import { offersPageBreakReplace, rawStubViewOf, type RawQuarantineContext, type RawStubView } from './rawQuarantine'
+import { rawErrorSentence } from './rawPageEffects'
 
 // #########
 // # TYPES #
 // #########
 
-/** One strip line: the message, and the bare block id it points into (null at document level). */
+/** One strip line: the message, and the bare block id it points into (null at document level). A raw node's page
+ *  break the page can do without carries the action that moves it into a Page break block. */
 export interface DiagnosticLine {
-   message: string
-   blockId: string | null
+   message:             string
+   blockId:             string | null
+   canReplacePageBreak?: boolean
 }
 
 /** A quarantined block folded for its frame: its state, and the block-relative line of its first error when
@@ -31,6 +35,8 @@ export interface DiagnosticLine {
 export interface QuarantineSummary {
    state:     QuarantineState
    blockLine: number | null
+   /** A raw node in error: what its stub's label says. Absent for any other node and for a pending one. */
+   raw?:      RawStubView
 }
 
 // ###########
@@ -50,18 +56,28 @@ export function diagnosticLines(result: TypstPreviewResult, severity: 'error' | 
 
 /** The strip lines for the blocks a good compile quarantined as errors. Pending blocks are left out: they are
  *  still being typed. */
-export function quarantinedErrorLines(result: TypstPreviewResult): DiagnosticLine[] {
+export function quarantinedErrorLines(result: TypstPreviewResult, raw?: RawQuarantineContext): DiagnosticLine[] {
    return (result.quarantined ?? [])
       .filter(report => report.state === 'error')
-      .flatMap(report => report.diagnostics.map(diagnostic => ({ message: diagnostic.message, blockId: report.blockId })))
+      .flatMap(report => report.diagnostics.map((diagnostic): DiagnosticLine => {
+         if (raw === undefined || findNode(raw.document, report.blockId)?.node.kind !== 'raw') return { message: diagnostic.message, blockId: report.blockId }
+         const line: DiagnosticLine = { message: rawErrorSentence(diagnostic.message, raw.t), blockId: report.blockId }
+         return offersPageBreakReplace(raw, report.blockId, diagnostic) ? { ...line, canReplacePageBreak: true } : line
+      }))
 }
 
-/** A good compile's quarantined blocks by id. Empty for a failed compile or one that quarantined nothing. */
-export function quarantineById(result: TypstPreviewResult | null): ReadonlyMap<string, QuarantineSummary> {
+/** A good compile's quarantined blocks by id. Empty for a failed compile or one that quarantined nothing. With the
+ *  document a result was compiled from, a raw node in error carries the label its stub shows. */
+export function quarantineById(result: TypstPreviewResult | null, raw?: RawQuarantineContext): ReadonlyMap<string, QuarantineSummary> {
    const summaries = new Map<string, QuarantineSummary>()
    if (result === null || !result.ok) return summaries
    for (const report of result.quarantined ?? []) {
-      summaries.set(report.blockId, { state: report.state, blockLine: report.diagnostics[0]?.blockLine ?? null })
+      const summary: QuarantineSummary = { state: report.state, blockLine: report.diagnostics[0]?.blockLine ?? null }
+      const firstPage = Math.min(...result.clickMap.filter(region => region.id === report.blockId).map(region => region.page))
+      const stub = raw === undefined || report.state !== 'error' || !Number.isFinite(firstPage)
+         ? null
+         : rawStubViewOf(raw, report.blockId, report.diagnostics, firstPage)
+      summaries.set(report.blockId, stub === null ? summary : { ...summary, raw: stub })
    }
    return summaries
 }
@@ -84,9 +100,9 @@ export function quarantinePanelWording(document: TypstDocument, t: T): Quarantin
 
 /** The error strip for the newest compile: a failure lists its errors, a good compile the errors of the blocks
  *  it quarantined under a count title. Null when there is nothing to list. */
-export function errorStripOf(result: TypstPreviewResult, t: T): { title: string; lines: DiagnosticLine[] } | null {
+export function errorStripOf(result: TypstPreviewResult, t: T, document?: TypstDocument): { title: string; lines: DiagnosticLine[] } | null {
    if (!result.ok) return { title: t.typstPreviewErrors, lines: diagnosticLines(result, 'error') }
-   const lines = quarantinedErrorLines(result)
+   const lines = quarantinedErrorLines(result, document === undefined ? undefined : { document, t })
    if (lines.length === 0) return null
    return {
       title: blockCountLabel(quarantineCounts(result).error, t.typstBlocksQuarantinedOne, t.typstBlocksQuarantinedMany),

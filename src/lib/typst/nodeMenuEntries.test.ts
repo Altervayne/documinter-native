@@ -292,6 +292,12 @@ describe('a node menu per target', () => {
       ])
    })
 
+   it('gives a raw block no Edit source in Focused density, which shows no code', () => {
+      const focused = { ...guide(), density: 'focused' as const }
+      expect(lines(menu('raw', { document: focused }).entries)).not.toContain('Edit source')
+      expect(lines(menu('raw', { document: { ...guide(), density: 'pro' } }).entries)).toContain('Edit source')
+   })
+
    it('gives a table Edit lines under Rows and columns', () => {
       expect(lines(menu('table').entries)).toEqual([
          'title Table', ...CLIP, 'Edit in window', ...VERBS, '---', '# Rows and columns', 'Edit lines', '---', '# Layout', 'Place an item here', ...TAIL,

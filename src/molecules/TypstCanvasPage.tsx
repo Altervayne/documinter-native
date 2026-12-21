@@ -103,6 +103,8 @@ interface TypstCanvasPageProps {
    /** The shown compile's quarantined nodes by node id, framed over their regions. */
    quarantine:       ReadonlyMap<string, QuarantineSummary>
    onGoToError:      (nodeId: string) => void
+   /** Moves a raw node's refused page break into a Page break block. */
+   onReplacePageBreak?: (nodeId: string) => void
    /** Chrome drawn over the page at its pt->px scale (the data underline, the rule indicators), told which
     *  region the pointer is over. */
    overlay?:         (scale: number, hoveredId: string | null) => ReactNode
@@ -225,7 +227,7 @@ function markLookOf(shape: HeldMarkShape, scale: number): PageMarkLook | null {
  *  the render carrying it lands. */
 export function TypstCanvasPage({
    pageIndex, masterId, page, scale, regions, breakMarkers, selectedId, selectedCopy = null, isRingHidden = false, isTyping = false, onTextPress, isTextRegion, previewId = null, onSelect, onEdit, onRegionPointerDown, toolbar, selectedWidth,
-   onResizeWidth, snapping, toolbarClearance, toolbarClearanceBelow = 0, placedChrome, columnChrome, linesChrome, penChrome, isVectorRegion, heldMarks, quarantine, onGoToError, overlay, underlay, toneOf,
+   onResizeWidth, snapping, toolbarClearance, toolbarClearanceBelow = 0, placedChrome, columnChrome, linesChrome, penChrome, isVectorRegion, heldMarks, quarantine, onGoToError, onReplacePageBreak, overlay, underlay, toneOf,
    refusedId = null, selectionChrome = 'shown', pageFill = 'transparent', guides, candidates, onRetargetedContextMenu,
 }: TypstCanvasPageProps) {
    const wrapperRef = usePageFrameRef()
@@ -433,6 +435,9 @@ export function TypstCanvasPage({
                   box={paddedRegionBox(region, scale)}
                   state={summary.state}
                   onGoToError={() => onGoToError(nodeId)}
+                  raw={summary.raw}
+                  pageIndex={pageIndex}
+                  onReplacePageBreak={onReplacePageBreak === undefined ? undefined : () => onReplacePageBreak(nodeId)}
                />
             )
          })}
