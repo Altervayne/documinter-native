@@ -102,6 +102,7 @@ const NO_FACTS: TypstCanvasFacts = { pageMasterIds: [], warnOverflowCount: 0, to
 function sameFacts(first: TypstCanvasFacts | null, second: TypstCanvasFacts): boolean {
    return first !== null && first.warnOverflowCount === second.warnOverflowCount
       && JSON.stringify(first.tooTallCopies ?? []) === JSON.stringify(second.tooTallCopies ?? [])
+      && JSON.stringify(first.quarantined ?? []) === JSON.stringify(second.quarantined ?? [])
       && first.zoomPercent === second.zoomPercent
       && first.pageMasterIds.length === second.pageMasterIds.length
       && first.pageMasterIds.every((id, index) => id === second.pageMasterIds[index])

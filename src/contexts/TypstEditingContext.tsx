@@ -17,6 +17,7 @@ import type { ToastAction } from './ToastContext'
 import type { BindingTarget } from '../lib/typst/model/propertyBindings'
 import type { NodeId, OperationResult, SampleId, TrackSize, TypstDocument } from '../lib/typst/model/types'
 import type { HeldMarkShape } from '../lib/typst/heldMarks'
+import type { QuarantineFact } from '../lib/typst/blockDiagnostics'
 import type { CanvasZoom } from '../lib/typst/canvasZoom'
 import type { CopyTrail } from '../lib/typst/copyRegions'
 import type { CanvasReadoutStore } from '../lib/typst/canvasReadout'
@@ -98,6 +99,9 @@ export interface TypstCanvasFacts {
    pageMasterIds:     readonly NodeId[]
    warnOverflowCount: number
    tooTallCopies?:    readonly TypstTooTallFact[]
+   /** The blocks the last good compile held out, read by a raw node's source window for its failing-line mark
+    *  (absent: none). */
+   quarantined?:      readonly QuarantineFact[]
    columns:           TypstColumnFacts | null
    zoomPercent:       number | null
 }

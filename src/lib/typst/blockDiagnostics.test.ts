@@ -1,7 +1,7 @@
 import { describe, it, expect } from 'vitest'
 
 import {
-   diagnosticLines, errorStripOf, quarantineById, quarantineCounts, quarantinedErrorLines, quarantinePanelWording,
+   diagnosticLines, errorStripOf, quarantineById, quarantineCounts, quarantinedErrorLines, quarantineFacts, quarantinePanelWording,
 } from './blockDiagnostics'
 import type { TypstPageDescriptor, TypstPreviewResult } from './compilePreview'
 import { translations } from '../i18n'
@@ -65,6 +65,20 @@ describe('quarantineById', () => {
       expect(quarantineById(failedResult({ quarantined: quarantinedResult().quarantined })).size).toBe(0)
       expect(quarantineById(null).size).toBe(0)
       expect(quarantineById({ ok: true, pages: [PAGE], errors: [], warnings: [], clickMap: [] }).size).toBe(0)
+   })
+})
+
+describe('quarantineFacts', () => {
+   it('folds each held-out block into its state and the line of its first error', () => {
+      expect(quarantineFacts(quarantinedResult())).toEqual([
+         { nodeId: 'beta', state: 'error', line: 3 },
+         { nodeId: 'gamma', state: 'pending', line: null },
+      ])
+   })
+
+   it('is empty for a failed compile and a clean one', () => {
+      expect(quarantineFacts(failedResult({ quarantined: quarantinedResult().quarantined }))).toEqual([])
+      expect(quarantineFacts({ ok: true, pages: [PAGE], errors: [], warnings: [], clickMap: [] })).toEqual([])
    })
 })
 

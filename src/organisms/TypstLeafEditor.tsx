@@ -19,7 +19,7 @@ import { focusBlockSourceLine } from '../lib/treeNavigation'
 import { findNode, walkDocument } from '../lib/typst/model/nodeIndex'
 import { enclosingArray } from '../lib/typst/model/pressScope'
 import { fieldScopeKindAt } from '../lib/typst/press/fieldPicker'
-import { addAsset, insertNodes, updateLeaf, updateNode, type LeafPatch } from '../lib/typst/model/operations'
+import { addAsset, insertNodes, updateLeaf, type LeafPatch } from '../lib/typst/model/operations'
 import { assetRecordFor, computeAssetKey } from '../lib/typst/model/assetKeys'
 import { reportError } from '../lib/errors'
 import { leafAsBlock, leafPatchFromBlockPatch } from '../lib/typst/model/leafBlock'
@@ -50,6 +50,7 @@ import { ChecklistBlock } from './WysiwygArea/blocks/ChecklistBlock'
 import { TableBlock } from './WysiwygArea/blocks/TableBlock'
 import { ImageBlock } from './WysiwygArea/blocks/ImageBlock'
 import { HrBlock } from './WysiwygArea/blocks/HrBlock'
+import { TypstRawSourceEditor } from './TypstRawSourceEditor'
 import { TypstTableCellRules } from './TypstTableCellRules'
 import './WysiwygArea/doc.css'
 
@@ -146,16 +147,7 @@ function LeafWindow({ request }: LeafWindowProps) {
       if (!isOpen) return null
       return (
          <BlockEditorWindow title={typstNodeLabel(node, t)} icon={<Code size={15} />} anchorRect={request.anchorRect} onClose={() => editorWindow.close()}>
-            <div data-block-id={nodeId}>
-               <textarea
-                  // Keyed on the source too, so an undo shows through; the field only commits on blur.
-                  key={`${node.id}:${node.source}`}
-                  className="math-source"
-                  defaultValue={node.source}
-                  spellCheck={false}
-                  onBlur={event => editing.commit(typstPropertyUndoKind(nodeId, 'source'), document => updateNode(document, nodeId, 'raw', { source: event.target.value }))}
-               />
-            </div>
+            <TypstRawSourceEditor node={node} />
          </BlockEditorWindow>
       )
    }

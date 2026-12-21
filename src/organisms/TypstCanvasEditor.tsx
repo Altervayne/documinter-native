@@ -23,7 +23,7 @@ import type { PreviewStore } from '../lib/typst/cardPreview/previewWriter'
 
 // -- Lib / Context / Hook Imports --
 import { NOT_TAURI_SENTINEL } from '../lib/typst/compilePreview'
-import { diagnosticLines, errorStripOf, quarantineById } from '../lib/typst/blockDiagnostics'
+import { diagnosticLines, errorStripOf, quarantineById, quarantineFacts } from '../lib/typst/blockDiagnostics'
 import { createPageLoadScheduler } from '../lib/typst/pageLoadScheduler'
 import { createPageHostStore } from '../lib/typst/pageHosts'
 import { createPageFrameStore, type PageFrameFacts } from '../lib/typst/pageFrames'
@@ -276,6 +276,14 @@ export function TypstCanvasEditor({
    const shownZoomPercent = zoom.shownPercent === null ? null : Math.round(zoom.shownPercent)
    const noteZoom = useEffectEvent(() => editing.noteCanvasFacts({ zoomPercent: shownZoomPercent }))
    useEffect(() => { noteZoom() }, [documentKey, shownZoomPercent])
+
+   // The blocks the page holds out, for a raw node's source window: its failing line follows them. Told once per
+   // good compile that changes them, never on a failed one.
+   const quarantineFactsKey = lastGoodResult === null ? null : JSON.stringify(quarantineFacts(lastGoodResult))
+   const noteQuarantine = useEffectEvent(() => {
+      if (lastGoodResult !== null) editing.noteCanvasFacts({ quarantined: quarantineFacts(lastGoodResult) })
+   })
+   useEffect(() => { if (quarantineFactsKey !== null) noteQuarantine() }, [quarantineFactsKey])
    const settledZoomPercent = useSettledNumber(shownZoomPercent ?? 0, LIFT_SETTLE_MS)
 
    // The page template of each shown page, and the template mode around the page.

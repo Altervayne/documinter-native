@@ -39,9 +39,23 @@ export interface QuarantineSummary {
    raw?:      RawStubView
 }
 
+/** A block a good compile held out, as a raw node's source window reads it: its state and the line of its first
+ *  error. */
+export interface QuarantineFact {
+   nodeId: string
+   state:  QuarantineState
+   line:   number | null
+}
+
 // ###########
 // # HELPERS #
 // ###########
+
+/** The blocks a good compile held out, as facts. Empty for a failed compile or one that held nothing out. */
+export function quarantineFacts(result: TypstPreviewResult): QuarantineFact[] {
+   if (!result.ok) return []
+   return (result.quarantined ?? []).map(report => ({ nodeId: report.blockId, state: report.state, line: report.diagnostics[0]?.blockLine ?? null }))
+}
 
 /** The strip lines for one severity, in compiler order. */
 export function diagnosticLines(result: TypstPreviewResult, severity: 'error' | 'warning'): DiagnosticLine[] {
