@@ -11,6 +11,8 @@ use crate::typst_disk_world::{stock_fonts_with, DiskWorld};
 // suite checks the exporter still writes exactly this.
 const FOLDER_SOURCE: &str = include_str!("../../src/lib/typst/folderExport.fixture.typ");
 const FOLDER_SOURCE_NAME: &str = "fonts.typ";
+// The same for a document set in the serif, which ships no file of it.
+const SERIF_SOURCE: &str = include_str!("../../src/lib/typst/serifExport.fixture.typ");
 
 // ####################
 // # HELPERS
@@ -103,6 +105,19 @@ fn compiles_the_folder_export_with_only_its_shipped_fonts() {
     assert!(families.contains(family), "the page is set in {family}: {families:?}");
   }
   assert!(!families.contains("Libertinus Serif"), "nothing falls back to the stock text face: {families:?}");
+}
+
+#[test]
+fn compiles_a_serif_export_with_no_serif_file_in_its_folder() {
+  let root = unpacked_folder("serif");
+  std::fs::write(root.join(FOLDER_SOURCE_NAME), SERIF_SOURCE).expect("the source is written");
+  let (document, warnings) = compile_folder(&root, Some(&root.join("fonts")));
+  let families = font_families(&document);
+  let _ = std::fs::remove_dir_all(&root);
+
+  assert!(EXPORT_FONT_FILES.iter().all(|(name, _)| !name.starts_with("Libertinus")), "stock Typst embeds the serif");
+  assert!(warnings.is_empty(), "{warnings:?}");
+  assert!(families.contains("Libertinus Serif"), "{families:?}");
 }
 
 #[test]

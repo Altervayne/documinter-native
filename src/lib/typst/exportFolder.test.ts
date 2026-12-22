@@ -1,11 +1,13 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest'
 
 import folderFixture from './folderExport.fixture.typ?raw'
+import serifFixture from './serifExport.fixture.typ?raw'
 import {
    buildTypstFolder, hasLatexEquation, typstFolderAssetSummary, typstFolderContents, typstFolderZip, type TypstFolderAsset,
 } from './exportFolder'
 import { emitTypstDocument, projectEmitOptions, typstDocumentSource } from './emitDocument'
 import { typstExportHeader, typstExportSlug } from './exportHeader'
+import { FONT_FACES } from './styles/fontFaces'
 import { exportTypstFile, exportTypstFolder } from './exportTypst'
 import { contentHash } from './model/assetKeys'
 import { buildPressFixture, buildRichDocumintSource } from './model/fixtures'
@@ -62,6 +64,15 @@ function fontsDocument(): TypstDocument {
       leaf('code', 'code', { code: 'let total = 42' }),
       leaf('equation', 'math', { mathLang: 'typst', typstMath: 'sum_(i=1)^n x_i = integral_0^1 f(t) dif t' }),
    ], { masters: [testMaster({ footer: [{ kind: 'pageNumber', id: 'number', style: 'pageOf' }] })] })
+}
+
+/** A document set in the serif, each of its faces printed: semibold in the heading, then upright, bold, italic and
+ *  bold italic in one paragraph. */
+function serifDocument(): TypstDocument {
+   return flowDocument([
+      leaf('title', 'h2', { richText: [{ text: 'Serif' }] }),
+      leaf('body', 'p', { richText: [{ text: 'Upright, ' }, { text: 'bold', bold: true }, { text: ', ' }, { text: 'italic', italic: true }, { text: ' and ' }, { text: 'both', bold: true, italic: true }, { text: '.' }] }),
+   ], { styles: { base: 'documint', text: { font: FONT_FACES.serif.family } } })
 }
 
 /** The entry names of a stored archive, read from its central directory. */
@@ -178,6 +189,26 @@ describe('the Single .typ', () => {
    it('names a font the styles set instead of the bundled one, on one line', () => {
       const document = flowDocument([], { styles: { base: 'plain', text: { font: 'Libertinus\nSerif' } } })
       expect(typstDocumentSource(document, TEST_ENVELOPE).split('\n')[0]).toBe('// Fonts: Libertinus Serif (text), JetBrains Mono (code), New Computer Modern Math (equations).')
+   })
+})
+
+describe('a document set in the serif', () => {
+   const note = 'Libertinus Serif needs no file: the official Typst compiler includes it.'
+
+   it('writes the source the native export test compiles, with no serif file in the folder', async () => {
+      const folder = await buildTypstFolder(serifDocument(), TEST_ENVELOPE, { fonts: FONT_FILES })
+      expect(folder.source).toBe(serifFixture.replaceAll('\r\n', '\n'))
+      expect(folder.fonts).toEqual(FONT_FILES)
+      expect(folder.source.split('\n')[2]).toBe(`// ${note}`)
+   })
+
+   it('says so in the README of a folder filled from data, and only then', async () => {
+      const readmeOf = async (document: TypstDocument): Promise<string> => {
+         const folder = await buildTypstFolder({ ...document, press: buildPressFixture().press }, TEST_ENVELOPE, { fonts: FONT_FILES })
+         return new TextDecoder().decode(folder.dataFiles.find(file => file.path === 'README.md')?.bytes)
+      }
+      expect(await readmeOf(serifDocument())).toContain(`\n${note}\n`)
+      expect(await readmeOf(reportDocument())).not.toContain(note)
    })
 })
 

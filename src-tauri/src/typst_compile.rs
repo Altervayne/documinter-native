@@ -45,6 +45,8 @@ use crate::typst_text_geometry::{FieldGeometry, LeafEntry, LeafTable};
 //
 // Equations need a font with an OpenType MATH table, which neither text font has; Typst sets equations in New
 // Computer Modern Math by default, so that one face (from typst-assets, GUST Font License) is bundled too.
+// A document may also name a serif, Libertinus Serif: the very static files the stock compiler embeds (from
+// typst-assets, OFL 1.1), so the preview and an export set it alike and no export carries them.
 // Each font's licence text sits beside it in the fonts folder.
 
 pub(crate) const INTER_FONT: &[u8] = include_bytes!("../fonts/Inter[opsz,wght].ttf");
@@ -52,6 +54,15 @@ pub(crate) const INTER_FONT: &[u8] = include_bytes!("../fonts/Inter[opsz,wght].t
 pub(crate) const INTER_ITALIC_FONT: &[u8] = include_bytes!("../fonts/Inter-Italic[opsz,wght].ttf");
 pub(crate) const MONO_FONT: &[u8] = include_bytes!("../fonts/JetBrainsMono[wght].ttf");
 pub(crate) const MATH_FONT: &[u8] = include_bytes!("../fonts/NewCMMath-Regular.otf");
+/// The serif faces. Of two weights as close to the one asked for, Typst takes the earlier, so the lighter comes first.
+pub(crate) const SERIF_FONTS: [&[u8]; 6] = [
+  include_bytes!("../fonts/LibertinusSerif-Regular.otf"),
+  include_bytes!("../fonts/LibertinusSerif-Italic.otf"),
+  include_bytes!("../fonts/LibertinusSerif-Semibold.otf"),
+  include_bytes!("../fonts/LibertinusSerif-SemiboldItalic.otf"),
+  include_bytes!("../fonts/LibertinusSerif-Bold.otf"),
+  include_bytes!("../fonts/LibertinusSerif-BoldItalic.otf"),
+];
 
 /// How many evictions a memoized result survives unused before comemo drops it, bounding memory while preserving
 /// the warm world's incremental reuse: a fresh edit reuses the previous compile's memoized work (font loading,
@@ -124,6 +135,7 @@ impl CompileWorld {
       .chain(Font::iter(Bytes::new(INTER_ITALIC_FONT.to_vec())))
       .chain(Font::iter(Bytes::new(MONO_FONT.to_vec())))
       .chain(Font::iter(Bytes::new(MATH_FONT.to_vec())))
+      .chain(SERIF_FONTS.iter().flat_map(|data| Font::iter(Bytes::new(data.to_vec()))))
       .collect();
     let book = FontBook::from_fonts(&fonts);
     let main = project_file_id(VirtualPath::new(MAIN_PATH).expect("the main virtual path is valid"));
@@ -941,3 +953,7 @@ pub async fn retain_typst_assets(paths: Vec<String>) -> Result<usize, String> {
 #[cfg(test)]
 #[path = "typst_compile_tests.rs"]
 mod tests;
+
+#[cfg(test)]
+#[path = "typst_font_faces_tests.rs"]
+mod font_faces_tests;

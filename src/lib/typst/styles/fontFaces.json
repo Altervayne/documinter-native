@@ -1,0 +1,5 @@
+{
+   "serif": { "family": "Libertinus Serif", "weights": ["regular", "semibold", "bold"], "hasItalic": true, "capHeight": 0.658, "singleLine": 1.14 },
+   "sans":  { "family": "Inter", "weights": ["regular", "medium", "semibold", "bold"], "hasItalic": true, "capHeight": 0.728, "singleLine": 1.21 },
+   "mono":  { "family": "JetBrains Mono", "weights": ["regular", "medium", "semibold", "bold"], "hasItalic": false, "capHeight": 0.73, "singleLine": 1.32 }
+}

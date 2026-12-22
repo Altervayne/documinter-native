@@ -18,7 +18,7 @@ import { zipStore } from '../zipStore'
 import { decodeAssetDataUrl } from '../imageData'
 import { collectLeafImageDataUrls } from './assetTable'
 import { emitTypstDocument, type QuarantinedNode, type TypstEnvelope } from './emitDocument'
-import { typstExportHeader, typstExportSlug } from './exportHeader'
+import { compilerFontNote, typstExportHeader, typstExportSlug } from './exportHeader'
 import { contentHash } from './model/assetKeys'
 import { walkDocument } from './model/nodeIndex'
 import { activeSampleJson, jsonSchema } from './model/pressData'
@@ -108,7 +108,7 @@ async function imageFiles(document: TypstDocument): Promise<Map<string, TypstFol
 /** The data files of a document with a Press: the active sample as data.json (its bytes as the author has them),
  *  the schema, every sample under samples/ (named from its name, a clash taking a numbered suffix), every sample
  *  image at its own path beside them, and the README. */
-function pressDataFiles(press: PressLayer, assets: TypstDocument['assets'], title: string, slug: string, fontFolder: string | null): TypstFolderAsset[] {
+function pressDataFiles(press: PressLayer, assets: TypstDocument['assets'], title: string, slug: string, fontFolder: string | null, fontNote: string | null): TypstFolderAsset[] {
    const encoder = new TextEncoder()
    const files: TypstFolderAsset[] = [
       { path: DATA_FILE_NAME, bytes: encoder.encode(activeSampleJson(press)) },
@@ -127,7 +127,7 @@ function pressDataFiles(press: PressLayer, assets: TypstDocument['assets'], titl
       const bytes = source === undefined ? null : sampleImageBytes(source)
       if (bytes !== null) files.push({ path: image.path, bytes })
    }
-   files.push({ path: README_FILE_NAME, bytes: encoder.encode(pressReadme(press, title, `${slug}.typ`, fontFolder, SCHEMA_FILE_NAME)) })
+   files.push({ path: README_FILE_NAME, bytes: encoder.encode(pressReadme(press, title, `${slug}.typ`, fontFolder, SCHEMA_FILE_NAME, fontNote)) })
    return files
 }
 
@@ -189,7 +189,7 @@ export async function buildTypstFolder(
    const assets = [...linked.values()]
    return {
       source,
-      dataFiles: document.press === undefined ? [] : pressDataFiles(document.press, document.assets, envelope.title, slug, fontFolder),
+      dataFiles: document.press === undefined ? [] : pressDataFiles(document.press, document.assets, envelope.title, slug, fontFolder, compilerFontNote(document)),
       assets:    [...assets.filter(isRaster), ...assets.filter(file => !isRaster(file))],
       fonts:     [...fonts],
    }

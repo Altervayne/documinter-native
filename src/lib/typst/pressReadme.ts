@@ -150,8 +150,8 @@ function colorsSection(paths: readonly string[]): string[] {
 }
 
 /** The README of the folder: `sourceName` is the .typ's file name, `fontFolder` the folder of shipped fonts or
- *  null when none travel, `schemaName` the schema's file name. */
-export function pressReadme(press: PressLayer, title: string, sourceName: string, fontFolder: string | null, schemaName: string): string {
+ *  null when none travel, `schemaName` the schema's file name, `fontNote` what to say of a font the compiler holds. */
+export function pressReadme(press: PressLayer, title: string, sourceName: string, fontFolder: string | null, schemaName: string, fontNote: string | null = null): string {
    const fonts = fontFolder === null ? '' : ` --font-path ${fontFolder}`
    const resolved = resolveFields(press)
    const imagePaths = pathsOfType(resolved, 'image')
@@ -168,6 +168,7 @@ export function pressReadme(press: PressLayer, title: string, sourceName: string
       '',
       `    typst compile${fonts} --input data=your.json ${sourceName}`,
       '',
+      ...(fontNote === null ? [] : [fontNote, '']),
       ...CONVENTIONS,
       '',
       `The data is described in ${schemaName} (JSON Schema); samples/ holds example files.`,

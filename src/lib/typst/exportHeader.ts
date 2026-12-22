@@ -10,6 +10,7 @@
 import { slugify } from '../text'
 import { BODY_FONT, MONO_FONT } from './documintStyle'
 import { isTypstNewline } from './markupEscape'
+import { FONT_FACES } from './styles/fontFaces'
 
 // -- Type Imports --
 import type { TypstDocument } from './model/types'
@@ -21,6 +22,13 @@ const MATH_FONT = 'New Computer Modern Math'
 /** `text` on one line, so it cannot end the line comment it is written in. */
 function oneLine(text: string): string {
    return Array.from(text, character => (isTypstNewline(character) ? ' ' : character)).join('')
+}
+
+/** What an export says of a text font that the stock compiler holds itself, so no file of it travels: the serif.
+ *  Null for any other. */
+export function compilerFontNote(document: TypstDocument): string | null {
+   const font = document.styles.text?.font
+   return font === FONT_FACES.serif.family ? `${font} needs no file: the official Typst compiler includes it.` : null
 }
 
 /** The file stem of every export of a document titled `title`. */
@@ -37,7 +45,9 @@ export function typstExportHeader(document: TypstDocument, fileStem: string, fon
    const compile = fontFolder === null
       ? `// Not included: install them, or compile with typst compile --font-path <their folder> ${fileStem}.typ`
       : `// In ${fontFolder}/ with their licences. Compile with typst compile --font-path ${fontFolder} ${fileStem}.typ`
-   if (document.press === undefined) return `${fonts}\n${compile}\n\n`
+   const note = compilerFontNote(document)
+   const fontLines = note === null ? `${fonts}\n${compile}` : `${fonts}\n${compile}\n// ${note}`
+   if (document.press === undefined) return `${fontLines}\n\n`
    const dataLines = data === 'file'
       ? [
          `// Data: data.json beside this file, or another with typst compile --input data=<file.json> ${fileStem}.typ`,
@@ -46,5 +56,5 @@ export function typstExportHeader(document: TypstDocument, fileStem: string, fon
       : data === 'input'
          ? [`// Data: none written here. Compile with typst compile --input data=<file.json> ${fileStem}.typ`]
          : [`// Data: the sample written below, or a file with typst compile --input data=<file.json> ${fileStem}.typ`]
-   return `${fonts}\n${compile}\n${dataLines.join('\n')}\n\n`
+   return `${fontLines}\n${dataLines.join('\n')}\n\n`
 }

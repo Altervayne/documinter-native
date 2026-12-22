@@ -1,9 +1,9 @@
 use std::collections::HashMap;
 
 use super::*;
-use crate::typst_compile::compile_bundle_with_sources_for_tests;
-use crate::typst_gate_support::{bundle, insert_text, Bundle};
-use crate::typst_regions::NodeTable;
+use crate::typst_compile::{compile_bundle_with_sources_for_tests, SourceFile, SERIF_FONTS};
+use crate::typst_gate_support::{bundle, insert_text, Bundle, BundleLeaf};
+use crate::typst_regions::{NodeEntry, NodeTable};
 use crate::typst_text_geometry::{FieldGeometry, GeometryLine, GeometryWalker, LeafTable};
 
 /// CSS pixels per point at 100% zoom.
@@ -48,6 +48,32 @@ fn lines_carry_runs_only_when_asked_and_every_cluster_lies_in_one() {
   let fonts = typst_echo_fonts();
   assert!(fonts.iter().any(|font| font.family == "Inter" && font.variations.iter().any(|(tag, _)| tag == "wght")), "{fonts:?}");
   assert!(typst_echo_font_file(0).is_ok() && typst_echo_font_file(u32::MAX).is_err());
+}
+
+#[test]
+fn a_serif_bold_italic_line_carries_the_serif_file_that_prints_it() {
+  let text = "Serif line";
+  let main = format!("#set text(font: \"Libertinus Serif\", weight: \"bold\", style: \"italic\")\n{text}");
+  let start = main.len() - text.len();
+  let serif = Bundle {
+    nodes: vec![NodeEntry { id: "line".to_string(), file: "/main.typ".to_string(), start, end: main.len(), anchor: None, atom: false, measures_overflow: false, repeat: false }],
+    leaves: vec![BundleLeaf {
+      node: "line".to_string(),
+      field: "text".to_string(),
+      file: "/main.typ".to_string(),
+      segments: vec![(start, main.len(), 0, text.len(), "text".to_string())],
+      model_text: None,
+    }],
+    files: vec![SourceFile { path: "/main.typ".to_string(), text: main }],
+  };
+  let fields = walked(&serif, true);
+  let run = &fields.first().and_then(|field| field.lines.first()).and_then(|line| line.runs.as_ref()).expect("the line has runs")[0];
+  let font = font_instance(run.font).expect("the run's font is registered");
+  assert_eq!(font.data().as_slice(), SERIF_FONTS[5], "the bold italic file prints the line");
+  assert!(advance_em(&font, "e").is_some_and(|advance| advance > 0.0));
+  let listed = typst_echo_fonts().into_iter().find(|listed| listed.id == run.font).expect("the webview is told of it");
+  assert!(listed.family == "Libertinus Serif" && listed.variations.is_empty(), "{listed:?}");
+  assert!(typst_echo_font_file(listed.file).is_ok());
 }
 
 // ####################
