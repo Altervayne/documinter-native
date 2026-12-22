@@ -151,7 +151,7 @@ export function isPanelVisible(layout: DockLayout, floating: FloatingPanels, pan
  * restores it the way it was hidden (floating at its geometry, or docked at its side), or docks it at
  * its default side the first time. All hides are deliberate (auto: false), so first placement leaves
  * them alone until the user shows them again. `defaultAtTop` docks a never-placed panel
- * above the column's groups rather than below them; `defaultTabHost` tabs it in with that panel instead.
+ * above the column's groups rather than below them; `defaultTabHost` tabs it in with that panel, in front, instead.
  */
 export function togglePanelVisibility(
    state:          VisibilityState,
@@ -185,8 +185,11 @@ export function togglePanelVisibility(
       return { layout, floating: { ...floating, [panelId]: memory.placement }, hidden: nextHidden }
    }
    const side = memory?.side ?? defaultSide
+   const docked = dockRemembered(layout, panelId, memory, side, nextGroupId, defaultAtTop, defaultTabHost)
+   // Asked for by name, a panel that never had a place comes to the front of its host's group.
+   const location = memory === undefined ? locatePanel(docked, panelId) : null
    return {
-      layout: dockRemembered(layout, panelId, memory, side, nextGroupId, defaultAtTop, defaultTabHost),
+      layout: location === null ? docked : setActiveTab(docked, location.groupId, panelId),
       floating,
       hidden: nextHidden,
    }

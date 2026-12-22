@@ -6,6 +6,7 @@ import { createEchoLayer, type EchoLayer } from './echoLayer'
 import { setPerfTraceEnabled } from '../../lib/typst/perfTrace'
 import { textCaretView, type EditedField, type TextCaretState } from '../../hooks/useTypstTextEditing'
 import type { FieldGeometry } from '../../lib/typst/compilePreview'
+import { flowDocument, leaf } from '../../lib/typst/emitTestDocuments'
 import type { TypstDocument } from '../../lib/typst/model/types'
 
 // The echo layer over one page whose surface is a canvas, as a page shows it once a strip landed, with the canvas
@@ -33,16 +34,19 @@ function geometryOf(text: string): FieldGeometry[] {
    }]
 }
 
+const PARAGRAPH: TypstDocument = flowDocument([leaf('paragraph', 'p', { richText: [{ text: 'Hello' }] })])
+
 function fieldOf(shownText: string, modelText: string): EditedField {
    return {
       target: { nodeId: 'paragraph', field: { kind: 'richText' }, copy: null }, key: 'body', modelText, shownText,
-      fields: geometryOf(shownText), defaultPage: 0, document: {} as TypstDocument,
+      fields: geometryOf(shownText), defaultPage: 0, document: PARAGRAPH,
    }
 }
 
 let layer: EchoLayer
 let holder: HTMLDivElement
 let written: string[]
+let spacings: string[]
 let frames: (() => void)[]
 
 function showSurface(): void {
@@ -68,12 +72,14 @@ function caretX(): number | null {
 
 beforeEach(() => {
    written = []
+   spacings = []
    frames = []
    vi.stubGlobal('requestAnimationFrame', (callback: () => void) => {
       frames.push(callback)
       return frames.length
    })
    vi.spyOn(HTMLCanvasElement.prototype, 'getContext').mockImplementation(() => ({
+      set letterSpacing(value: string) { spacings.push(value) },
       setTransform: () => {}, clearRect: () => {}, drawImage: () => {}, fillRect: () => {},
       fillText: (text: string) => { written.push(text) },
       measureText: (text: string) => ({ width: [...text].length * GLYPH }),
@@ -117,6 +123,26 @@ describe('the trace lines', () => {
       layer.draw(fieldOf('HelloX', 'HelloXY'), 2)
       await settleFrames()
       expect(log).toHaveBeenCalled()
+   })
+})
+
+describe('the letters of the echo', () => {
+   const headed = (sections: Partial<TypstDocument['styles']>): TypstDocument => ({
+      ...PARAGRAPH, styles: { base: 'documint', ...sections }, flow: [leaf('paragraph', 'h4', { richText: [{ text: 'Hello' }] })],
+   })
+
+   it('are capitals with their tracking in a heading printed in capitals, the text and caret offsets as typed', () => {
+      layer.draw({ ...fieldOf('Hello', 'Hellostra\u00dfe'), document: headed({}) }, 1)
+      expect(written).toEqual(['STRASSE'])
+      expect(spacings.at(-1)).toBe('0.8px')
+      expect(layer.caret()).toMatchObject({ offset: 11, modelText: 'Hellostra\u00dfe' })
+   })
+
+   it('are as typed once the style turns the capitals off, and in a paragraph', () => {
+      layer.draw({ ...fieldOf('Hello', 'Hellox'), document: headed({ named: { h3: { capitals: false } } }) }, 1)
+      layer.draw(fieldOf('Hello', 'Hellox'), 2)
+      expect(written).toEqual(['x', 'x'])
+      expect(spacings.at(-1)).toBe('0px')
    })
 })
 

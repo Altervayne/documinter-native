@@ -16,7 +16,7 @@ import { FONT_FACES, lineGapEm, WEIGHT_VALUES } from './fontFaces'
 import { resolvedBody, resolvedStyle, type ResolvedLook } from './resolve'
 
 // -- Type Imports --
-import type { HeadingStyleId, TypstStyles } from '../model/types'
+import type { HeadingStyleId, NamedStyleId, TypstStyles } from '../model/types'
 
 // ########
 // # BODY #
@@ -134,10 +134,14 @@ function plainHeadingRules(styles: TypstStyles, styleId: HeadingStyleId, level: 
    ]
 }
 
-function headingRules(styles: TypstStyles, colors: DocumintColors): string[] {
-   return HEADINGS.flatMap(([styleId, level]) => (styles.base === 'documint'
+function headingRulesOf(styles: TypstStyles, styleId: HeadingStyleId, level: number, colors: DocumintColors): string[] {
+   return styles.base === 'documint'
       ? [documintHeadingRule(styles, styleId, level, colors)]
-      : plainHeadingRules(styles, styleId, level, colors)))
+      : plainHeadingRules(styles, styleId, level, colors)
+}
+
+function headingRules(styles: TypstStyles, colors: DocumintColors): string[] {
+   return HEADINGS.flatMap(([styleId, level]) => headingRulesOf(styles, styleId, level, colors))
 }
 
 function numberingRules(styles: TypstStyles): string[] {
@@ -218,6 +222,20 @@ export function documentPreamble({ title, styles, colors, hasQuote }: PreambleOp
       '#show link: set text(fill: accent)',
       `#show raw: set text(font: ${typstStringLiteral(MONO_FONT)})`,
    ]
+}
+
+/** The source one style prints with, as the preamble writes it, to read; a title's opens its text. Empty for a style
+ *  that leaves stock Typst alone. */
+export function styleRuleSource(styles: TypstStyles, styleId: 'body' | NamedStyleId, colors: DocumintColors): string {
+   switch (styleId) {
+      case 'body':  return [textRule(styles, colors), ...paragraphRules(styles), ...numberingRules(styles)].join('\n')
+      case 'title': return `${titleOpening(styles, colors, '')}...]]`
+      case 'quote': return quoteRules(styles, colors).join('\n')
+      default: {
+         const level = HEADINGS.find(([headingId]) => headingId === styleId)?.[1] ?? 1
+         return headingRulesOf(styles, styleId, level, colors).join('\n')
+      }
+   }
 }
 
 /** What the nodes of the flow read of the styles, for the emit cache: a change to anything else leaves every node's

@@ -489,6 +489,28 @@ struct GeometryWalk<'a> {
   edge: f64,
 }
 
+/// The bytes at the start of `source` that print as `glyph_text`: the same text, or the letters whose capitals it is
+/// (a heading printed in capitals keeps its source in lowercase). One letter may print as two capitals.
+fn printed_length(source: &str, glyph_text: &str) -> Option<usize> {
+  if source.starts_with(glyph_text) {
+    return Some(glyph_text.len());
+  }
+  let mut printed = glyph_text.chars().peekable();
+  let mut length = 0;
+  for letter in source.chars() {
+    if printed.peek().is_none() {
+      break;
+    }
+    for capital in letter.to_uppercase() {
+      if printed.next().is_some_and(|character| character != capital) {
+        return None;
+      }
+    }
+    length += letter.len_utf8();
+  }
+  (length > 0 && printed.peek().is_none()).then_some(length)
+}
+
 impl<'a> GeometryWalk<'a> {
   fn new(sources: &'a HashMap<FileId, Source>, nodes: &'a NodeTable, leaves: &'a LeafTable, spans: &'a mut SpanIndex, with_runs: bool) -> Self {
     Self {
@@ -597,7 +619,7 @@ impl<'a> GeometryWalk<'a> {
     let leaf = self.leaves.leaf_at(file, byte)?;
     let end = if is_text {
       let source = self.sources.get(&file)?.text();
-      (source.get(byte..byte + glyph_text.len()) == Some(glyph_text)).then_some(byte + glyph_text.len())
+      source.get(byte..).and_then(|rest| printed_length(rest, glyph_text)).map(|length| byte + length)
     } else {
       Some(offset + length)
     };

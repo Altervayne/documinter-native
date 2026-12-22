@@ -9,9 +9,9 @@ describe('what a document kind offers', () => {
       expect(panesForKind('documint')).toEqual(['wysiwyg', 'markdown', 'typst'])
    })
 
-   it('offers a Typst document Structure, Templates, the block catalog, the Block panel, the Outline, the Data panel and the Conditionals', () => {
+   it('offers a Typst document Structure, Templates, the block catalog, the Block panel, the Outline, the Data panel, the Conditionals and the Styles', () => {
       expect(applicablePanels({ documentKind: 'typst', formatKind: 'a4-portrait', readOnly: false }))
-         .toEqual(['structure', 'templates', 'blocks', 'block', 'outline', 'data', 'conditionals'])
+         .toEqual(['structure', 'templates', 'blocks', 'block', 'outline', 'data', 'conditionals', 'styles'])
       expect(applicablePanels({ documentKind: 'documint', formatKind: 'a4-portrait', readOnly: false }))
          .toEqual(['structure', 'pages', 'anchors', 'pagesetup', 'presentation', 'documentnav', 'templates', 'blocks'])
    })

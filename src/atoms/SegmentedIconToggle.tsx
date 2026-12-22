@@ -1,6 +1,6 @@
 // -- React Imports --
 import { useRef } from 'react'
-import type { ReactNode, KeyboardEvent } from 'react'
+import type { CSSProperties, ReactNode, KeyboardEvent } from 'react'
 
 // -- Library Imports --
 import { clsx } from '../lib/clsx'
@@ -19,6 +19,8 @@ export interface SegmentedIconToggleOption<Value extends string> {
    disabled?: boolean
    /** The tooltip, when it says more than the label. */
    title?: string
+   /** Draws the label in the look it stands for (a font, a weight). */
+   labelStyle?: CSSProperties
 }
 
 interface SegmentedIconToggleProps<Value extends string> {
@@ -91,7 +93,7 @@ export function SegmentedIconToggle<Value extends string>({
                   title={option.title ?? option.label}
                >
                   {option.icon && <span className="segmented-icon-toggle-icon" aria-hidden="true">{option.icon}</span>}
-                  <span className={clsx('segmented-icon-toggle-label', iconOnly === true && option.icon !== undefined && 'sr-only')}>{option.label}</span>
+                  <span className={clsx('segmented-icon-toggle-label', iconOnly === true && option.icon !== undefined && 'sr-only')} style={option.labelStyle}>{option.label}</span>
                </button>
             )
          })}

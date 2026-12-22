@@ -27,6 +27,7 @@ type Role =
 const ALLOWED: Record<string, { uses: number; roles: Role[] }> = {
    'lib/selectedRow.ts':                                     { uses: 2,  roles: ['selection'] },
    'atoms/Button.tsx':                                       { uses: 2,  roles: ['primary'] },
+   'atoms/SetDot.tsx':                                       { uses: 1,  roles: ['active'] },
    'atoms/Switch.tsx':                                       { uses: 2,  roles: ['active', 'focus'] },
    'atoms/TextInput.tsx':                                    { uses: 2,  roles: ['focus'] },
    'atoms/Toast.tsx':                                        { uses: 1,  roles: ['link'] },

@@ -15,6 +15,7 @@ import { echoFont, nativeAdvanceEm } from '../../lib/typst/echo/echoFonts'
 import {
    bandDifference, echoCaretOf, echoClasses, echoGate, echoLanding, planEcho, type EchoCaret, type EchoCaretSource, type EchoPlan, type LearnedSetting,
 } from '../../lib/typst/echo/echoPlan'
+import { printedLettersOf } from '../../lib/typst/echo/printedLetters'
 import { isCellFieldKey } from '../../lib/typst/textLeafTable'
 import { printingOfCaret, printingsOf, spliceBetween } from '../../lib/typst/textGeometry'
 import { bandPixels, drawEcho, groundOf, measureInsert, type EchoMeasure, type ImageBand } from './echoCanvas'
@@ -248,7 +249,7 @@ export function createEchoLayer(mode: EchoMode): EchoLayer | null {
          return
       }
       const pixelsPerPt = imageSize.width / pageWidthPt
-      const measure = measureInsert(context, plan, font)
+      const measure = measureInsert(context, plan, font, printedLettersOf(edited.document, nodeId))
       const nativeEm = nativeAdvanceEm(font, plan.insert)
       const boxes = regions.filter(region => region.id === nodeId && region.page === plan.page)
       // A cell's room ends at its column, which no region of the node tells: its own lines are the only measure.

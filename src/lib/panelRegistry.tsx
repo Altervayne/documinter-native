@@ -13,7 +13,7 @@
 // -- Icon Imports --
 import {
    PanelsTopLeft, BookOpen, Anchor, Ruler, Image as ImageIcon, PanelLeft, LayoutTemplate, Blocks, MousePointerClick, TableOfContents, Database,
-   Split,
+   Split, Palette,
 } from 'lucide-react'
 import type { ReactNode } from 'react'
 
@@ -195,6 +195,16 @@ export const PANEL_REGISTRY: Record<PanelId, PanelDescriptor> = {
       defaultOpen:    true,
       defaultTabHost: 'structure',
    },
+   styles: {
+      id:             'styles',
+      icon:           <Palette size={16} />,
+      title:          translations => translations.typstStylesPanel,
+      isApplicable:   context => context.documentKind === 'typst' && !context.readOnly,
+      defaultSide:    'right',
+      canFloat:       true,
+      defaultOpen:    false,
+      defaultTabHost: 'block',
+   },
 }
 
 /** All registered panel ids, in a stable order (used to iterate the catalog). */
@@ -219,6 +229,7 @@ export const DEFAULT_PANEL_SIDES: Record<PanelId, DockSide> = {
    outline:      PANEL_REGISTRY.outline.defaultSide,
    data:         PANEL_REGISTRY.data.defaultSide,
    conditionals: PANEL_REGISTRY.conditionals.defaultSide,
+   styles:       PANEL_REGISTRY.styles.defaultSide,
 }
 
 /** The panels that auto-dock the first time they apply to a document kind, derived from each descriptor's

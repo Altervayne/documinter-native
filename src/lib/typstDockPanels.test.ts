@@ -50,11 +50,11 @@ describe('the dock panels of a Typst document', () => {
       expect(PANEL_REGISTRY.outline.defaultSide).toBe('left')
       expect(PANELS_DEFAULT_OPEN.typst.has('outline')).toBe(true)
       expect(PANEL_REGISTRY.outline.canFloat).toBe(true)
-      expect(DEFAULT_PANEL_TAB_HOSTS).toEqual({ outline: 'structure', data: 'blocks', conditionals: 'structure' })
+      expect(DEFAULT_PANEL_TAB_HOSTS).toEqual({ outline: 'structure', data: 'blocks', conditionals: 'structure', styles: 'block' })
    })
 
    it('offers the Typst-only panels to no Documint document, nor any while a Typst document is previewed', () => {
-      for (const panelId of ['block', 'outline', 'data', 'conditionals'] as const) {
+      for (const panelId of ['block', 'outline', 'data', 'conditionals', 'styles'] as const) {
          expect(applicablePanels(DOCUMINT)).not.toContain(panelId)
       }
       expect(applicablePanels({ ...TYPST, readOnly: true })).toEqual(['structure'])
@@ -81,6 +81,14 @@ describe('the dock panels of a Typst document', () => {
       expect(columnPanels(layout, 'left')).toEqual([['blocks', 'data'], ['structure', 'outline', 'conditionals']])
       expect(shownFronts(layout, TYPST, 'left')).toEqual(['blocks', 'structure'])
       expect(columnPanels(layout, 'right')).toEqual([['block']])
+   })
+
+   it('keeps Styles closed until it is asked for, then shows it in front of the Block panel', () => {
+      const layout = place(createDefaultDockLayout('group-structure'), {}, TYPST, makeIdFactory())
+      expect(PANELS_DEFAULT_OPEN.typst.has('styles')).toBe(false)
+      const shownOnce = togglePanelVisibility({ layout, floating: {}, hidden: {} }, 'styles', 'right', makeIdFactory(), false, DEFAULT_PANEL_TAB_HOSTS.styles)
+      expect(columnPanels(shownOnce.layout, 'right')).toEqual([['block', 'styles']])
+      expect(shownFronts(shownOnce.layout, TYPST, 'right')).toEqual(['styles'])
    })
 
    it('docks the Outline alone at the bottom of the left dock when Structure is hidden', () => {

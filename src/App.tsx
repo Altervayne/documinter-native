@@ -130,6 +130,7 @@ import { DocumintBlocksPanel } from './organisms/DocumintBlocksPanel'
 import { TypstOutlinePanel } from './organisms/TypstOutlinePanel'
 import { TypstDataPanel } from './organisms/TypstDataPanel'
 import { TypstPressHost } from './organisms/TypstPressHost'
+import { TypstStylesPanel } from './organisms/TypstStylesPanel'
 import { TypstConditionalsPanel } from './organisms/TypstRules/TypstConditionalsPanel'
 import { TypstSourcePane } from './organisms/TypstSourcePane'
 import { useDockState } from './hooks/useDockState'
@@ -217,6 +218,7 @@ const TYPST_PANEL_BODIES = {
    outline:      <TypstDeferredDocument><TypstOutlinePanel /></TypstDeferredDocument>,
    data:         <TypstDeferredDocument><TypstDataPanel /></TypstDeferredDocument>,
    conditionals: <TypstDeferredDocument><TypstConditionalsPanel /></TypstDeferredDocument>,
+   styles:       <TypstStylesPanel />,
 }
 
 /** A Typst edit whose compile ahead of the render waits for the hand-over: the tab, the document the first edit not
@@ -2302,6 +2304,7 @@ export default function App() {
          outline: kind === 'typst' ? TYPST_PANEL_BODIES.outline : null,
          data:    kind === 'typst' ? TYPST_PANEL_BODIES.data : null,
          conditionals: kind === 'typst' ? TYPST_PANEL_BODIES.conditionals : null,
+         styles:  kind === 'typst' ? TYPST_PANEL_BODIES.styles : null,
       }
 
    // The editing seam of a Typst tab: its document, the node-operation commit, and the selection / editor

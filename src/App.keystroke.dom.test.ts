@@ -120,10 +120,10 @@ const MEMO_COMPONENT = 14
 const SIMPLE_MEMO_COMPONENT = 15
 const PERFORMED_WORK = 1
 
-const PANELS = [['structure', 'outline'], ['block', 'data', 'conditionals']] as const
+const PANELS = [['structure', 'outline'], ['block', 'data', 'conditionals', 'styles']] as const
 
 // The components whose renders typing on the page counts: the App shell, the panel bodies shown and the pages.
-const PANEL_BODIES = ['TypstStructurePanel', 'TypstOutlinePanel', 'TypstBlockPanel', 'TypstDataPanel', 'TypstConditionalsPanel'] as const
+const PANEL_BODIES = ['TypstStructurePanel', 'TypstOutlinePanel', 'TypstBlockPanel', 'TypstDataPanel', 'TypstConditionalsPanel', 'TypstStylesPanel'] as const
 const COUNTED = ['App', 'TypstCanvasPage', ...PANEL_BODIES] as const
 type Counted = typeof COUNTED[number]
 type TypingPhase = 'key' | 'handover' | 'landing'

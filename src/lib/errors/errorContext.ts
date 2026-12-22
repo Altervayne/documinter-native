@@ -70,7 +70,7 @@ const DOCUMENT_KINDS: readonly DocumentKind[] = ['documint', 'typst']
 const PANE_IDS: readonly PaneId[] = ['wysiwyg', 'markdown', 'typst', 'typst-canvas', 'typst-source']
 const PANEL_IDS: readonly PanelId[] = [
    'structure', 'pages', 'anchors', 'pagesetup', 'presentation', 'documentnav', 'templates', 'blocks', 'block',
-   'outline', 'data', 'conditionals',
+   'outline', 'data', 'conditionals', 'styles',
 ]
 
 const DOCUMENT_ID_PATTERN = /^[0-9a-z-]{1,64}$/i

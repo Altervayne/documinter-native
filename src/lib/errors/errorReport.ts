@@ -59,6 +59,7 @@ const PANEL_LABELS: Record<PanelId, string> = {
    outline:      'Outline panel',
    data:         'Data panel',
    conditionals: 'Conditionals panel',
+   styles:       'Styles panel',
 }
 
 const TARGET_LABELS: Record<ErrorTarget, string> = {

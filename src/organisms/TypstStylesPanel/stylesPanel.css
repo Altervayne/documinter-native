@@ -1,0 +1,92 @@
+/*
+ * The Styles panel's cards and fields. A value a style follows rather than sets is dashed on the card's own surface;
+ * the paper of a sample is white in both themes, like the page.
+ */
+
+/* ==== Cards ==== */
+
+.style-card { flex: none; overflow: hidden; border: 1px solid var(--color-border); border-radius: 8px; background: var(--color-panel); }
+.style-card[data-open] { border-color: var(--color-accent-fill); }
+.style-row {
+  display: flex; align-items: center; gap: 6px; width: 100%; padding: 4px 6px 4px 4px;
+  border: 0; border-radius: 7px; background: transparent; text-align: left; cursor: pointer;
+}
+.style-row:focus-visible { outline: 2px solid var(--color-accent-fill); outline-offset: -2px; }
+.style-row-value {
+  flex: none; min-width: 44px; text-align: right; white-space: nowrap;
+  font: 10.5px/1 var(--font-mono); font-variant-numeric: tabular-nums; color: var(--color-muted);
+}
+.style-row-chevron { flex: none; color: var(--color-faint); }
+.style-row:hover .style-row-value, .style-row:hover .style-row-chevron { color: var(--color-text); }
+.style-card[data-open] .style-row-chevron { transform: rotate(180deg); color: var(--color-accent-text); }
+.style-paper {
+  display: flex; flex: 1; align-items: center; min-width: 0; height: 30px; padding: 0 9px;
+  border-radius: 5px; background: #ffffff; box-shadow: inset 0 0 0 1px #00000014;
+}
+
+/* ==== Fields ==== */
+
+.style-field { flex: 1; min-width: 0; }
+/* The label row is as tall with its reset arrow as without. */
+.style-field > div:first-child > div:first-child { min-height: 18px; }
+.style-number {
+  display: flex; flex: 1; align-items: center; min-width: 0; height: 28px; padding: 0 7px; box-sizing: border-box;
+  border: 1px solid var(--color-border); border-radius: 6px; background: var(--color-control);
+}
+.style-number:focus-within { border-color: var(--color-accent-fill); }
+.style-number .number-field { flex: 1 0 30px; }
+.style-number input {
+  width: 100%; min-width: 0; padding: 0; border: 0; outline: 0; background: transparent;
+  color: var(--color-text); font: 11.5px/16px var(--font-mono);
+}
+/* Two fields a row: a set one's dot, label and arrow just fit half a panel. */
+.style-pair { display: flex; gap: 6px; }
+.style-pair [data-field-label] { margin-right: -2px; }
+.style-pair [data-field-reset] { width: 16px; margin-right: -4px; }
+.style-spacing .segmented-icon-toggle { flex-wrap: nowrap; }
+.styles-panel .color-swatch-btn { flex: none; width: 40px; height: 28px; }
+.style-color-text { color: var(--color-text); }
+
+.style-field[data-follows] .style-number:not(:focus-within) { border-style: dashed; border-color: var(--color-faint); background: transparent; }
+.style-field[data-follows] .style-number:not(:focus-within) input { color: var(--color-muted); }
+.style-field[data-follows] .segmented-icon-toggle-option.is-selected {
+  border-style: dashed; border-color: var(--color-faint); background: transparent; color: var(--color-text);
+}
+.style-field[data-follows] .app-checkbox-box {
+  border-style: dashed; border-color: var(--color-faint); background: transparent; color: var(--color-text);
+}
+.style-field[data-follows] .color-swatch-btn { padding: 4px; opacity: 1; background-clip: content-box !important; }
+.style-field[data-follows] .style-color-text { color: var(--color-muted); }
+
+/* ==== Accent ==== */
+
+.style-accent-square { flex: none; box-shadow: inset 0 0 0 1px #0000002e; }
+.style-accent-chip {
+  display: inline-flex; flex: none; align-items: center; gap: 5px; height: 24px; padding: 0 8px; cursor: pointer;
+  border: 1px solid var(--color-border); border-radius: 6px; background: var(--color-control);
+  color: var(--color-muted); font: 500 11.5px/1 var(--font-sans);
+}
+.style-accent-chip:hover { background: var(--color-hover); color: var(--color-text); }
+.style-accent-chip:focus-visible { outline: 2px solid var(--color-accent-fill); outline-offset: 1px; }
+.style-accent-chip[aria-pressed='true'] {
+  border-color: var(--color-accent-fill); background: color-mix(in srgb, var(--color-accent-fill) 16%, transparent); color: var(--color-accent-text);
+}
+.style-field[data-follows] .style-accent-chip[aria-pressed='true'] {
+  border-style: dashed; border-color: var(--color-faint); background: transparent; color: var(--color-text);
+}
+.style-accent-choice {
+  display: flex; align-items: center; gap: 8px; width: 100%; padding: 7px 10px; cursor: pointer;
+  border: 0; border-top: 1px solid var(--color-border); background: transparent; text-align: left;
+  color: var(--color-text); font: 500 12px/16px var(--font-sans);
+}
+.style-accent-choice:hover { background: var(--color-hover); }
+.style-accent-choice[aria-pressed='true'] { background: color-mix(in srgb, var(--color-accent-fill) 12%, transparent); }
+.style-accent-choice:focus-visible { outline: 2px solid var(--color-accent-fill); outline-offset: -2px; }
+
+/* ==== Rule ==== */
+
+.style-rule {
+  margin: 0; padding: 7px 8px; border: 1px solid var(--color-border); border-radius: 6px; background: var(--color-control);
+  color: var(--color-text); font: 10.5px/16px var(--font-mono); white-space: pre-wrap; overflow-wrap: anywhere;
+  font-variant-ligatures: none; cursor: text; user-select: text;
+}

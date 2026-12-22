@@ -8,6 +8,7 @@
  */
 
 // -- Utils Imports --
+import { DEFAULT_DOC_ACCENT } from '../../documentTemplate'
 import { DEFAULT_A4_MARGINS } from '../../format'
 import { millimetresToPx } from '../../pageModel'
 import { BODY_TEXT_SIZE_PT } from '../documintStyle'
@@ -460,8 +461,9 @@ export function promoteToTypst(source: DocumintSource, options: PromotionOptions
    if (source.presentation?.watermark) dropped.push({ kind: 'watermark' })
    if (source.presentation?.nav) dropped.push({ kind: 'navigation' })
 
+   const isOwnAccent = source.docAccent !== '' && source.docAccent.toLowerCase() !== DEFAULT_DOC_ACCENT
    const document: TypstDocument = {
-      styles:  { base: 'documint', headingNumbering: 'documint-sections' },
+      styles:  { base: 'documint', headingNumbering: 'documint-sections', ...(isOwnAccent ? { accent: source.docAccent } : {}) },
       masters: [master],
       flow,
       assets:  context.assets,

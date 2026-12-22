@@ -10,6 +10,7 @@ import { useLang } from '../contexts/LangContext'
 
 // -- Component Imports --
 import { DataTypeIcon } from '../atoms/DataTypeIcon'
+import { SetDot } from '../atoms/SetDot'
 
 // #########
 // # TYPES #
@@ -51,6 +52,8 @@ interface TypstInspectorFieldProps {
    help?:    string
    /** Present while the value is off its default: the label turns full contrast and gets a reset arrow. */
    reset?:   FieldReset | null
+   /** Marks a value set here with a dot before the label. */
+   isMarked?: boolean
    /** Content at the end of the label row (an action on the field). */
    trailing?: ReactNode
    /** The property can read its value from the data: a database button ends the label row. */
@@ -62,7 +65,7 @@ interface TypstInspectorFieldProps {
 // #############
 
 /** One field of a Typst Block panel: its label over its control, and an optional help line. */
-export function TypstInspectorField({ label, children, help, reset, trailing, binding }: TypstInspectorFieldProps) {
+export function TypstInspectorField({ label, children, help, reset, isMarked, trailing, binding }: TypstInspectorFieldProps) {
    const { t } = useLang()
    const resetTitle = reset == null ? '' : t.typstFieldResetTo.replace('{value}', () => reset.to)
    const isBound = binding?.chip != null
@@ -70,6 +73,7 @@ export function TypstInspectorField({ label, children, help, reset, trailing, bi
    return (
       <div className="flex min-w-0 flex-1 flex-col gap-1" data-bound={isBound ? '' : undefined}>
          <div className="flex min-h-4 items-center gap-1">
+            {isMarked === true && <SetDot />}
             <span data-field-label="" className={clsx('min-w-0 truncate text-[11.5px] leading-4 font-medium', reset == null ? 'text-muted' : 'text-text')}>{label}</span>
             {reset != null && (
                <button

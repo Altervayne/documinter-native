@@ -76,6 +76,29 @@ fn a_serif_bold_italic_line_carries_the_serif_file_that_prints_it() {
   assert!(typst_echo_font_file(listed.file).is_ok());
 }
 
+#[test]
+fn a_line_printed_in_capitals_covers_every_letter_typed() {
+  let text = "R\u{e9}seau A1 stra\u{df}e";
+  let main = format!("#show heading: it => text(tracking: 0.08em, upper(it.body))\n= {text}");
+  let start = main.len() - text.len();
+  let units = text.encode_utf16().count();
+  let bundle = Bundle {
+    nodes: vec![NodeEntry { id: "line".to_string(), file: "/main.typ".to_string(), start, end: main.len(), anchor: None, atom: false, measures_overflow: false, repeat: false }],
+    leaves: vec![BundleLeaf {
+      node: "line".to_string(),
+      field: "text".to_string(),
+      file: "/main.typ".to_string(),
+      segments: vec![(start, main.len(), 0, units, "text".to_string())],
+      model_text: None,
+    }],
+    files: vec![SourceFile { path: "/main.typ".to_string(), text: main }],
+  };
+  let fields = walked(&bundle, true);
+  let clusters = &fields[0].lines[0].clusters;
+  let ranges: Vec<(usize, usize)> = clusters.iter().map(|cluster| (cluster.0, cluster.1)).collect();
+  assert_eq!(ranges, (0..units).map(|unit| (unit, unit + 1)).collect::<Vec<_>>());
+}
+
 // ####################
 // # MEASUREMENT
 // ####################

@@ -473,3 +473,17 @@ describe('promoteForPreview', () => {
       expect(allIds(promoteForPreview(source, options).document)).toEqual(allIds(promoteForPreview(source, options).document))
    })
 })
+
+describe('promoteToTypst: the accent', () => {
+   async function accentOf(docAccent: string): Promise<string | undefined> {
+      const source: DocumintSource = { meta: { title: 'Rapport', fields: [] }, sections: [], docTheme: 'light', docAccent }
+      return promoteToTypst(source, await optionsFor(source)).document.styles.accent
+   }
+
+   it('takes the document\'s own along, and leaves the default unset', async () => {
+      expect(await accentOf('#b3261e')).toBe('#b3261e')
+      expect(await accentOf('#2dcea8')).toBeUndefined()
+      expect(await accentOf('#2DCEA8')).toBeUndefined()
+      expect(await accentOf('')).toBeUndefined()
+   })
+})

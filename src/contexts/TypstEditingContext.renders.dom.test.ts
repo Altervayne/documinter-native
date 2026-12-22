@@ -29,6 +29,7 @@ import { TypstNewGuideWindow } from '../organisms/TypstNewGuideWindow'
 import { TypstOutlinePanel } from '../organisms/TypstOutlinePanel'
 import { TypstShapeLibrary } from '../organisms/TypstShapeLibrary'
 import { TypstStructurePanel } from '../organisms/TypstStructurePanel'
+import { TypstStylesPanel } from '../organisms/TypstStylesPanel'
 import { RuleWindow } from '../organisms/TypstRules/RuleWindow'
 import { TypstConditionalsPanel } from '../organisms/TypstRules/TypstConditionalsPanel'
 import { VisibilityPicker } from '../organisms/TypstRules/VisibilityPicker'
@@ -82,6 +83,7 @@ const SURFACES: readonly (readonly [string, () => ReactNode])[] = [
    ['outline', () => createElement(TypstOutlinePanel)],
    ['data', () => createElement(TypstDataPanel)],
    ['conditionals', () => createElement(TypstConditionalsPanel)],
+   ['styles', () => createElement(TypstStylesPanel)],
    ['leafEditor', () => createElement(TypstLeafEditor)],
    ['newGuide', () => createElement(TypstNewGuideWindow)],
    ['shapeLibrary', () => createElement(TypstShapeLibrary)],
@@ -169,7 +171,7 @@ describe('renders on one text commit', () => {
       mount()
       act(() => editing().select(PARAGRAPH_ID))
       expect(rendersDuring(() => typeInParagraph('Client : Claire'))).toEqual({
-         acting: 0, canvas: 1, footer: 0, blocks: 0, structure: 1, block: 1, outline: 1, data: 1, conditionals: 1,
+         acting: 0, canvas: 1, footer: 0, blocks: 0, structure: 1, block: 1, outline: 1, data: 1, conditionals: 1, styles: 0,
          leafEditor: 0, newGuide: 0, shapeLibrary: 0, sampleWindow: 0, ruleWindow: 0, visibilityPicker: 0,
       })
    })

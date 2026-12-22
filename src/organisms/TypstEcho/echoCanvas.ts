@@ -7,6 +7,9 @@
  * the point size, as Typst sets it.
  */
 
+// -- Utils Imports --
+import { inPrintedLetters, PLAIN_LETTERS, type PrintedLetters } from '../../lib/typst/echo/printedLetters'
+
 // -- Type Imports --
 import type { EchoFont } from '../../lib/typst/echo/echoFonts'
 import type { EchoPlan } from '../../lib/typst/echo/echoPlan'
@@ -24,6 +27,8 @@ export interface EchoMeasure {
    bareAdvance:   number
    /** Where the insert's first glyph starts, its kerning with the glyph before it applied. */
    glyphX:        number
+   /** The letters the insert was measured in, and is drawn in. */
+   letters:       PrintedLetters
 }
 
 /** The band of a page image a line is drawn in, in image pixels. */
@@ -40,18 +45,24 @@ export function fontOf(font: EchoFont, size: number): string {
    return `${font.weight} ${size}px "${font.cssFamily}"`
 }
 
-/** Measures an insert between its neighbours with the canvas, in points. */
-export function measureInsert(context: CanvasRenderingContext2D, plan: EchoPlan, font: EchoFont): EchoMeasure {
-   context.setTransform(1, 0, 0, 1, 0, 0)
+function setType(context: CanvasRenderingContext2D, plan: EchoPlan, font: EchoFont, letters: PrintedLetters): void {
    context.font = fontOf(font, plan.run.size)
    context.fontKerning = 'normal'
+   context.letterSpacing = `${letters.trackingEm * plan.run.size}px`
+}
+
+/** Measures an insert between its neighbours with the canvas, in points. */
+export function measureInsert(context: CanvasRenderingContext2D, plan: EchoPlan, font: EchoFont, letters: PrintedLetters = PLAIN_LETTERS): EchoMeasure {
+   context.setTransform(1, 0, 0, 1, 0, 0)
+   setType(context, plan, font, letters)
    const width = (text: string): number => (text === '' ? 0 : context.measureText(text).width)
-   const { before, insert, after } = plan
+   const [before, insert, after] = [plan.before, plan.insert, plan.after].map(text => inPrintedLetters(text, letters))
    const kern = (left: string, right: string): number => (left === '' || right === '' ? 0 : width(left + right) - width(left) - width(right))
    return {
       canvasAdvance: width(before + insert + after) - width(before + after),
       bareAdvance:   width(insert),
       glyphX:        plan.caretX - kern(before, after) + kern(before, insert),
+      letters,
    }
 }
 
@@ -79,11 +90,10 @@ export function drawEcho(
    context.fillRect(caret, band.top, width - caret, band.height)
    context.drawImage(image, tail, band.top, width - tail, band.height, tailTo, band.top, width - tail, band.height)
    context.setTransform(pixelsPerPt, 0, 0, pixelsPerPt, 0, 0)
-   context.font = fontOf(font, plan.run.size)
-   context.fontKerning = 'normal'
+   setType(context, plan, font, measure.letters)
    context.fillStyle = plan.run.fill ?? '#000000'
    context.textBaseline = 'alphabetic'
-   if (plan.insert !== '') context.fillText(plan.insert, measure.glyphX, plan.line.baseline)
+   if (plan.insert !== '') context.fillText(inPrintedLetters(plan.insert, measure.letters), measure.glyphX, plan.line.baseline)
    context.setTransform(1, 0, 0, 1, 0, 0)
    return band
 }

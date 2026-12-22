@@ -19,8 +19,12 @@ interface ColorSwatchFieldProps {
    /** Heading shown atop the popover. */
    title: string
    ariaLabel: string
-   /** Apply a picked hex; fires live while dragging/typing in the picker. */
+   /** Apply a picked hex; fires live while dragging/typing in the picker, unless `commitsOnRelease`. */
    onChange: (hex: string) => void
+   /** Fires `onChange` once per choice: on a swatch, at the end of a drag, on Enter or blur of the hex, or on closing. */
+   commitsOnRelease?: boolean
+   /** A choice of the field's own above the picker; `close` closes the popover. */
+   lead?: (close: () => void) => ReactNode
    /** Clear an override back to its fallback default. Omit to hide the reset row, for a field with no
     *  fallback to revert to (the image-markup stroke/fill/text colors). */
    onReset?: () => void
@@ -33,6 +37,8 @@ interface ColorSwatchFieldProps {
    disabled?: boolean
    /** A row of colors to pick from under the picker. */
    swatches?: string[]
+   /** The row's label, in the app's language. */
+   swatchesLabel?: string
    /** Adds the picker's opacity slider, and an eight-digit hex for a color that carries its own alpha. */
    alpha?: boolean
 }
@@ -54,14 +60,36 @@ const SWATCH_CHECKER = 'repeating-conic-gradient(#c8cbd1 0 25%, #ffffff 0 50%) 0
  * Unlike the graph/meta-field popovers the reset row here is optional (pass `onReset` only when the
  * field can fall back to something).
  */
-export function ColorSwatchField({ value, title, ariaLabel, onChange, onReset, resetLabel, className, following, disabled, swatches, alpha }: ColorSwatchFieldProps) {
+export function ColorSwatchField({ value, title, ariaLabel, onChange, onReset, resetLabel, className, following, disabled, swatches, swatchesLabel, alpha, commitsOnRelease, lead }: ColorSwatchFieldProps) {
    const [isOpen, setIsOpen]         = useState(false)
    const [anchorRect, setAnchorRect] = useState<DOMRect | null>(null)
    const triggerRef = useRef<HTMLButtonElement>(null)
+   // The color being dragged. The ref is the truth: the picker changes and commits a swatch in one task.
+   const [draft, setDraft] = useState<string | null>(null)
+   const pending = useRef<string | null>(null)
+   const shown = draft ?? value
+
+   function hold(hex: string | null): void {
+      pending.current = hex
+      setDraft(hex)
+   }
+
+   // The picker also reports a commit when a slider is only left; nothing is pending then.
+   function release(): void {
+      const hex = pending.current
+      if (hex === null) return
+      hold(null)
+      if (hex.toLowerCase() !== value.toLowerCase()) onChange(hex)
+   }
+
+   function close(): void {
+      release()
+      setIsOpen(false)
+   }
 
    function toggle(): void {
       if (isOpen) {
-         setIsOpen(false)
+         close()
          return
       }
       setAnchorRect(triggerRef.current?.getBoundingClientRect() ?? null)
@@ -77,7 +105,7 @@ export function ColorSwatchField({ value, title, ariaLabel, onChange, onReset, r
             data-color-swatch-trigger
             data-following={following ? '' : undefined}
             disabled={disabled}
-            style={{ background: alpha === true && value !== 'transparent' ? `linear-gradient(${value}, ${value}), ${SWATCH_CHECKER}` : value }}
+            style={{ background: alpha === true && shown !== 'transparent' ? `linear-gradient(${shown}, ${shown}), ${SWATCH_CHECKER}` : shown }}
             aria-label={ariaLabel}
             title={ariaLabel}
             onClick={toggle}
@@ -85,13 +113,14 @@ export function ColorSwatchField({ value, title, ariaLabel, onChange, onReset, r
          {isOpen && anchorRect && (
             <ColorSwatchPopover
                anchorRect={anchorRect}
-               value={value}
+               value={shown}
                title={title}
                resetLabel={resetLabel}
-               onPick={onChange}
+               onPick={commitsOnRelease === true ? hold : onChange}
                onReset={onReset}
-               onClose={() => setIsOpen(false)}
-               picker={swatches === undefined && alpha !== true ? undefined : { swatches, alpha }}
+               onClose={close}
+               picker={{ swatches, swatchesLabel, alpha, onCommitted: commitsOnRelease === true ? release : undefined }}
+               lead={lead}
             />
          )}
       </>
@@ -111,6 +140,8 @@ interface ColorSwatchPopoverProps {
    onPick:      (hex: string) => void
    onReset?:    () => void
    onClose:     () => void
+   /** Shown between the title and the picker; `close` closes the popover. */
+   lead?:       (close: () => void) => ReactNode
    /** The picker's extras, for a field that accepts every hex form: opacity, the colors to pick from and the
     *  recents (each row hidden when its list is empty), what a committed pick or drag release does, and a line
     *  under the picker. */
@@ -127,7 +158,7 @@ interface ColorSwatchPopoverProps {
 
 /** The field's popover alone, for a trigger of another shape (a segmented option): the ColorPicker under a title,
  *  placed below or above its anchor rect, closed by a press outside it or by Escape. */
-export function ColorSwatchPopover({ anchorRect, value, title, resetLabel, onPick, onReset, onClose, picker }: ColorSwatchPopoverProps) {
+export function ColorSwatchPopover({ anchorRect, value, title, resetLabel, onPick, onReset, onClose, lead, picker }: ColorSwatchPopoverProps) {
    const { ref, top, left } = useViewportClampedPosition<HTMLDivElement>({ type: 'rect', rect: anchorRect })
 
    // Dismiss on outside pointerdown, ignoring the swatch trigger (its own click toggles the popover;
@@ -156,6 +187,7 @@ export function ColorSwatchPopover({ anchorRect, value, title, resetLabel, onPic
          <div className="px-2 pt-2 pb-1.5">
             <span className="text-[0.7rem] uppercase tracking-wider text-muted font-semibold select-none">{title}</span>
          </div>
+         {lead?.(onClose)}
          <div className="p-2 border-t border-border">
             <ColorPicker
                value={value}
