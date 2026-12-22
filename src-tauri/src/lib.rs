@@ -101,6 +101,10 @@ mod typst_quote_tests;
 #[cfg(test)]
 mod typst_heading_tests;
 
+// A document's styles: each page prints what the style resolver says of it, field by field.
+#[cfg(test)]
+mod typst_styles_tests;
+
 // Shape items on a page template: native shapes at their frames, their stroke parts and opacity, their paint order.
 #[cfg(test)]
 mod typst_shapes_tests;

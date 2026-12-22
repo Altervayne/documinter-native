@@ -61,9 +61,9 @@ function report(values: readonly number[]): { p50: number; p95: number } {
    return { p50: percentile(kept, 0.5), p95: percentile(kept, 0.95) }
 }
 
-describe('the frontend cost of one keystroke on the 100-page memoir', () => {
-   it('is timed emitting whole and patching', () => {
-      const { document: start, envelope } = typingFixture('memoir-100')
+describe('the frontend cost of one keystroke', () => {
+   it.each(['memoir-100', 'styled'] as const)('is timed on %s, emitting whole and patching', name => {
+      const { document: start, envelope } = typingFixture(name)
       const paragraphs = start.flow.filter(node => node.kind === 'block' && node.type === 'p')
       const nodeId = paragraphs[Math.floor(paragraphs.length / 2)].id
       const timings = { whole: { bundle: [] as number[], tables: [] as number[], request: [] as number[] }, patched: { bundle: [] as number[], tables: [] as number[], request: [] as number[] } }
@@ -100,7 +100,7 @@ describe('the frontend cost of one keystroke on the 100-page memoir', () => {
          whole:   { bundle: report(timings.whole.bundle), tables: report(timings.whole.tables), request: report(timings.whole.request), bytes: report(requestBytes.whole).p50 },
          patched: { bundle: report(timings.patched.bundle), tables: report(timings.patched.tables), request: report(timings.patched.request), bytes: report(requestBytes.patched).p50 },
       }
-      console.log(`keystroke frontend, ms: ${JSON.stringify(summary, (_key, value: unknown) => (typeof value === 'number' ? Number(value.toFixed(2)) : value))}`)
+      console.log(`keystroke frontend on ${name}, ms: ${JSON.stringify(summary, (_key, value: unknown) => (typeof value === 'number' ? Number(value.toFixed(2)) : value))}`)
       expect(summary.patched.bundle.p50).toBeLessThan(500)
       expect(summary.patched.bytes).toBe(summary.whole.bytes)
    }, 60000)

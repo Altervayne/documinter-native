@@ -92,6 +92,18 @@ describe('the Gate B templates', () => {
       }
    })
 
+   it('take their look from styles, and still open and print from a copy stored when a raw preamble held it', async () => {
+      const preamble = '#set par(justify: true)\n#show heading.where(level: 1): set text(size: 24pt)\n'
+      for (const { name, template, envelope } of await gateBCases()) {
+         expect(template.typst.preamble, name).toBeUndefined()
+         const older: TypstTemplate = { ...template, typst: { ...template.typst, styles: { base: 'plain', text: { lang: 'fr', sizePt: 10 } }, preamble } }
+         const opened = parseTemplateFile(serializeTemplateFile(older))
+         expect(opened, name).toEqual(older)
+         expect(typstDocumentSource(older.typst, envelope), name).toContain(preamble)
+         expect(typstDocumentSource(older.typst, envelope), name).toContain('#set text(font: "Inter", fill: rgb("#374151"), size: 10pt, lang: "fr")\n#set document(')
+      }
+   })
+
    it('emit the same source whatever level they name', async () => {
       for (const { name, template, envelope } of await gateBCases()) {
          const { density: _level, ...unleveled } = template.typst

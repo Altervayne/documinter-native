@@ -65,6 +65,7 @@ async function testDocuments(): Promise<{ name: string; document: TypstDocument 
       { name: 'letter', document: typingFixture('letter').document },
       { name: 'typing tree', document: typingFixture('tree').document },
       { name: 'memoir 20', document: typingFixture('memoir-20').document },
+      { name: 'styled', document: typingFixture('styled').document },
    ]
 }
 
@@ -119,6 +120,16 @@ function editSequence(start: TypstDocument): TypstDocument[] {
    }
    document = { ...document, styles: { ...document.styles, base: document.styles.base === 'documint' ? 'plain' : 'documint' } }
    documents.push(document)
+   // Only what a node reads of the styles is in its key: the space a style gives a heading, the title's look, Body's
+   // Justify.
+   for (const styles of [
+      { text: { ...document.styles.text, justify: true } },
+      { named: { h1: { spaceAbovePt: 21 }, h2: { spaceBelowPt: 5 }, title: { sizePt: 23 } } },
+      { named: { h1: { color: '#1f2a44' }, quote: { spaceAbovePt: 8 } }, accent: '#8a3b12' },
+   ]) {
+      document = { ...document, styles: { ...document.styles, ...styles } }
+      documents.push(document)
+   }
    return documents
 }
 

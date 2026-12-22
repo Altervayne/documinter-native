@@ -8,8 +8,7 @@
 
 // -- Utils Imports --
 import { slugify } from '../text'
-import { BODY_FONT, MONO_FONT } from './documintStyle'
-import { isTypstNewline } from './markupEscape'
+import { MONO_FONT } from './documintStyle'
 import { FONT_FACES } from './styles/fontFaces'
 
 // -- Type Imports --
@@ -19,16 +18,17 @@ import type { PressDataForm } from './pressEmit'
 // Typst's own default math face, which the stock compiler embeds.
 const MATH_FONT = 'New Computer Modern Math'
 
-/** `text` on one line, so it cannot end the line comment it is written in. */
-function oneLine(text: string): string {
-   return Array.from(text, character => (isTypstNewline(character) ? ' ' : character)).join('')
+/** The families the document's styles set its text in, Body's first. */
+function textFamilies({ styles }: TypstDocument): string[] {
+   const fonts = [styles.text?.font ?? 'sans', ...Object.values(styles.named ?? {}).flatMap(look => look.font ?? [])]
+   return [...new Set(fonts)].map(font => FONT_FACES[font].family)
 }
 
 /** What an export says of a text font that the stock compiler holds itself, so no file of it travels: the serif.
- *  Null for any other. */
+ *  Null for a document without it. */
 export function compilerFontNote(document: TypstDocument): string | null {
-   const font = document.styles.text?.font
-   return font === FONT_FACES.serif.family ? `${font} needs no file: the official Typst compiler includes it.` : null
+   const { family } = FONT_FACES.serif
+   return textFamilies(document).includes(family) ? `${family} needs no file: the official Typst compiler includes it.` : null
 }
 
 /** The file stem of every export of a document titled `title`. */
@@ -41,7 +41,7 @@ export function typstExportSlug(title: string): string {
  *  also says where its data comes from: `data.json` and the contract files beside it ('file'), the sample
  *  written inside it ('embedded'), or only the file `--input data=` names ('input'). */
 export function typstExportHeader(document: TypstDocument, fileStem: string, fontFolder: string | null, data: PressDataForm = 'embedded'): string {
-   const fonts = `// Fonts: ${oneLine(document.styles.text?.font ?? BODY_FONT)} (text), ${MONO_FONT} (code), ${MATH_FONT} (equations).`
+   const fonts = `// Fonts: ${textFamilies(document).join(', ')} (text), ${MONO_FONT} (code), ${MATH_FONT} (equations).`
    const compile = fontFolder === null
       ? `// Not included: install them, or compile with typst compile --font-path <their folder> ${fileStem}.typ`
       : `// In ${fontFolder}/ with their licences. Compile with typst compile --font-path ${fontFolder} ${fileStem}.typ`

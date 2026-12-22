@@ -4,6 +4,8 @@
 
 #let accent = rgb("#2dcea8")
 #set text(font: "Inter", fill: rgb("#374151"), size: 10.5pt, lang: "fr")
+#set par(justify: true)
+#show heading: set par(justify: false)
 #set document(title: "Lettre de motivation - Atelier Brune")
 #show link: set text(fill: accent)
 #show raw: set text(font: "JetBrains Mono")
@@ -71,8 +73,6 @@
   else if type(value) in (int, float) { format-number(value, digits: digits) }
   else { none }
 }
-#set par(justify: true)
-
 #set page(paper: "a4", margin: (top: 20mm, right: 25mm, bottom: 20mm, left: 25mm), fill: rgb("#ffffff"), footer: [#line(length: 100%, stroke: 0.5pt + rgb("#e5e7eb"))
 
 #align(center)[#set par(justify: false)

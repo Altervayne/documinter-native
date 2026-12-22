@@ -127,6 +127,45 @@ describe('parseTypstDocument', () => {
       expect(malformedPath(edited([['flow', 3, 'ratio'], 0.5]))).toBe('typst.flow[3].ratio')
    })
 
+   it('opens every field a style can set, and writes the styles back as they were', () => {
+      const styles = {
+         base: 'documint', accent: '#1f5f4f',
+         text: { font: 'serif', sizePt: 10, color: 'accent', lang: 'fr', lineSpacing: 1.15, paragraphSpacingPt: 0, justify: true, hyphenate: false },
+         named: {
+            title: { font: 'mono', sizePt: 22, weight: 'medium', italic: true, color: '#1f2a44', spaceAbovePt: 0, spaceBelowPt: 4 },
+            h1: { lineBelow: false, sideBar: false }, h2: { lineBelow: true }, h3: { capitals: false }, quote: { italic: false },
+         },
+         headingNumbering: 'all',
+      }
+      const result = parseTypstDocument(edited([['styles'], styles]))
+      expect(result.status).toBe('ok')
+      if (result.status === 'ok') expect(JSON.stringify(serializeTypstDocument(result.document).styles)).toBe(JSON.stringify(styles))
+   })
+
+   it('refuses a style value the page could not print, and a look setting nothing', () => {
+      const refused: [string, Record<string, unknown>][] = [
+         ['accent', { accent: 'accent' }],
+         ['text.color', { text: { color: 'red' } }],
+         ['text.lineSpacing', { text: { lineSpacing: 0.6 } }],
+         ['text.paragraphSpacingPt', { text: { paragraphSpacingPt: -1 } }],
+         ['text.justify', { text: { justify: 'yes' } }],
+         ['headingNumbering', { headingNumbering: 'some' }],
+         ['named', { named: {} }],
+         ['named.h4', { named: { h4: { sizePt: 10 } } }],
+         ['named.caption', { named: { caption: { sizePt: 8 } } }],
+         ['named.h1', { named: { h1: {} } }],
+         ['named.h1.sizePt', { named: { h1: { sizePt: 0 } } }],
+         ['named.h1.weight', { named: { h1: { weight: 700 } } }],
+         ['named.h1.sideBar', { named: { h1: { sideBar: false } } }],
+         ['named.h3.capitals', { named: { h3: { capitals: false } } }],
+         ['named.title.lineBelow', { named: { title: { lineBelow: true } } }],
+         ['custom', { custom: [] }],
+      ]
+      for (const [path, styles] of refused) expect(malformedPath(edited([['styles'], { base: 'plain', ...styles }])), path).toBe(`typst.styles.${path}`)
+      expect(malformedPath(edited([['styles'], { base: 'documint', named: { h1: { sideBar: true } } }]))).toBe('typst.styles.named.h1.sideBar')
+      expect(malformedPath(edited([['styles'], { base: 'documint', named: { h2: { sideBar: false } } }]))).toBe('typst.styles.named.h2.sideBar')
+   })
+
    it('refuses an empty master list and malformed master fields', () => {
       expect(malformedPath(edited([['masters'], []]))).toBe('typst.masters')
       expect(malformedPath(edited([['masters', 0, 'paper'], 'a0']))).toBe('typst.masters[0].paper')

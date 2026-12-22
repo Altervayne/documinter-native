@@ -3,8 +3,8 @@
  * rectangles) carries three Position locked slots, Nom, Titre and Coordonnées, that hold the sample's data chips.
  * The flow is five headings the template wrote, four fill-in slots and one empty list item under each of Poste 1,
  * Poste 2, Formation and Compétences. The footer is a hairline and fixed words, with the page number at its right edge. The model sets no
- * size per block, so the name, the title and the section headings take their look from heading levels the preamble
- * styles: level 1 the name, level 2 the title, level 3 the sections.
+ * size per block, so the name, the title and the section headings take their look from the styles of three heading
+ * levels: level 1 the name, level 2 the title, level 3 the sections.
  */
 
 // -- Utils Imports --
@@ -13,7 +13,7 @@ import { chip, frenchEnvelope, gateBTemplate, MIDDLE_DOT, millimeters, pageItem,
 // -- Type Imports --
 import type { InlineContent } from '../../../types'
 import type { TypstEnvelope } from '../emitDocument'
-import type { BlockNode, FlowNode, PlacedNode, TypstDocument } from '../model/types'
+import type { BlockNode, FlowNode, PlacedNode, TypstDocument, TypstStyles } from '../model/types'
 import type { TypstTemplate } from '../templateLibrary/typstTemplate'
 
 export const CV_TEMPLATE_ID = 'gate-b-cv'
@@ -37,20 +37,15 @@ const BAND_COLOR = '#e9eff7'
 const TEXT_POINTS = 10
 
 // Heading levels carry the three looks the model has no per-block size for.
-const CV_PREAMBLE = [
-   '#set par(justify: true)',
-   `#show heading.where(level: 1): set text(size: 24pt, weight: "bold", fill: rgb("${NAVY}"))`,
-   '#show heading.where(level: 1): set block(above: 0pt, below: 0pt)',
-   `#show heading.where(level: 2): set text(size: 12.5pt, weight: "regular", fill: rgb("${SLATE}"))`,
-   '#show heading.where(level: 2): set block(above: 0pt, below: 0pt)',
-   '#show heading.where(level: 3): it => block(above: 1.1em, below: 0.7em, width: 100%, breakable: false)[',
-   `  #set text(size: 13pt, weight: "bold", fill: rgb("${NAVY}"))`,
-   '  #it.body',
-   '  #v(0.15em)',
-   `  #line(length: 100%, stroke: 0.5pt + rgb("${NAVY}"))`,
-   ']',
-   '',
-].join('\n')
+const CV_STYLES: TypstStyles = {
+   base:  'plain',
+   text:  { lang: 'fr', sizePt: TEXT_POINTS, justify: true },
+   named: {
+      h1: { sizePt: 24, color: NAVY, spaceAbovePt: 0, spaceBelowPt: 0 },
+      h2: { sizePt: 12.5, weight: 'regular', color: SLATE, spaceAbovePt: 0, spaceBelowPt: 0 },
+      h3: { sizePt: 13, color: NAVY, spaceAbovePt: 11, spaceBelowPt: 21.82, lineBelow: true },
+   },
+}
 
 function rectangle(id: string, y: number, height: number, fill: string): PlacedNode {
    return {
@@ -119,7 +114,7 @@ function cvFlow(): FlowNode[] {
 
 export function buildCvDocument(): TypstDocument {
    return {
-      styles:   { base: 'plain', text: { lang: 'fr', sizePt: TEXT_POINTS } },
+      styles:   CV_STYLES,
       masters:  [{
          id: 'cv-page', name: 'CV', paper: 'a4', margins: { top: 20, right: 25, bottom: 20, left: 25 }, items: [pageNumberItem()],
          first: { items: headerItems() },
@@ -131,7 +126,6 @@ export function buildCvDocument(): TypstDocument {
       }],
       flow:     cvFlow(),
       assets:   {},
-      preamble: CV_PREAMBLE,
       press:    {
          fields:       stringFields(['full_name', 'job_title', 'email', 'phone', 'city']),
          samples:      [{ id: 'camille-martin', name: 'Camille Martin', json: CV_SAMPLE_JSON }],

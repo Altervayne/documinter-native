@@ -1,11 +1,11 @@
 #import "/template.typ": *
 #set text(font: "Inter", fill: rgb("#374151"), size: 10.5pt, lang: "fr")
+#set par(justify: true)
+#show heading: set par(justify: false)
 #set document(title: "Lettre de motivation - Atelier Brune")
 #show link: set text(fill: accent)
 #show raw: set text(font: "JetBrains Mono")
 #import "/press.typ": *
-#set par(justify: true)
-
 #set page(paper: "a4", margin: (top: 20mm, right: 25mm, bottom: 20mm, left: 25mm), fill: rgb("#ffffff"), footer: context include "/master/letter-page/every/footer.typ", foreground: context if here().page() == 1 { include "/master/letter-page/first/foreground.typ" })
 #v(90mm - 20mm)
 

@@ -71,7 +71,7 @@ export async function buildLetterDocument(): Promise<TypstDocument> {
       paragraph('attachment', [{ text: 'Pièce jointe : curriculum vitae', italic: true }], { spaceBelowPt: 0 }),
    ]
    return {
-      styles:   { base: 'plain', text: { lang: 'fr', sizePt: TEXT_POINTS } },
+      styles:   { base: 'plain', text: { lang: 'fr', sizePt: TEXT_POINTS, justify: true } },
       masters:  [{
          id: 'letter-page', name: 'Lettre', paper: 'a4', margins: { top: 20, right: 25, bottom: 20, left: 25 }, items: [],
          first: {
@@ -88,7 +88,6 @@ export async function buildLetterDocument(): Promise<TypstDocument> {
       }],
       flow,
       assets:   { [signatureKey]: { src: SIGNATURE_DATA_URL } },
-      preamble: '#set par(justify: true)\n',
       press:    {
          fields:       stringFields(['company', 'contact', 'street', 'city', 'job_title']),
          samples:      [{ id: 'atelier-brune', name: 'Atelier Brune', json: LETTER_SAMPLE_JSON }],

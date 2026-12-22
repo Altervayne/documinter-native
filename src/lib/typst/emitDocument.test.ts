@@ -129,7 +129,7 @@ describe('preamble and page setup', () => {
    })
 
    it('applies the text styles and the dark theme', () => {
-      const out = emit([], {}, { docTheme: 'dark' }, { base: 'plain', text: { font: 'JetBrains Mono', sizePt: 12, lang: 'fr' } })
+      const out = emit([], {}, { docTheme: 'dark' }, { base: 'plain', text: { font: 'mono', sizePt: 12, lang: 'fr' } })
       expect(out).toContain('#set text(font: "JetBrains Mono", fill: rgb("#c9d1d9"), size: 12pt, lang: "fr")')
       expect(out).toContain('fill: rgb("#161b22")')
    })

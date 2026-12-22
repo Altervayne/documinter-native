@@ -9,9 +9,11 @@
 // -- Type Imports --
 import type { Block, BlockType, InlineContent } from '../../../types'
 import type { PageMargins, PageNumberStyle } from '../../format'
+import type { StyleFont, StyleWeight } from '../styles/fontFaces'
 import type { CellRules, DataPath, TargetRules, TextRange, Visibility } from './ruleTypes'
 
 export type { DataPath } from './ruleTypes'
+export type { StyleFont, StyleWeight } from '../styles/fontFaces'
 
 /** The highest payload version this build reads. The version written is derived from the content: 2 when the
  *  document has a Press, else 1. */
@@ -300,13 +302,61 @@ export type TableLineEdge = TableEdgePosition & TableLineStyle
 
 // ==== Styles ====
 
+/** `#rrggbb`, or 'accent' for whatever the document's accent is. */
+export type StyleColor = string
+
+/** What a style sets of its text. An absent field follows the base look, relative to Body; an empty look is never
+ *  stored. */
+export interface TextLook {
+   font?:         StyleFont
+   sizePt?:       number
+   weight?:       StyleWeight
+   italic?:       boolean
+   color?:        StyleColor
+   spaceAbovePt?: number
+   spaceBelowPt?: number
+}
+
+export interface HeadingLook extends TextLook {
+   lineBelow?: boolean
+   /** Turns off the accent bar of the Documint look's level 1; no other heading has one. */
+   sideBar?:   false
+   /** Turns off the capitals of the Documint look's level 3; no other heading has them. */
+   capitals?:  false
+}
+
+/** The look of all text, and of the paragraphs. */
+export interface BodyLook {
+   font?:               StyleFont
+   sizePt?:             number
+   color?:              StyleColor
+   lang?:               string
+   /** The multiple of the face's single line (styles/fontFaces.ts), as it was typed. */
+   lineSpacing?:        number
+   paragraphSpacingPt?: number
+   justify?:            boolean
+   /** Absent hyphenates justified text only. */
+   hyphenate?:          boolean
+}
+
+export type HeadingStyleId = 'h1' | 'h2' | 'h3'
+
+/** The looks of the named styles; h1 to h3 are the heading levels, the leaf types h2 to h4. */
+export type NamedLooks = { title?: TextLook; quote?: TextLook } & Partial<Record<HeadingStyleId, HeadingLook>>
+
+export type NamedStyleId = keyof NamedLooks
+
 export interface TypstStyles {
    /** 'documint' = the Documint look (Inter, the top accent bar, heading rules, callout palette), which a
     *  promoted document keeps. 'plain' = stock Typst defaults, for a document started as Typst. */
    base:              'documint' | 'plain'
-   text?:             { font?: string; sizePt?: number; color?: string; lang?: string }
-   /** 'documint-sections' numbers level-1 headings only ("1. Title"), the Documint section numbering. */
-   headingNumbering?: 'none' | 'documint-sections'
+   /** `#rrggbb`. Absent = the app's accent. */
+   accent?:           string
+   text?:             BodyLook
+   named?:            NamedLooks
+   /** 'documint-sections' numbers level-1 headings only ("1. Title"), the Documint section numbering; 'all' numbers
+    *  every level ("1", "1.1", "1.1.1"). */
+   headingNumbering?: 'none' | 'documint-sections' | 'all'
 }
 
 // ==== Page masters ====

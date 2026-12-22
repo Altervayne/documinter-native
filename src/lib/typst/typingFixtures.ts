@@ -3,8 +3,9 @@
  * (chapters of justified, hyphenated French paragraphs, each opening on a new page under an epigraph, a running head
  * and a page number), the tree invoice with its 136-line sample (8 top lines of 4 sub-lines of 3), and a three-page
  * letter: a cover letter filled from data (two page items, two slots, chips, a signature image), then two pages of
- * annexe with a typed web address and a list. Justification and hyphenation come from the preamble, so the emitter
- * is used as it is. Each fixture has one recorded text edit, replayed to rebase a position taken before it.
+ * annexe with a typed web address and a list. Those take justification and hyphenation from the preamble; the styled
+ * chapter, a short document in the Documint look, takes them and every named look from its styles. Each fixture has one
+ * recorded text edit, replayed to rebase a position taken before it.
  */
 
 // -- Utils Imports --
@@ -22,7 +23,7 @@ import type { BlockNode, DataField, FlowNode, PlacedNode, TypstDocument } from '
 // # CONSTANTS #
 // #############
 
-export type TypingFixtureName = 'letter' | 'tree' | 'memoir-20' | 'memoir-100'
+export type TypingFixtureName = 'letter' | 'tree' | 'memoir-20' | 'memoir-100' | 'styled'
 
 export interface TypingFixture {
    document: TypstDocument
@@ -223,6 +224,41 @@ export function buildLetterDocument(): TypstDocument {
    }
 }
 
+// ##########
+// # STYLED #
+// ##########
+
+/** One chapter whose Body and named looks are all set by its styles, its headings long enough to wrap. */
+export function buildStyledDocument(): TypstDocument {
+   const heading = (id: string, type: BlockNode['type'], text: string): BlockNode => ({ kind: 'block', id, type, richText: [{ text }] })
+   return {
+      styles:  {
+         base: 'documint', accent: '#8a3b12',
+         text:  { font: 'serif', sizePt: 11.5, lang: 'fr', lineSpacing: 1.15, paragraphSpacingPt: 9, justify: true },
+         named: {
+            title: { sizePt: 24, italic: true, color: 'accent' },
+            h1:    { font: 'sans', sizePt: 17, spaceAbovePt: 22, spaceBelowPt: 9, sideBar: false },
+            h2:    { sizePt: 14, italic: true, lineBelow: true },
+            h3:    { weight: 'bold', color: '#1f2a44', capitals: false },
+            quote: { sizePt: 10.5, spaceAbovePt: 14, spaceBelowPt: 14 },
+         },
+         headingNumbering: 'all',
+      },
+      masters: [{ id: 'styled-page', name: 'Page', paper: 'a5', margins: { top: 22, right: 18, bottom: 22, left: 18 }, items: [] }],
+      flow:    [
+         { kind: 'title', id: 'title', richText: [{ text: 'Mémoires d\'un relieur' }] },
+         heading('part', 'h2', 'L\'apprentissage, de la rue des Tanneurs aux premières commandes'),
+         paragraph('styled-p1', memoirParagraphRuns(0)),
+         heading('chapter', 'h3', 'Les après-midi d\'hiver à la lampe, et les nouvelles du quartier'),
+         { kind: 'block', id: 'epigraph', type: 'quote', richText: [{ text: EPIGRAPHS[1].passage }], richAttribution: [{ text: EPIGRAPHS[1].source }] },
+         paragraph('styled-p2', memoirParagraphRuns(1)),
+         { ...heading('section', 'h4', 'La dorure à la feuille'), spaceAbovePt: 12 },
+         paragraph('styled-p3', memoirParagraphRuns(2), { align: 'left' }),
+      ],
+      assets:  {},
+   }
+}
+
 // #########
 // # CELLS #
 // #########
@@ -352,6 +388,12 @@ export function typingFixture(name: TypingFixtureName): TypingFixture {
             document: buildTypingTreeDocument(),
             envelope: treeInvoiceEnvelope('en'),
             edit:     { nodeId: 'dates', field: { kind: 'richText' }, splice: { offset: 'Issued'.length, deleteLength: 0, insert: ' on' } },
+         }
+      case 'styled':
+         return {
+            document: buildStyledDocument(),
+            envelope: frenchEnvelope('Mémoires d\'un relieur'),
+            edit:     { nodeId: 'styled-p1', field: { kind: 'richText' }, splice: { offset: 'Je suis '.length, deleteLength: 'entré'.length, insert: 'arrivé' } },
          }
       case 'memoir-20':
       case 'memoir-100':

@@ -32,7 +32,8 @@ import { PATH_GRID, PATH_NODES_MIN } from './pathModel'
 import { isDataKey, isDataPath, isRootRepeatPath } from './dataPath'
 import { isJsonObject, JSON_MAX_DEPTH, readJsonText } from './jsonText'
 import { DATA_LEAF_KEYS } from './leafBlock'
-import { upgradeEmSpacing } from './emSpacingUpgrade'
+import { MIN_LINE_SPACING, NAMED_STYLE_IDS, namedStyleFields, STYLE_FONTS, STYLE_WEIGHTS } from './styleFields'
+import { upgradeStoredPayload } from './storedPayloadUpgrade'
 import { CELL_PROPERTIES, LEAF_PROPERTIES, leafTakesProperty, PLACED_PROPERTIES } from './propertyFrom'
 import { SLOT_LEAF_TYPES } from './slotSetting'
 import { isIsoDate } from './pressData'
@@ -50,7 +51,7 @@ import { repairRanges, repairTable, validateTypstDocument } from './validate'
 // -- Type Imports --
 import type { TypstNodesParseResult } from './nodesPayload'
 import type { ComparisonOperator } from './ruleTypes'
-import type { ArrayItemType, DataField, DataFieldType, FlowNode, LeafType, NodeId, PageMaster, RegionKind, TitleNode, TypstDocument } from './types'
+import type { ArrayItemType, DataField, DataFieldType, FlowNode, LeafType, NamedStyleId, NodeId, PageMaster, RegionKind, TitleNode, TypstDocument, TypstStyles } from './types'
 import type { ValidationNotice } from './validate'
 
 // #########
@@ -90,7 +91,7 @@ const LEAF_TYPES: ReadonlySet<string> = new Set([
 const FORBIDDEN_LEAF_KEYS = ['src', 'left', 'right', 'ratio', 'paragraphFragment', 'spaceAbove', 'spaceBelow'] as const
 
 const STYLE_BASES:     ReadonlySet<string> = new Set(['documint', 'plain'])
-const NUMBERINGS:      ReadonlySet<string> = new Set(['none', 'documint-sections'])
+const NUMBERINGS:      ReadonlySet<string> = new Set(['none', 'documint-sections', 'all'])
 const LENGTH_UNITS:    ReadonlySet<string> = new Set(['mm', 'pt', 'em'])
 const ALIGNS:          ReadonlySet<string> = new Set(['left', 'center', 'right'])
 const LEAF_ALIGNS:     ReadonlySet<string> = new Set([...ALIGNS, 'justify'])
@@ -199,6 +200,10 @@ function expectPositiveNumber(value: unknown, path: string): number {
 function expectOneOf(value: unknown, path: string, allowed: ReadonlySet<string>): string {
    if (typeof value !== 'string' || !allowed.has(value)) fail(path, 'unexpected value')
    return value
+}
+
+function expectBoolean(value: unknown, path: string): void {
+   if (typeof value !== 'boolean') fail(path, 'expected a boolean')
 }
 
 function expectTrue(value: unknown, path: string): void {
@@ -997,17 +1002,58 @@ function withoutTemplateGuideLocks(document: TypstDocument): TypstDocument {
 // # DOCUMENT #
 // ############
 
+function checkStyleColor(value: unknown, path: string): void {
+   if (value !== 'accent') checkColor(value, path)
+}
+
+function expectSpace(value: unknown, path: string): void {
+   if (expectNumber(value, path) < 0) fail(path, 'expected zero or more')
+}
+
+function checkBodyLook(value: unknown, path: string): void {
+   const text = expectObject(value, path)
+   expectKeys(text, path, ['font', 'sizePt', 'color', 'lang', 'lineSpacing', 'paragraphSpacingPt', 'justify', 'hyphenate'])
+   optional(text, 'font', path, (font, fontPath) => expectOneOf(font, fontPath, STYLE_FONTS))
+   optional(text, 'sizePt', path, expectPositiveNumber)
+   optional(text, 'color', path, checkStyleColor)
+   optional(text, 'lang', path, expectString)
+   optional(text, 'lineSpacing', path, (multiple, multiplePath) => {
+      if (expectNumber(multiple, multiplePath) < MIN_LINE_SPACING) fail(multiplePath, `expected ${MIN_LINE_SPACING} or more`)
+   })
+   optional(text, 'paragraphSpacingPt', path, expectSpace)
+   optional(text, 'justify', path, expectBoolean)
+   optional(text, 'hyphenate', path, expectBoolean)
+}
+
+/** One named style's look. A field the document's base prints nothing of is refused, and so is a look setting nothing. */
+function checkNamedLook(value: unknown, path: string, styleId: NamedStyleId, base: TypstStyles['base']): void {
+   const look = expectObject(value, path)
+   expectKeys(look, path, namedStyleFields(styleId, base))
+   if (Object.keys(look).length === 0) fail(path, 'expected at least one field')
+   optional(look, 'font', path, (font, fontPath) => expectOneOf(font, fontPath, STYLE_FONTS))
+   optional(look, 'sizePt', path, expectPositiveNumber)
+   optional(look, 'weight', path, (weight, weightPath) => expectOneOf(weight, weightPath, STYLE_WEIGHTS))
+   optional(look, 'italic', path, expectBoolean)
+   optional(look, 'color', path, checkStyleColor)
+   optional(look, 'spaceAbovePt', path, expectSpace)
+   optional(look, 'spaceBelowPt', path, expectSpace)
+   optional(look, 'lineBelow', path, expectBoolean)
+   for (const key of ['sideBar', 'capitals']) {
+      optional(look, key, path, (flag, flagPath) => { if (flag !== false) fail(flagPath, 'expected false') })
+   }
+}
+
 function checkStyles(value: unknown, path: string): void {
    const styles = expectObject(value, path)
-   expectKeys(styles, path, ['base', 'text', 'headingNumbering'])
-   expectOneOf(styles.base, `${path}.base`, STYLE_BASES)
-   optional(styles, 'text', path, (textValue, textPath) => {
-      const text = expectObject(textValue, textPath)
-      expectKeys(text, textPath, ['font', 'sizePt', 'color', 'lang'])
-      optional(text, 'font', textPath, expectString)
-      optional(text, 'sizePt', textPath, expectPositiveNumber)
-      optional(text, 'color', textPath, expectString)
-      optional(text, 'lang', textPath, expectString)
+   expectKeys(styles, path, ['base', 'accent', 'text', 'named', 'headingNumbering'])
+   const base = expectOneOf(styles.base, `${path}.base`, STYLE_BASES) as TypstStyles['base']
+   optional(styles, 'accent', path, checkColor)
+   optional(styles, 'text', path, checkBodyLook)
+   optional(styles, 'named', path, (namedValue, namedPath) => {
+      const named = expectObject(namedValue, namedPath)
+      expectKeys(named, namedPath, NAMED_STYLE_IDS)
+      if (Object.keys(named).length === 0) fail(namedPath, 'expected at least one style')
+      for (const styleId of NAMED_STYLE_IDS) optional(named, styleId, namedPath, (look, lookPath) => checkNamedLook(look, lookPath, styleId, base))
    })
    optional(styles, 'headingNumbering', path, (numbering, numberingPath) => expectOneOf(numbering, numberingPath, NUMBERINGS))
 }
@@ -1182,8 +1228,8 @@ function checkDocument(payload: JsonObject, version: PayloadVersion): void {
  *  carries no version: the version written is derived again on save. */
 export function parseTypstDocument(raw: unknown, options: TypstParseOptions = {}): TypstParseResult {
    try {
-      // Spacing stored in em: removed by deleting emSpacingUpgrade.ts and its calls in this file.
-      const payload = upgradeEmSpacing(expectObject(raw, 'typst'))
+      // Older spellings of stored values: removed by deleting storedPayloadUpgrade.ts and its calls in this file.
+      const payload = upgradeStoredPayload(expectObject(raw, 'typst'))
       const version = payload.version
       if (typeof version === 'number' && Number.isInteger(version) && version > TYPST_DOCUMENT_VERSION) {
          return { status: 'newer', version }
@@ -1237,7 +1283,7 @@ function checkNodesMasters(value: unknown, path: string): void {
  */
 export function parseTypstNodes(raw: unknown): TypstNodesParseResult {
    try {
-      const envelope = upgradeEmSpacing(expectObject(raw, 'clipboard'))
+      const envelope = upgradeStoredPayload(expectObject(raw, 'clipboard'))
       if (envelope.format !== TYPST_NODES_FORMAT) fail('clipboard.format', 'not Typst nodes')
       const { version, payloadVersion } = envelope
       if (typeof version === 'number' && Number.isInteger(version) && version > TYPST_NODES_VERSION) return { status: 'newer', version }

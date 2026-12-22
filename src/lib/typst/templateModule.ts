@@ -9,7 +9,7 @@
 
 // -- Utils Imports --
 import { typstStringLiteral } from './inlineTypst'
-import { typstRgb } from './documintStyle'
+import { styleColorSource, typstRgb } from './documintStyle'
 
 // #############
 // # CONSTANTS #
@@ -106,8 +106,8 @@ export function templateModuleLines(accent: string, uses: TemplateUses): string[
    return [
       `#let accent = ${typstRgb(accent)}`,
       ...(lines === null ? [] : [
-         `#let ${TABLE_RULE} = color.mix((${typstRgb(lines.text)}, 20%), (${typstRgb(lines.pageFill)}, 80%), space: rgb)`,
-         `#let ${TABLE_INK} = ${typstRgb(lines.text)}`,
+         `#let ${TABLE_RULE} = color.mix((${styleColorSource(lines.text)}, 20%), (${typstRgb(lines.pageFill)}, 80%), space: rgb)`,
+         `#let ${TABLE_INK} = ${styleColorSource(lines.text)}`,
       ]),
       ...(uses.accentBar ? [ACCENT_BAR_BINDING] : []),
       ...(uses.shrinkFit ? [SHRINK_FIT_BINDING] : []),

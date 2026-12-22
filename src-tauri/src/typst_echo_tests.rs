@@ -392,6 +392,11 @@ fn cases() -> Vec<Case> {
   add("letter", "sender", "placed item", Place::LineEnd(0), "e");
   add("letter", "recipient", "placed item with slots", Place::After("attention"), "e");
   add("letter", "subject", "paragraph with a slot", Place::After("candidature"), "e");
+  for (node, kind) in [("title", "styled title"), ("part", "styled heading"), ("chapter", "styled heading"), ("section", "styled heading"), ("epigraph", "styled quote"), ("styled-p1", "styled paragraph"), ("styled-p3", "styled paragraph")] {
+    add("styled", node, kind, Place::LineMiddle(0), "e");
+    add("styled", node, kind, Place::LineEnd(0), "e");
+    add("styled", node, kind, Place::LastLineEnd, "e");
+  }
   add("tree", "title", "heading", Place::LineMiddle(0), "e");
   add("tree", "customer", "paragraph", Place::LineMiddle(0), "e");
   add("tree", "customer", "paragraph", Place::LineEnd(0), "e");

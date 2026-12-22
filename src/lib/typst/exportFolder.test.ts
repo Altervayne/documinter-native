@@ -7,7 +7,6 @@ import {
 } from './exportFolder'
 import { emitTypstDocument, projectEmitOptions, typstDocumentSource } from './emitDocument'
 import { typstExportHeader, typstExportSlug } from './exportHeader'
-import { FONT_FACES } from './styles/fontFaces'
 import { exportTypstFile, exportTypstFolder } from './exportTypst'
 import { contentHash } from './model/assetKeys'
 import { buildPressFixture, buildRichDocumintSource } from './model/fixtures'
@@ -72,7 +71,7 @@ function serifDocument(): TypstDocument {
    return flowDocument([
       leaf('title', 'h2', { richText: [{ text: 'Serif' }] }),
       leaf('body', 'p', { richText: [{ text: 'Upright, ' }, { text: 'bold', bold: true }, { text: ', ' }, { text: 'italic', italic: true }, { text: ' and ' }, { text: 'both', bold: true, italic: true }, { text: '.' }] }),
-   ], { styles: { base: 'documint', text: { font: FONT_FACES.serif.family } } })
+   ], { styles: { base: 'documint', text: { font: 'serif' } } })
 }
 
 /** The entry names of a stored archive, read from its central directory. */
@@ -186,9 +185,9 @@ describe('the Single .typ', () => {
       expect(source).toContain(`href=\\"${MISLABELED_SVG}\\"`)
    })
 
-   it('names a font the styles set instead of the bundled one, on one line', () => {
-      const document = flowDocument([], { styles: { base: 'plain', text: { font: 'Libertinus\nSerif' } } })
-      expect(typstDocumentSource(document, TEST_ENVELOPE).split('\n')[0]).toBe('// Fonts: Libertinus Serif (text), JetBrains Mono (code), New Computer Modern Math (equations).')
+   it('names every face the styles set, the one of the text first', () => {
+      const document = flowDocument([], { styles: { base: 'plain', text: { font: 'serif' }, named: { h1: { font: 'sans' }, h2: { font: 'serif' } } } })
+      expect(typstDocumentSource(document, TEST_ENVELOPE).split('\n')[0]).toBe('// Fonts: Libertinus Serif, Inter (text), JetBrains Mono (code), New Computer Modern Math (equations).')
    })
 })
 

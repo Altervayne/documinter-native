@@ -115,6 +115,11 @@ describe('a patched preview bundle', () => {
       expect(outcome.patched).toBeGreaterThan(outcome.whole * 10)
    }, 60000)
 
+   it('is the whole emit for every edit swept through a document its styles look after', () => {
+      const outcome = sweepFixture('styled', 12)
+      expect(outcome.patched).toBeGreaterThan(outcome.whole * 10)
+   }, 60000)
+
    it('is the whole emit in the memoir, where every keystroke in a paragraph patches', () => {
       const { document, envelope } = typingFixture('memoir-20')
       const base = emitPreviewBundle(document, envelope, resolver, NO_IMAGES)

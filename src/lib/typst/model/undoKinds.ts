@@ -8,12 +8,29 @@
 // -- Type Imports --
 import type { RuleTarget } from './ruleSites'
 import type { TextFieldRef } from './textEdits'
-import type { DataPath, NodeId, SampleId } from './types'
+import type { NamedStyleField } from './styleFields'
+import type { BodyLook, DataPath, NamedStyleId, NodeId, SampleId } from './types'
 
 export const TYPST_STRUCTURE_UNDO_KIND = 'typst-structure'
 
 /** Setting the document language. */
 export const TYPST_DOCUMENT_LANGUAGE_UNDO_KIND = 'typst-document-language'
+
+/** Setting the document accent. */
+export const TYPST_ACCENT_UNDO_KIND = 'typst-style:accent'
+
+/** Choosing which headings are numbered. */
+export const TYPST_HEADING_NUMBERING_UNDO_KIND = 'typst-style:numbering'
+
+/** One field of Body: a held control is one step, two fields are two. */
+export function typstBodyStyleUndoKind(field: keyof BodyLook): string {
+   return `typst-style:body:${field}`
+}
+
+/** One field of a named style, as Body's. */
+export function typstNamedStyleUndoKind(styleId: NamedStyleId, field: NamedStyleField): string {
+   return `typst-style:${styleId}:${field}`
+}
 
 function fieldKey(field: TextFieldRef): string {
    switch (field.kind) {

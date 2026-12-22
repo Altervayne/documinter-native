@@ -1,11 +1,14 @@
 /*
- * Reads a stored payload whose leaf or Repeat spacing is in em, before the strict check: each side becomes points at
- * the document's body text size, which is what its em measured on the page. A clipboard envelope stores no styles, so
- * its sizes are read at the default body size. Where a node holds both spellings, the points win.
+ * Reads the older spellings of a stored payload, before the strict check. Leaf and Repeat spacing in em: each side
+ * becomes points at the document's body text size, which is what its em measured on the page. A clipboard envelope
+ * stores no styles, so its sizes are read at the default body size. Where a node holds both spellings, the points win.
+ * The text font as a family name: a bundled family becomes its face, any other is dropped, so the text follows the
+ * base look.
  */
 
 // -- Utils Imports --
 import { BODY_TEXT_SIZE_PT } from '../documintStyle'
+import { FONT_FACES } from '../styles/fontFaces'
 
 /** The keys of a document payload and of a clipboard envelope that hold nodes. Sample data is never walked. */
 const NODE_HOLDERS = ['flow', 'masters', 'nodes'] as const
@@ -46,12 +49,27 @@ function upgraded(value: unknown, sizePt: number): unknown {
    return next
 }
 
-export function upgradeEmSpacing<Payload extends Readonly<Record<string, unknown>>>(payload: Payload): Payload {
+/** The styles with a font family name read as its face; the same reference when they hold none. */
+function upgradedStyles(styles: unknown): unknown {
+   if (!isRecord(styles) || !isRecord(styles.text)) return styles
+   const font = styles.text.font
+   // Anything but a string is left in place for the strict check to refuse.
+   if (typeof font !== 'string' || Object.hasOwn(FONT_FACES, font)) return styles
+   const face = Object.entries(FONT_FACES).find(([, facts]) => facts.family === font)?.[0]
+   const { font: _family, ...rest } = styles.text
+   const text = face === undefined ? rest : { ...styles.text, font: face }
+   const { text: _text, ...others } = styles
+   return Object.keys(text).length === 0 ? others : { ...styles, text }
+}
+
+export function upgradeStoredPayload<Payload extends Readonly<Record<string, unknown>>>(payload: Payload): Payload {
    const sizePt = bodySizeOf(payload)
    let next: Readonly<Record<string, unknown>> = payload
    for (const key of NODE_HOLDERS) {
       const replaced = upgraded(payload[key], sizePt)
       if (replaced !== payload[key]) next = { ...next, [key]: replaced }
    }
+   const styles = upgradedStyles(payload.styles)
+   if (styles !== payload.styles) next = { ...next, styles }
    return next as Payload
 }

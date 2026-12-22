@@ -34,7 +34,8 @@ function bundleJson(document: TypstDocument, envelope: TypstEnvelope, withModelT
    })}\n`
 }
 
-const EDITED: TypingFixtureName[] = ['letter', 'tree', 'memoir-20']
+const FIXTURES: TypingFixtureName[] = ['letter', 'tree', 'memoir-20', 'memoir-100', 'styled']
+const EDITED: TypingFixtureName[] = ['letter', 'tree', 'memoir-20', 'styled']
 
 describe('the typing fixtures', () => {
    it('give the memoir its chapters of nine French paragraphs, one per four pages', () => {
@@ -56,7 +57,7 @@ describe('the typing fixtures', () => {
    })
 
    it('apply each recorded edit to a field the fixture prints', () => {
-      for (const name of ['letter', 'tree', 'memoir-20', 'memoir-100'] as const) {
+      for (const name of FIXTURES) {
          const { document, edit } = typingFixture(name)
          expect(editText(document, edit).touched, name).toEqual([edit.nodeId])
       }
@@ -64,7 +65,7 @@ describe('the typing fixtures', () => {
 
    it('are the checked-in bundles the native suite compiles', () => {
       const files = new Map<string, Uint8Array>()
-      for (const name of ['letter', 'tree', 'memoir-20', 'memoir-100'] as const) {
+      for (const name of FIXTURES) {
          const { document, envelope, edit } = typingFixture(name)
          const isRoundTripped = EDITED.includes(name)
          files.set(`${name}.json`, encoder.encode(bundleJson(document, envelope, isRoundTripped)))

@@ -51,6 +51,7 @@ import { rawBodyCall, rawBodyFunction, rawEvalCall } from './rawPressScope'
 import { PROBE_STROKE } from './tableLinesEmit'
 import { frameOpening } from './ruleEmit'
 import { paintSource, scaledAlpha, shapeSource, strokeArgument, transparentized } from './shapeEmit'
+import { titleOpening } from './styles/emitStyles'
 import { FLOW_ITEM_MARKER, SHRINK_FIT } from './templateModule'
 
 // #############
@@ -703,11 +704,7 @@ function writeRaw(
 
 /** The title in the look of its base. With no text and no chip it keeps one hidden line of that look. */
 function writeTitle(writer: SourceWriter, nodeId: NodeId, richText: InlineContent, context: FlowEmitContext, fills: readonly string[], anchor: string | null): void {
-   const text = context.styles.base === 'documint'
-      ? `#text(size: 1.9em, weight: 700, fill: ${typstRgb(context.colors.heading)}, tracking: -0.02em)[`
-      : '#text(size: 1.6em, weight: 700)['
-   const frame = fills.length > 0 ? frameOpening(fills, true) : ''
-   const opening = `${context.styles.base === 'documint' ? '#block(below: 0.6em)[' : '#block(below: 0.8em)['}${frame}${text}`
+   const opening = titleOpening(context.styles, context.colors, fills.length > 0 ? frameOpening(fills, true) : '')
    const closing = fills.length > 0 ? ']]]' : ']]'
    if (isBlankText(richText)) {
       writeBlankTwin(writer, context, nodeId, { kind: 'body' }, opening, closing)

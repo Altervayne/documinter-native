@@ -1,0 +1,154 @@
+/*
+ * What a document's styles print: each field's value and where it comes from. The emitter
+ * writes from it, so a control reading it shows what the page prints. A field no style sets follows the base look,
+ * relative to Body's size: a heading keeps its space when only its own size is set.
+ *
+ * The base numbers are the page's own: stock Typst's heading and quote spacing (em of the heading's size, multiplied
+ * out here), and for the Documint look the factors its heading rules (emitStyles.ts) multiply them by.
+ */
+
+// -- Utils Imports --
+import { BODY_TEXT_SIZE_PT, resolveColors, type DocumintColors } from '../documintStyle'
+import { FONT_FACES, lineSpacingMultiple, nearestWeight, type StyleFont, type StyleWeight } from './fontFaces'
+
+// -- Type Imports --
+import type { HeadingLook, HeadingStyleId, NamedStyleId, StyleColor, TypstDocument, TypstStyles } from '../model/types'
+
+// #########
+// # TYPES #
+// #########
+
+/** 'set' = the style sets the field; 'body' = it follows Body; 'default' = the base look's own. */
+export type StyleSource = 'set' | 'body' | 'default'
+
+export interface ResolvedField<Value> {
+   value:  Value
+   source: StyleSource
+}
+
+export interface ResolvedBody {
+   font:               ResolvedField<StyleFont>
+   sizePt:             ResolvedField<number>
+   color:              ResolvedField<StyleColor>
+   lineSpacing:        ResolvedField<number>
+   paragraphSpacingPt: ResolvedField<number>
+   justify:            ResolvedField<boolean>
+   hyphenate:          ResolvedField<boolean>
+}
+
+export interface ResolvedLook {
+   font:         ResolvedField<StyleFont>
+   sizePt:       ResolvedField<number>
+   weight:       ResolvedField<StyleWeight>
+   italic:       ResolvedField<boolean>
+   color:        ResolvedField<StyleColor>
+   spaceAbovePt: ResolvedField<number>
+   spaceBelowPt: ResolvedField<number>
+   lineBelow:    ResolvedField<boolean>
+   sideBar:      ResolvedField<boolean>
+   capitals:     ResolvedField<boolean>
+}
+
+/** A named style's look in one base: lengths in em of Body's size, an absent field following Body. */
+interface BaseLook {
+   size:       number
+   weight?:    StyleWeight
+   italic?:    boolean
+   color?:     StyleColor
+   /** Absent = the space between paragraphs. */
+   above?:     number
+   below:      number
+   lineBelow?: boolean
+   sideBar?:   boolean
+   capitals?:  boolean
+}
+
+// #############
+// # BASE LOOK #
+// #############
+
+/** The gap Typst leaves between paragraphs when a document sets none, in em. */
+const PARAGRAPH_SPACING_EM = 1.2
+
+const PLAIN_LOOKS: Record<NamedStyleId, BaseLook> = {
+   title: { size: 1.6, weight: 'bold', below: 0.8 },
+   h1:    { size: 1.4, weight: 'bold', above: 1.8, below: 0.75 },
+   h2:    { size: 1.2, weight: 'bold', above: 1.44, below: 0.75 },
+   h3:    { size: 1, weight: 'bold', above: 1.44, below: 0.75 },
+   quote: { size: 1, italic: true, above: 2.4, below: 1.8 },
+}
+
+function documintLooks(colors: DocumintColors): Record<NamedStyleId, BaseLook> {
+   return {
+      title: { size: 1.9, weight: 'bold', color: colors.heading, below: 0.6 },
+      h1:    { size: 1.68, weight: 'semibold', color: colors.heading, above: 2.24, below: 1.4, lineBelow: true, sideBar: true },
+      h2:    { size: 1.14, weight: 'semibold', color: colors.heading, above: 2.1, below: 0.72 },
+      h3:    { size: 0.72, weight: 'semibold', color: colors.textMuted, above: 1.25, below: 0.4, capitals: true },
+      quote: PLAIN_LOOKS.quote,
+   }
+}
+
+// ###########
+// # HELPERS #
+// ###########
+
+function rounded(points: number): number {
+   return Math.round(points * 1000) / 1000
+}
+
+function field<Value>(own: Value | undefined, inherited: Value, source: StyleSource): ResolvedField<Value> {
+   return own === undefined ? { value: inherited, source } : { value: own, source: 'set' }
+}
+
+// ##############
+// # PUBLIC API #
+// ##############
+
+export function resolvedBody({ styles }: Pick<TypstDocument, 'styles'>, colors: DocumintColors = resolveColors('light')): ResolvedBody {
+   const text = styles.text ?? {}
+   const font = field<StyleFont>(text.font, 'sans', 'default')
+   const sizePt = field(text.sizePt, BODY_TEXT_SIZE_PT, 'default')
+   const justify = field(text.justify, false, 'default')
+   return {
+      font,
+      sizePt,
+      color:              field(text.color, colors.text, 'default'),
+      lineSpacing:        field(text.lineSpacing, lineSpacingMultiple(font.value), 'default'),
+      paragraphSpacingPt: field(text.paragraphSpacingPt, rounded(PARAGRAPH_SPACING_EM * sizePt.value), 'default'),
+      justify,
+      hyphenate:          field(text.hyphenate, justify.value, 'default'),
+   }
+}
+
+/** A named style as it prints: a weight or an italic its face lacks is the nearest one it has. */
+export function resolvedStyle({ styles }: Pick<TypstDocument, 'styles'>, styleId: NamedStyleId, colors: DocumintColors = resolveColors('light')): ResolvedLook {
+   const body = resolvedBody({ styles }, colors)
+   const base = styles.base === 'documint' ? documintLooks(colors)[styleId] : PLAIN_LOOKS[styleId]
+   const look: HeadingLook = styles.named?.[styleId] ?? {}
+   const size = body.sizePt.value
+   const font = field(look.font, body.font.value, 'body')
+   const weight = field(look.weight, base.weight ?? 'regular', base.weight === undefined ? 'body' : 'default')
+   const italic = field(look.italic, base.italic === true, base.italic === undefined ? 'body' : 'default')
+   return {
+      font,
+      sizePt:       field(look.sizePt, rounded(base.size * size), 'body'),
+      weight:       { ...weight, value: nearestWeight(font.value, weight.value) },
+      italic:       { ...italic, value: italic.value && FONT_FACES[font.value].hasItalic },
+      color:        field(look.color, base.color ?? body.color.value, base.color === undefined ? 'body' : 'default'),
+      spaceAbovePt: field(look.spaceAbovePt, base.above === undefined ? body.paragraphSpacingPt.value : rounded(base.above * size), 'body'),
+      spaceBelowPt: field(look.spaceBelowPt, rounded(base.below * size), 'body'),
+      lineBelow:    field(look.lineBelow, base.lineBelow === true, 'default'),
+      sideBar:      field<boolean>(look.sideBar, base.sideBar === true, 'default'),
+      capitals:     field<boolean>(look.capitals, base.capitals === true, 'default'),
+   }
+}
+
+const HEADING_STYLE_OF: Readonly<Record<string, HeadingStyleId>> = { h2: 'h1', h3: 'h2', h4: 'h3' }
+
+/** The space a leaf's style sets around it, which a block written around the leaf has to repeat: only the leaf's own
+ *  block reads the style. A side the style leaves unset takes the space between paragraphs there. */
+export function styleSpaceOf(styles: TypstStyles | undefined, leafType: string): Pick<HeadingLook, 'spaceAbovePt' | 'spaceBelowPt'> {
+   const styleId: NamedStyleId | undefined = leafType === 'quote' ? 'quote' : HEADING_STYLE_OF[leafType]
+   const look = styleId === undefined ? undefined : styles?.named?.[styleId]
+   return { spaceAbovePt: look?.spaceAbovePt, spaceBelowPt: look?.spaceBelowPt }
+}

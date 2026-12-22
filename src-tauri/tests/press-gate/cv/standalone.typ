@@ -4,7 +4,16 @@
 
 #let accent = rgb("#2dcea8")
 #set text(font: "Inter", fill: rgb("#374151"), size: 10pt, lang: "fr")
+#set par(justify: true)
+#show heading: set par(justify: false)
 #set document(title: "CV - Camille Martin")
+#show heading.where(level: 1): set text(size: 24pt, fill: rgb("#1f2a44"))
+#show heading.where(level: 1): set block(above: 0pt, below: 0pt)
+#show heading.where(level: 2): set text(size: 12.5pt, weight: 400, fill: rgb("#44506b"))
+#show heading.where(level: 2): set block(above: 0pt, below: 0pt)
+#show heading.where(level: 3): set text(size: 13pt, fill: rgb("#1f2a44"))
+#show heading.where(level: 3): set block(above: 11pt, below: 21.82pt)
+#show heading.where(level: 3): it => block(width: 100%, inset: (bottom: 0.45em), stroke: (bottom: 0.5pt + rgb("#1f2a44")), it)
 #show link: set text(fill: accent)
 #show raw: set text(font: "JetBrains Mono")
 // Data: the JSON file named by `--input data=<path>` (relative to this file), else the sample written here.
@@ -71,18 +80,6 @@
   else if type(value) in (int, float) { format-number(value, digits: digits) }
   else { none }
 }
-#set par(justify: true)
-#show heading.where(level: 1): set text(size: 24pt, weight: "bold", fill: rgb("#1f2a44"))
-#show heading.where(level: 1): set block(above: 0pt, below: 0pt)
-#show heading.where(level: 2): set text(size: 12.5pt, weight: "regular", fill: rgb("#44506b"))
-#show heading.where(level: 2): set block(above: 0pt, below: 0pt)
-#show heading.where(level: 3): it => block(above: 1.1em, below: 0.7em, width: 100%, breakable: false)[
-  #set text(size: 13pt, weight: "bold", fill: rgb("#1f2a44"))
-  #it.body
-  #v(0.15em)
-  #line(length: 100%, stroke: 0.5pt + rgb("#1f2a44"))
-]
-
 #set page(paper: "a4", margin: (top: 20mm, right: 25mm, bottom: 20mm, left: 25mm), fill: rgb("#ffffff"), footer: [#line(length: 100%, stroke: 0.5pt + rgb("#e5e7eb"))
 
 #block(width: 100%, below: 0pt)[#align(center)[#set par(justify: false)

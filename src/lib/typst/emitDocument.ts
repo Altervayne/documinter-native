@@ -19,7 +19,7 @@ import type { RuleSite } from './model/ruleSites'
 import { collectTableSources } from '../graphTableData'
 import { SourceWriter, type WrittenSource } from './sourceWriter'
 import { DEFAULT_DOC_ACCENT } from '../documentTemplate'
-import { documentPreamble, resolveColors, typstLength, type DocumintColors } from './documintStyle'
+import { resolveColors, typstLength, type DocumintColors } from './documintStyle'
 import { writeCachedFlowSequence, type EmitCacheKey } from './emitCache'
 import { holdsFlowItem, usesShrinkFit, writeFlowSequence } from './emitNode'
 import { writePageSetup } from './emitPageSetup'
@@ -31,6 +31,8 @@ import { documentRuleSites, nodeRuleSites } from './model/ruleSites'
 import { DATA_FILE, PRESS_FILE, PRESS_IMPORT, pressEmission, pressLocale, pressPreamble } from './pressEmit'
 import { rawScopeBinding } from './rawPressScope'
 import { imageFilesBinding } from './sampleImageEmit'
+import { documentAccent } from './styles/accent'
+import { documentPreamble, flowStyleKey } from './styles/emitStyles'
 import { TEMPLATE_FILE, TEMPLATE_IMPORT, templateModuleLines, type TemplateUses } from './templateModule'
 
 export type { QuarantinedNode, QuarantineErrorPanel, TypstAssetMode, TypstSourceLayout } from './emitBlock'
@@ -198,13 +200,13 @@ function emittedRuleSites(document: TypstDocument, quarantine: ReadonlyMap<NodeI
    return sites
 }
 
-/** Whether the raw preamble names justification, the one thing that can justify a leaf from above. */
+/** Whether something can justify a leaf from above: Body, or a raw preamble naming justification. */
 function mayJustify(document: TypstDocument): boolean {
-   return document.preamble?.includes('justify') === true
+   return document.styles.text?.justify === true || document.preamble?.includes('justify') === true
 }
 
 /** Everything a node of the main flow reads outside itself, for the emit cache: the envelope's theme and words, the
- *  options a node reads, the document's styles, masters, assets and data layer, the condition names its tests
+ *  options a node reads, what it reads of the document's styles, its masters, assets and data layer, the condition names its tests
  *  write and whether the pages draw flow items. The asset and figure resolvers are checked by their answers; the
  *  table catalog and the quarantine are left out, since a node reading them is never cached. */
 function emitCacheKey(
@@ -218,7 +220,7 @@ function emitCacheKey(
    return [
       envelope.docTheme, pageWords.page, pageWords.of, envelope.missingImage ?? DEFAULT_MISSING_IMAGE,
       options.layout ?? 'standalone', options.assetMode, options.lineProbes, options.copyLabels, mayJustify(document),
-      document.styles, document.masters, document.assets, document.press, names, flowItems,
+      flowStyleKey(document.styles, resolveColors(envelope.docTheme)), document.masters, document.assets, document.press, names, flowItems,
    ]
 }
 
@@ -281,7 +283,7 @@ export function emitTypstDocumentWithFlow(
    const writer = new SourceWriter()
 
    writer.owned('template', preamble => {
-      writeTemplateModule(preamble, templateModuleLines(envelope.docAccent || DEFAULT_DOC_ACCENT, templateUses(document, leaves, colors, flowItems)), layout)
+      writeTemplateModule(preamble, templateModuleLines(documentAccent(document.styles, envelope.docAccent), templateUses(document, leaves, colors, flowItems)), layout)
       preamble.syntax(documentPreamble({ title: envelope.title, styles: document.styles, colors, hasQuote: leaves.some(leaf => leaf.type === 'quote') }).join('\n'))
       preamble.syntax('\n')
       if (document.press !== undefined && emission !== null) writePressPreamble(preamble, document, document.press, emission.uses, layout, options.pressData ?? 'embedded', holdsRaw, options.assetPathFor)

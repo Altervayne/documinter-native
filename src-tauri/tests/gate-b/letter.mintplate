@@ -13,7 +13,8 @@
       "base": "plain",
       "text": {
         "lang": "fr",
-        "sizePt": 10.5
+        "sizePt": 10.5,
+        "justify": true
       }
     },
     "masters": [
@@ -282,7 +283,6 @@
         "src": "data:image/svg+xml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHdpZHRoPSIxNzYiIGhlaWdodD0iNjAiIHZpZXdCb3g9IjAgMCAxNzYgNjAiPjxwYXRoIGQ9Ik02IDQyIEMgMjAgOCwgMzQgOCwgMzAgMzggUyA1MiA1MiwgNjIgMjYgUyA4NCAxNCwgOTIgNDAgUyAxMjAgNDYsIDEzMiAyMiBTIDE1OCAxOCwgMTcwIDM0IiBmaWxsPSJub25lIiBzdHJva2U9IiMxYjJhNGEiIHN0cm9rZS13aWR0aD0iMi40IiBzdHJva2UtbGluZWNhcD0icm91bmQiLz48L3N2Zz4="
       }
     },
-    "preamble": "#set par(justify: true)\n",
     "density": "focused",
     "press": {
       "fields": [

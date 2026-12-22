@@ -3,6 +3,8 @@ import { describe, expect, it } from 'vitest'
 
 // -- Utils Imports --
 import { bandDifference, echoCaretOf, echoGate, echoLanding, pendingSplice, planEcho, type EchoPlan } from './echoPlan'
+import { readTestsFile } from '../pressGate/goldenFolder'
+import { typingFixture } from '../typingFixtures'
 
 // -- Type Imports --
 import type { FieldGeometry, GeometryCluster, GeometryLine } from '../compilePreview'
@@ -44,6 +46,32 @@ describe('pendingSplice', () => {
       expect(pendingSplice('abc', 'abc')).toBe('nothing pending')
       expect(pendingSplice('abc', 'ac')).toEqual({ offset: 1, deleteLength: 1, insert: '' })
       expect(pendingSplice('abc', 'aXc')).toEqual({ offset: 1, deleteLength: 1, insert: 'X' })
+   })
+})
+
+// The styled chapter as the native suite walks it (typing-geometry/captured/): Body is justified by a style.
+describe('typing in a document its styles look after', () => {
+   const { fields } = JSON.parse(readTestsFile('typing-geometry/captured/styled.json')) as { fields: FieldGeometry[] }
+
+   function plannedIn(nodeId: string, lineIndex: number): EchoPlan {
+      const printing = fields.filter(field => field.node === nodeId)
+         .map(field => ({ ...field, lines: field.lines.map(line => ({ ...line, runs: [{ x: 0, width: 1000, font: 3, size: 10, fill: '#374151' }] })) }))
+      const node = typingFixture('styled').document.flow.find(entry => entry.kind === 'block' && entry.id === nodeId)
+      if (node?.kind !== 'block') throw new Error(nodeId)
+      const text = (node.richText ?? []).map(run => run.text).join('')
+      const line = printing[0].lines.at(lineIndex)
+      if (line === undefined) throw new Error('no such line')
+      const offset = line.clusters[Math.floor(line.clusters.length / 2)][0]
+      const plan = planEcho(printing, 1, text, `${text.slice(0, offset)}e${text.slice(offset)}`)
+      if (typeof plan === 'string') throw new Error(plan)
+      return plan
+   }
+
+   it('shows no echo on a line set to the measure, and one on the last line of the paragraph', () => {
+      const plan = plannedIn('styled-p1', 1)
+      expect(plan.isJustified).toBe(true)
+      expect(echoGate(plan, ADVANCE, undefined, null)).toEqual({ shows: false, reason: 'justified line' })
+      expect(echoGate(plannedIn('styled-p1', -1), ADVANCE, undefined, null)).toMatchObject({ shows: true })
    })
 })
 
