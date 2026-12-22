@@ -114,7 +114,7 @@ describe('rules on each target', () => {
          { kind: 'block', id: 'l', type: 'list', items: [{ id: 'i1', richText: [{ text: 'one' }], children: [] }], rules: looks },
       )
       const { main } = bundle(document)
-      expect(main).toContain('#block(width: 100%, outset: (x: 4pt, y: 3pt), radius: 2pt, ..if huge { (fill: rgb("#fef3c7")) })[== #when(big, fill: rgb("#b3261e"), bold: true)[Total]]')
+      expect(main).toContain('#block(sticky: true, width: 100%, outset: (x: 4pt, y: 3pt), radius: 2pt, ..if huge { (fill: rgb("#fef3c7")) })[== #when(big, fill: rgb("#b3261e"), bold: true)[Total]]')
       expect(main).toContain('[#when(big, fill: rgb("#b3261e"), bold: true)[one]]')
    })
 

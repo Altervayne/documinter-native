@@ -110,6 +110,16 @@ describe('preamble and page setup', () => {
       expect(emit([], {}, {}, { base: 'documint' })).not.toContain('#set heading(numbering')
    })
 
+   it('makes the outermost wrapper of a heading sticky on either base, and no other wrapper', () => {
+      const wrapped = [leaf('a', 'h2', { richText: [{ text: 'A' }], spaceAbove: 1, blockWidth: 50 }), leaf('b', 'h4', { richText: [{ text: 'B' }], blockWidth: 50 })]
+      const out = emit(wrapped)
+      expect(out).toContain('#block(sticky: true, width: 100%, above: 1em)[#block(width: 50%)[= A]]')
+      expect(out).toContain('#block(sticky: true, width: 50%)[=== B]')
+      expect(emit(wrapped, {}, {}, PLAIN)).toContain('#block(sticky: true, width: 50%)[=== B]')
+      expect(emit([leaf('d', 'h2', { richText: [{ text: 'D' }] })])).not.toContain('sticky')
+      expect(emit([leaf('c', 'p', { richText: [{ text: 'C' }], blockWidth: 50 })])).not.toContain('sticky')
+   })
+
    it('keeps stock headings and no accent bar on the plain base, in the bundled face', () => {
       const out = emit([], {}, {}, PLAIN)
       expect(out).not.toContain('#show heading.where')

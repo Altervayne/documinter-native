@@ -97,6 +97,10 @@ mod typst_repeat_regions_tests;
 #[cfg(test)]
 mod typst_quote_tests;
 
+// Headings at the foot of a page: each moves on with its text, bare or inside its wrappers.
+#[cfg(test)]
+mod typst_heading_tests;
+
 // Shape items on a page template: native shapes at their frames, their stroke parts and opacity, their paint order.
 #[cfg(test)]
 mod typst_shapes_tests;

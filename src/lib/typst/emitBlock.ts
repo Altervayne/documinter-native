@@ -469,8 +469,9 @@ function errorPanelSource(panel: QuarantineErrorPanel, colors: DocumintColors): 
 }
 
 /** The layout wrappers of a block, outermost first: above/below spacing, then (not for a figure) alignment, then a
- *  width under 100%, then the background frame its rules draw. Absent fields add no wrapper. */
-function layoutWrapper(block: Block, fills: readonly string[]): { open: string; close: string } {
+ *  width under 100%, then the background frame its rules draw. Absent fields add no wrapper. A heading is sticky
+ *  only inside its own blocks, so with `sticky` the outermost block written here is sticky too. */
+function layoutWrapper(block: Block, fills: readonly string[], sticky: boolean): { open: string; close: string } {
    const openings: string[] = []
    const spacing: string[] = []
    if (block.spaceAbove !== undefined) spacing.push(`above: ${block.spaceAbove}em`)
@@ -482,6 +483,8 @@ function layoutWrapper(block: Block, fills: readonly string[]): { open: string; 
       if (block.blockWidth !== undefined && block.blockWidth < 100) openings.push(`#block(width: ${block.blockWidth}%)[`)
    }
    if (fills.length > 0) openings.push(frameOpening(fills, true))
+   const outermost = sticky ? openings.findIndex(opening => opening.startsWith('#block(')) : -1
+   if (outermost >= 0) openings[outermost] = openings[outermost].replace('#block(', '#block(sticky: true, ')
    return { open: openings.join(''), close: ']'.repeat(openings.length) }
 }
 
@@ -1209,7 +1212,8 @@ export function writeBlockNode(
    const fills = context.imageFrame !== undefined && context.imageFrame.sides !== 'width'
    const spaced = fills ? { ...emitted.block, spaceAbove: undefined, spaceBelow: undefined } : emitted.block
    const where = testScope(templateScope(context))
-   const { open, close } = layoutWrapper(spaced, fillSpreads(context.press, rules?.styles, where))
+   const sticky = Object.hasOwn(HEADING_LEVELS, emitted.block.type)
+   const { open, close } = layoutWrapper(spaced, fillSpreads(context.press, rules?.styles, where), sticky)
    const inner = nodeContext(context, rules, emitted.bindings.ranges)
    const isEmpty = !readsImageFromData(emitted.block, context, emitted.bindings) && isEmptyLeaf(emitted.block, Boolean(emitted.block.src))
    const anchor = isEmpty ? blankAnchor(context, block.id) : null
