@@ -125,7 +125,7 @@ Body 3
 
 #block(eval("#block(height: 244mm)[Top 4]", mode: "markup", scope: raw-scope))
 
-#block(sticky: true, width: 100%, above: 1em)[= Head 4]
+#block(sticky: true, width: 100%, above: 11pt)[= Head 4]
 
 Body 4
 
@@ -141,7 +141,7 @@ Body 5
 
 #block(eval("#block(height: 247mm)[Top 6]", mode: "markup", scope: raw-scope))
 
-#block(sticky: true, width: 100%, below: 1em)[#align(center)[#block(width: 60%)[=== Head 6]]]
+#block(sticky: true, width: 100%, below: 11pt)[#align(center)[#block(width: 60%)[=== Head 6]]]
 
 Body 6
 
@@ -151,7 +151,7 @@ Body 6
 
 #grid(
   columns: (1fr, 1fr),
-  [#block(sticky: true, width: 100%, above: 1em)[= Cell head]
+  [#block(sticky: true, width: 100%, above: 11pt)[= Cell head]
 
 Cell body],
   [Beside],
@@ -167,7 +167,7 @@ Cell body],
   columns: (1fr,),
   gutter: 1.2em,
   ..for row in printed-rows {(
-    [#block(breakable: false, width: 100%)[#block(sticky: true, width: 100%, above: 1em)[== Item head]
+    [#block(breakable: false, width: 100%)[#block(sticky: true, width: 100%, above: 11pt)[== Item head]
 
 Item body]],
   )},
@@ -178,7 +178,7 @@ Item body]],
 
 #block(eval("#block(height: 244mm)[Table top]", mode: "markup", scope: raw-scope))
 
-#block(sticky: true, width: 100%, above: 1em)[= Table head]
+#block(sticky: true, width: 100%, above: 11pt)[= Table head]
 
 #table(
   columns: (1fr,),
@@ -191,6 +191,6 @@ Item body]],
 
 #block(eval("#block(height: 244mm)[Image top]", mode: "markup", scope: raw-scope))
 
-#block(sticky: true, width: 100%, above: 1em)[= Image head]
+#block(sticky: true, width: 100%, above: 11pt)[= Image head]
 
 #block(eval("#block(height: 60mm)[Image body]", mode: "markup", scope: raw-scope))

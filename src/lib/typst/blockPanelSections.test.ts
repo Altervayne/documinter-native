@@ -188,7 +188,7 @@ describe('the changed marks', () => {
    it('read a value the model stores', () => {
       expect(section(flowDocument([paragraph()]), 'text', 'layout').changed).toBe(false)
       expect(section(flowDocument([paragraph({ align: 'right' })]), 'text', 'layout').changed).toBe(true)
-      expect(section(flowDocument([paragraph({ spaceBelow: 1.2 })]), 'text', 'layout').changed).toBe(true)
+      expect(section(flowDocument([paragraph({ spaceBelowPt: 13.2 })]), 'text', 'layout').changed).toBe(true)
       expect(section(flowDocument([table()]), 'table', 'columns').changed).toBe(false)
       expect(section(flowDocument([table({ columnAlign: ['left', 'right'] })]), 'table', 'columns').changed).toBe(true)
       expect(section(flowDocument([table({ lines: 'all' })]), 'table', 'rowsLines').changed).toBe(true)
@@ -284,7 +284,7 @@ describe('a Repeat and a repeated grid row', () => {
       expect(ids(flowDocument([cards]), 'cards')).toEqual(['columns', 'layout', 'data', 'placedItems'])
       expect(section(flowDocument([cards]), 'cards', 'columns').changed).toBe(false)
       expect(section(flowDocument([cards]), 'cards', 'data').changed).toBe(false)
-      const spaced = flowDocument([{ ...cards, columns: 2, spaceAbove: 1 }])
+      const spaced = flowDocument([{ ...cards, columns: 2, spaceAbovePt: 11 }])
       expect(section(spaced, 'cards', 'columns').changed).toBe(true)
       expect(section(spaced, 'cards', 'layout').changed).toBe(true)
       const filtered = flowDocument([{ ...cards, itemRules: visibility('showWhen', compare('exhibitors[].hall', 'present')) }])

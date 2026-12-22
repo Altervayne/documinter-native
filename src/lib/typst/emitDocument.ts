@@ -198,6 +198,11 @@ function emittedRuleSites(document: TypstDocument, quarantine: ReadonlyMap<NodeI
    return sites
 }
 
+/** Whether the raw preamble names justification, the one thing that can justify a leaf from above. */
+function mayJustify(document: TypstDocument): boolean {
+   return document.preamble?.includes('justify') === true
+}
+
 /** Everything a node of the main flow reads outside itself, for the emit cache: the envelope's theme and words, the
  *  options a node reads, the document's styles, masters, assets and data layer, the condition names its tests
  *  write and whether the pages draw flow items. The asset and figure resolvers are checked by their answers; the
@@ -212,7 +217,7 @@ function emitCacheKey(
    const pageWords = envelope.pageWords ?? DEFAULT_PAGE_WORDS
    return [
       envelope.docTheme, pageWords.page, pageWords.of, envelope.missingImage ?? DEFAULT_MISSING_IMAGE,
-      options.layout ?? 'standalone', options.assetMode, options.lineProbes, options.copyLabels,
+      options.layout ?? 'standalone', options.assetMode, options.lineProbes, options.copyLabels, mayJustify(document),
       document.styles, document.masters, document.assets, document.press, names, flowItems,
    ]
 }
@@ -255,6 +260,7 @@ export function emitTypstDocumentWithFlow(
    const context: FlowEmitContext = {
       colors,
       docTheme:       envelope.docTheme,
+      justifiedAbove: mayJustify(document),
       tables:         collectTableSources(leaves.filter(leaf => leaf.type === 'table').map(leaf => leafAsBlock(leaf, document.assets))),
       layout,
       assetMode:      options.assetMode,

@@ -52,6 +52,7 @@ import { useTypstBlockMove } from '../hooks/useTypstBlockMove'
 import { dropMarkLook } from './TypstBlocksPanel/dropMarkLook'
 import { FIGURE_TYPES } from '../lib/typst/emitBlock'
 import { sideOfNode } from '../lib/typst/model/placedAnchors'
+import { sideOfAlign } from '../lib/typst/model/leafBlock'
 import { storedWidthPercent } from '../lib/typst/widthResize'
 import { canEditContent, canResize, movableTargetOf } from '../lib/typst/editPermissions'
 import { stackRegions } from '../lib/typst/placedGeometry'
@@ -636,7 +637,7 @@ export function TypstCanvasEditor({
             lock={lockAction}
             fitFrame={fitFrameAction}
             imageAlign={selectedNode.kind === 'block' && selectedNode.type === 'image' && movableTargetOf(typst, selectedNode.id) === null
-               ? { value: selectedNode.align ?? 'center', onChange: align => commands.setImageAlign(selectedNode.id, align) }
+               ? { value: sideOfAlign(selectedNode.align) ?? 'center', onChange: align => commands.setImageAlign(selectedNode.id, align) }
                : undefined}
             reorder={isPlacedSelected ? undefined : blockMove}
          />

@@ -7,10 +7,10 @@
  */
 
 // -- Icon Imports --
-import { AlignCenter, AlignLeft, AlignRight, Frame, Grid2x2 } from 'lucide-react'
+import { AlignCenter, AlignJustify, AlignLeft, AlignRight, Frame, Grid2x2 } from 'lucide-react'
 
 // -- Type Imports --
-import type { BlockNode, NodeId, PlacedNode, TypstDocument } from '../../lib/typst/model/types'
+import type { BlockNode, LeafAlign, NodeId, PlacedNode, TypstDocument } from '../../lib/typst/model/types'
 
 // -- Lib / Context / Hook Imports --
 import { useLang } from '../../contexts/LangContext'
@@ -18,6 +18,7 @@ import { useTypstEditing } from '../../contexts/TypstEditingContext'
 import { useTypstNodeOperations } from '../../hooks/useTypstNodeOperations'
 import { movableTargetOf } from '../../lib/typst/editPermissions'
 import { cellAlignOf, cellOfNode } from '../../lib/typst/model/cellAlign'
+import { JUSTIFIABLE_LEAF_TYPES, sideOfAlign } from '../../lib/typst/model/leafBlock'
 import { findNode } from '../../lib/typst/model/nodeIndex'
 import { contentAlignOf, contentAlignReach } from '../../lib/typst/model/placedContentAlign'
 import { isSlotEligible } from '../../lib/typst/model/slotSetting'
@@ -28,12 +29,6 @@ import { Button } from '../../atoms/Button'
 import { NumberField } from '../../atoms/NumberField'
 import { SegmentedIconToggle } from '../../atoms/SegmentedIconToggle'
 import { TypstInspectorField } from '../../molecules/TypstInspectorField'
-
-// #########
-// # TYPES #
-// #########
-
-type LeafAlign = NonNullable<BlockNode['align']>
 
 // ###########
 // # HELPERS #
@@ -63,16 +58,17 @@ export function LayoutFields({ leaf }: { leaf: BlockNode }) {
    const followsCell = alignCell !== null && leaf.align === undefined
    const followed = alignCell !== null ? cellAlignOf(alignCell.cell, alignCell.grid).horizontal : alignFrame !== null ? contentAlignOf(alignFrame).horizontal : 'left'
    const defaultAlign: LeafAlign = leaf.type === 'image' ? 'center' : followed
-   const align = leaf.align ?? defaultAlign
-   const alignLabels: Record<LeafAlign, string> = { left: t.typstCanvasAlignLeft, center: t.typstCanvasAlignCenter, right: t.typstCanvasAlignRight }
+   const canJustify = JUSTIFIABLE_LEAF_TYPES.has(leaf.type)
+   const align = (canJustify ? leaf.align : sideOfAlign(leaf.align)) ?? defaultAlign
+   const alignLabels: Record<LeafAlign, string> = { left: t.typstCanvasAlignLeft, center: t.typstCanvasAlignCenter, right: t.typstCanvasAlignRight, justify: t.typstCanvasAlignJustify }
    const isFollowing = alignCell !== null || alignFrame !== null
    const auto = t.typstCanvasImageHeightAuto
-   const spaceField = (label: string, value: number | undefined, key: 'spaceAbove' | 'spaceBelow') => (
+   const spaceField = (label: string, value: number | undefined, key: 'spaceAbovePt' | 'spaceBelowPt') => (
       <TypstInspectorField label={label} reset={value === undefined ? null : { to: auto, onReset: () => operations.patchLeaf({ [key]: undefined }, key) }}>
          <NumberField
             value={value ?? null}
             min={0}
-            step={0.25}
+            unit="pt"
             allowEmpty
             liveCommit
             placeholder={auto}
@@ -112,7 +108,9 @@ export function LayoutFields({ leaf }: { leaf: BlockNode }) {
                   { value: 'left',   label: t.typstCanvasAlignLeft,   icon: <AlignLeft size={13} /> },
                   { value: 'center', label: t.typstCanvasAlignCenter, icon: <AlignCenter size={13} /> },
                   { value: 'right',  label: t.typstCanvasAlignRight,  icon: <AlignRight size={13} /> },
+                  ...canJustify ? [{ value: 'justify' as const, label: t.typstCanvasAlignJustify, icon: <AlignJustify size={13} /> }] : [],
                ]}
+               iconOnly
                value={align}
                onChange={value => operations.patchLeaf({ align: value }, 'align')}
                ariaLabel={t.typstCanvasImageAlign}
@@ -132,10 +130,8 @@ export function LayoutFields({ leaf }: { leaf: BlockNode }) {
                </div>
             )}
          </TypstInspectorField>
-         <div className="flex gap-2">
-            {spaceField(t.typstCanvasSpaceAbove, leaf.spaceAbove, 'spaceAbove')}
-            {spaceField(t.typstCanvasSpaceBelow, leaf.spaceBelow, 'spaceBelow')}
-         </div>
+         {spaceField(t.typstCanvasSpaceAbove, leaf.spaceAbovePt, 'spaceAbovePt')}
+         {spaceField(t.typstCanvasSpaceBelow, leaf.spaceBelowPt, 'spaceBelowPt')}
          {leaf.type === 'image' && (
             <TypstInspectorField
                label={t.typstCanvasImageHeight}

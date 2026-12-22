@@ -4,6 +4,7 @@ import { emitTypstDocument, projectEmitOptions, TYPST_DOCUMENT_LOOK, typstDocume
 import { DEFAULT_DOC_ACCENT } from '../documentTemplate'
 import { mathFilePath, writeBlockNode, type BlockEmitContext, type QuarantinedNode, type QuarantineErrorPanel } from './emitBlock'
 import { rawFilePath } from './emitNode'
+import type { LeafBindings } from './model/leafBlock'
 import { masterFilePath } from './emitPageSetup'
 import { nodeTable } from './sourceMap'
 import { TEMPLATE_FILE, TEMPLATE_IMPORT } from './templateModule'
@@ -30,9 +31,9 @@ function emit(flow: FlowNode[], options: TypstEmitOptions = {}, envelope: Partia
 }
 
 // One block's source on its own, standalone and light unless the context says otherwise.
-function blockSource(block: Block, context: Partial<BlockEmitContext> = {}): string {
+function blockSource(block: Block, context: Partial<BlockEmitContext> = {}, bindings: LeafBindings = {}): string {
    const writer = new SourceWriter()
-   writeBlockNode(writer, block, { colors: resolveColors('light'), layout: 'standalone', ...context })
+   writeBlockNode(writer, block, { colors: resolveColors('light'), layout: 'standalone', ...context }, undefined, undefined, bindings)
    return writer.finish().main
 }
 
@@ -111,9 +112,9 @@ describe('preamble and page setup', () => {
    })
 
    it('makes the outermost wrapper of a heading sticky on either base, and no other wrapper', () => {
-      const wrapped = [leaf('a', 'h2', { richText: [{ text: 'A' }], spaceAbove: 1, blockWidth: 50 }), leaf('b', 'h4', { richText: [{ text: 'B' }], blockWidth: 50 })]
+      const wrapped = [leaf('a', 'h2', { richText: [{ text: 'A' }], spaceAbovePt: 11, blockWidth: 50 }), leaf('b', 'h4', { richText: [{ text: 'B' }], blockWidth: 50 })]
       const out = emit(wrapped)
-      expect(out).toContain('#block(sticky: true, width: 100%, above: 1em)[#block(width: 50%)[= A]]')
+      expect(out).toContain('#block(sticky: true, width: 100%, above: 11pt)[#block(width: 50%)[= A]]')
       expect(out).toContain('#block(sticky: true, width: 50%)[=== B]')
       expect(emit(wrapped, {}, {}, PLAIN)).toContain('#block(sticky: true, width: 50%)[=== B]')
       expect(emit([leaf('d', 'h2', { richText: [{ text: 'D' }] })])).not.toContain('sticky')
@@ -457,7 +458,7 @@ describe('image frames', () => {
    const frame = (image: FlowNode, sides: Partial<PlacedNode> = size): FlowNode => ({ kind: 'placed', id: 'frame', ...at, ...sides, body: [image] })
 
    it('fills a frame of a set size by each fit, the frame clipping it, whatever the image own size and alignment', () => {
-      const own = { blockWidth: 40, align: 'right', imageHeight: 90, spaceAbove: 1 } as const
+      const own = { blockWidth: 40, align: 'right', imageHeight: 90, spaceAbovePt: 11 } as const
       expect(emit([frame(imageLeaf('img', PNG_1X1, own))], table))
          .toContain(`#flow-item-marker(left, dx: 0mm, dy: 0mm)[#box[#box(width: 60mm, height: 15mm, clip: true)[#image("${path}", width: 100%, height: 100%, fit: "cover")]]]`)
       expect(emit([frame(imageLeaf('img', PNG_1X1, { ...own, fit: 'contain' }))], table))
@@ -555,10 +556,28 @@ describe('leaf layout (width / align / spacing)', () => {
    it('wraps, aligns and spaces a non-figure leaf, nesting width inside align inside spacing', () => {
       expect(blockSource({ id: '1', type: 'p', richText: [{ text: 'narrow' }], blockWidth: 60 })).toBe('#block(width: 60%)[narrow]')
       expect(blockSource({ id: '2', type: 'p', richText: [{ text: 'full' }], blockWidth: 100 })).toBe('full')
-      expect(blockSource({ id: '3', type: 'p', richText: [{ text: 'x' }], blockWidth: 50, align: 'right', spaceAbove: 2 }))
-         .toBe('#block(width: 100%, above: 2em)[#align(right)[#block(width: 50%)[x]]]')
-      expect(blockSource({ id: '4', type: 'p', richText: [], blockWidth: 50, spaceAbove: 1 }))
-         .toBe('#block(width: 100%, above: 1em)[#block(width: 50%)[#hide[#block(width: 100%)[X]]]]')
+      expect(blockSource({ id: '3', type: 'p', richText: [{ text: 'x' }], blockWidth: 50, align: 'right' }, {}, { spaceAbovePt: 22 }))
+         .toBe('#block(width: 100%, above: 22pt)[#align(right)[#block(width: 50%)[x]]]')
+      expect(blockSource({ id: '4', type: 'p', richText: [], blockWidth: 50 }, {}, { spaceAbovePt: 11 }))
+         .toBe('#block(width: 100%, above: 11pt)[#block(width: 50%)[#hide[#block(width: 100%)[X]]]]')
+   })
+
+   it('writes a typed point value as typed', () => {
+      expect(emit([leaf('a', 'p', { richText: [{ text: 'x' }], spaceAbovePt: 7.35, spaceBelowPt: 0 })]))
+         .toContain('#block(width: 100%, above: 7.35pt, below: 0pt)[x]')
+   })
+
+   it('justifies a text block, its last line on the left, and no other block', () => {
+      expect(emit([leaf('a', 'p', { richText: [{ text: 'x' }], align: 'justify' })])).toContain('#align(left)[#set par(justify: true)\nx]')
+      expect(emit([leaf('a', 'code', { code: 'y', align: 'justify' })])).not.toContain('justify')
+   })
+
+   it('turns justification off for an own side only under a preamble that can justify', () => {
+      const flow = [leaf('a', 'p', { richText: [{ text: 'x' }], align: 'left' }), leaf('b', 'p', { richText: [{ text: 'z' }] })]
+      expect(emit(flow)).toContain('#align(left)[x]')
+      const justified = emitTypstDocument({ ...flowDocument(flow), preamble: '#set par(justify: true)' }, TEST_ENVELOPE).main
+      expect(justified).toContain('#align(left)[#set par(justify: false)\nx]')
+      expect(justified.match(/justify: false/g)).toHaveLength(1)
    })
 })
 
@@ -1067,7 +1086,7 @@ describe('a Documint document emitted through its promotion', () => {
       const above = out.indexOf('#text(fill: rgb("#2dcea8"))[Module:\u00a0')
       const title = out.indexOf('tracking: -0.02em)[Report]]')
       const below = out.indexOf('Author:\u00a0Jane')
-      const rule = out.indexOf('#block(width: 100%, above: 1.5em, below: 3em)[#line(length: 100%')
+      const rule = out.indexOf('#block(width: 100%, above: 16.5pt, below: 33pt)[#line(length: 100%')
       expect(above).toBeGreaterThan(-1)
       expect(title).toBeGreaterThan(above)
       expect(below).toBeGreaterThan(title)

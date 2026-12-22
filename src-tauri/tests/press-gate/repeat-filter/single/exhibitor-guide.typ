@@ -128,7 +128,7 @@
 
 #{
   let printed-rows = rows("exhibitors").filter(hall-a)
-  if printed-rows.len() > 0 [#block(width: 100%, above: 1em)[#grid(
+  if printed-rows.len() > 0 [#block(width: 100%, above: 10pt)[#grid(
   columns: (1fr,) * 2,
   gutter: 4mm,
   ..for (row-number, row) in printed-rows.enumerate(start: 1) {(

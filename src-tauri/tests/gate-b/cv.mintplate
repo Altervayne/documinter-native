@@ -259,7 +259,7 @@
               }
             ],
             "align": "center",
-            "spaceBelow": 0
+            "spaceBelowPt": 0
           }
         ]
       }
@@ -280,7 +280,7 @@
         "id": "summary",
         "type": "p",
         "richText": [],
-        "spaceBelow": 2,
+        "spaceBelowPt": 19.84,
         "slot": {
           "label": "Présentation",
           "placeholder": "Deux ou trois phrases : qui vous êtes, ce que vous cherchez"
@@ -301,7 +301,7 @@
         "id": "job1",
         "type": "p",
         "richText": [],
-        "spaceBelow": 0.4,
+        "spaceBelowPt": 4.25,
         "slot": {
           "label": "Poste 1",
           "placeholder": "Intitulé, employeur, ville, dates"
@@ -318,14 +318,14 @@
             "children": []
           }
         ],
-        "spaceBelow": 1.4
+        "spaceBelowPt": 14.17
       },
       {
         "kind": "block",
         "id": "job2",
         "type": "p",
         "richText": [],
-        "spaceBelow": 0.4,
+        "spaceBelowPt": 4.25,
         "slot": {
           "label": "Poste 2",
           "placeholder": "Intitulé, employeur, ville, dates"
@@ -342,7 +342,7 @@
             "children": []
           }
         ],
-        "spaceBelow": 2
+        "spaceBelowPt": 19.84
       },
       {
         "kind": "block",
@@ -365,7 +365,7 @@
             "children": []
           }
         ],
-        "spaceBelow": 2
+        "spaceBelowPt": 19.84
       },
       {
         "kind": "block",
@@ -388,7 +388,7 @@
             "children": []
           }
         ],
-        "spaceBelow": 2
+        "spaceBelowPt": 19.84
       },
       {
         "kind": "block",
@@ -405,7 +405,7 @@
         "id": "portfolio",
         "type": "p",
         "richText": [],
-        "spaceBelow": 0,
+        "spaceBelowPt": 0,
         "slot": {
           "label": "Portfolio",
           "placeholder": "https://votre-site.fr"

@@ -116,7 +116,7 @@ describe('regionsInContainers', () => {
    it('gives a narrower leaf its real width at its alignment', () => {
       const flow = [
          text('center', { blockWidth: 50, align: 'center' }),
-         leaf('right', 'callout', { richText: [{ text: 'Third' }], blockWidth: 30, align: 'right', spaceAbove: 1 }),
+         leaf('right', 'callout', { richText: [{ text: 'Third' }], blockWidth: 30, align: 'right', spaceAbovePt: 11 }),
          text('left', { blockWidth: 25 }),
       ]
       const result = regions(flow.map(node => measured(node.id)), flow)

@@ -406,10 +406,17 @@ export type MasterRegion = 'header' | 'footer' | 'items'
 /** 'h2' is the level-1 heading of a Typst flow (a Documint document uses sections for that level). */
 export type LeafType = Exclude<BlockType, 'container'> | 'h2'
 
-/** A leaf: the shared Block, verbatim, minus the container fields and minus `src`. An image leaf names its
+/** A leaf's alignment. 'justify' is a text leaf's only. */
+export type LeafAlign = NonNullable<Block['align']> | 'justify'
+
+/** A leaf: the shared Block, minus the container fields and minus `src`, its spacing in points. An image leaf names its
  *  bytes through `asset`. `paragraphFragment` is paginator state and never lives on a model block. */
-export type LeafBlock = Omit<Block, 'type' | 'left' | 'right' | 'ratio' | 'src' | 'paragraphFragment'> & Ruled & Ranged & {
+export type LeafBlock = Omit<Block, 'type' | 'left' | 'right' | 'ratio' | 'src' | 'paragraphFragment' | 'align' | 'spaceAbove' | 'spaceBelow'> & Ruled & Ranged & {
    type:          LeafType
+   align?:        LeafAlign
+   /** The space above and below the block, in points. Absent = the flow's own spacing. */
+   spaceAbovePt?: number
+   spaceBelowPt?: number
    asset?:        AssetHash
    /** Table only: sorted by row, never overlapping, at most one with `repeat`. */
    rowBindings?:  TableRowBinding[]
@@ -515,9 +522,9 @@ export interface RepeatNode extends Ruled {
    columns?:    number
    /** The space between copies, both ways. Absent = the flow's block spacing. */
    gap?:        Length
-   /** In em, as on a leaf. */
-   spaceAbove?: number
-   spaceBelow?: number
+   /** In points, as on a leaf. */
+   spaceAbovePt?: number
+   spaceBelowPt?: number
    body:        FlowNode[]
 }
 

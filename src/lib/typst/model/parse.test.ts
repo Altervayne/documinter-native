@@ -165,6 +165,14 @@ describe('parseTypstDocument', () => {
       expect(malformedPath(edited([['flow', 3, 'cells', 0, 'body', 0, 'asset'], 'not-a-key']))).toBe('typst.flow[3].cells[0].body[0].asset')
    })
 
+   it('reads spacing in points and a justified leaf, and refuses an em spacing that is no number and an unknown alignment', () => {
+      const parsed = parseTypstDocument(edited([['flow', 2, 'spaceAbovePt'], 7.35], [['flow', 2, 'align'], 'justify']))
+      expect(parsed.status === 'ok' && parsed.document.flow[2]).toMatchObject({ spaceAbovePt: 7.35, align: 'justify' })
+      expect(malformedPath(edited([['flow', 2, 'spaceAbove'], '1']))).toBe('typst.flow[2].spaceAbove')
+      expect(malformedPath(edited([['flow', 2, 'spaceBelow'], null]))).toBe('typst.flow[2].spaceBelow')
+      expect(malformedPath(edited([['flow', 2, 'align'], 'middle']))).toBe('typst.flow[2].align')
+   })
+
    it('reads a table\'s column widths without a Press, and refuses one track too many, a bad track or a non-table', () => {
       const tableIndex = buildTypstFixture().flow.findIndex(node => node.id === 'table')
       const widths = [{ kind: 'auto' }, { kind: 'length', length: { unit: 'mm', value: 30 } }]

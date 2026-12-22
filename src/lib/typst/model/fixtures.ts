@@ -377,7 +377,7 @@ function paragraph(id: NodeId, ...runs: InlineRun[]): BlockNode {
 export function buildRepeatFixture(): TypstDocument {
    const press = buildPressFixture()
    const cards: RepeatNode = {
-      kind: 'repeat', id: 'cards', array: 'items', columns: 2, gap: { unit: 'mm', value: 4 }, spaceAbove: 1, spaceBelow: 0.5,
+      kind: 'repeat', id: 'cards', array: 'items', columns: 2, gap: { unit: 'mm', value: 4 }, spaceAbovePt: 11, spaceBelowPt: 5.5,
       itemRules: visibility('showWhen', compare('items[].amount', 'greater', 100)),
       body: [
          paragraph('card-name', chip('items[].description')),

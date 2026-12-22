@@ -51,9 +51,9 @@ export function pageItem(id: string, x: number, y: number, width: number, body: 
    return { kind: 'placed', id, align: 'top-left', dx: millimeters(x), dy: millimeters(y), width: millimeters(width), body: [body], ...fields }
 }
 
-/** The space after a block, in em at `sizePt`, from the millimetres a page is laid out in. */
-export function spaceAfter(millimetersBelow: number, sizePt: number): number {
-   return Math.round((millimetersBelow / (sizePt * 0.35278)) * 10) / 10
+/** The space after a block, in points, from the millimetres a page is laid out in. */
+export function spaceAfter(millimetersBelow: number): number {
+   return Math.round((millimetersBelow / 0.35278) * 100) / 100
 }
 
 /** A template as the Binder stores it: a fixed identity and date, no thumbnail, the level the template names. */

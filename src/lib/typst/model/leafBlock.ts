@@ -4,7 +4,7 @@
  * the bytes are looked up on the way in, and an uploaded data URL comes back out for the caller to key
  * (hashing is asynchronous, so it cannot happen here). The data keys of a leaf (its rules, row bindings, cell
  * rules, text ranges and the properties it reads from the data) are listed once here, with the table's column alignment, column widths, header repeat, header
- * row and lines and an image's fit beside them in the model keys: all of them stay behind on the way in, a patch never carries
+ * row and lines, an image's fit and a leaf's spacing in points beside them in the model keys: all of them stay behind on the way in, a patch never carries
  * them back, and the writer and the parser read the same lists. The table's and the image's are layout, not data, so
  * a payload without a Press may carry them.
  */
@@ -12,19 +12,27 @@
 // -- Type Imports --
 import type { Block } from '../../../types'
 import type { LeafPatch } from './operations'
-import type { AssetHash, BlockNode, LeafBlock, TypstAsset } from './types'
+import type { AssetHash, BlockNode, LeafAlign, LeafBlock, LeafType, TypstAsset } from './types'
 
 /** The keys of a leaf that bind it to the data. No block editor knows them; each has operations of its own. */
 export const DATA_LEAF_KEYS = ['rules', 'rowBindings', 'cellRules', 'ranges', 'from'] as const satisfies readonly (keyof LeafBlock)[]
 
 /** The keys of a leaf no block editor knows: its data keys, the table's column alignment and widths, its header
- *  repeat, its header row and its lines, an image's fit, and a text leaf's slot setting. */
-export const MODEL_LEAF_KEYS = [...DATA_LEAF_KEYS, 'columnAlign', 'columnWidths', 'headerRepeat', 'headerRow', 'lines', 'lineEdges', 'fit', 'slot'] as const satisfies readonly (keyof LeafBlock)[]
+ *  repeat, its header row and its lines, an image's fit, a text leaf's slot setting, and the space around it. */
+export const MODEL_LEAF_KEYS = [...DATA_LEAF_KEYS, 'columnAlign', 'columnWidths', 'headerRepeat', 'headerRow', 'lines', 'lineEdges', 'fit', 'slot', 'spaceAbovePt', 'spaceBelowPt'] as const satisfies readonly (keyof LeafBlock)[]
 
 export type LeafModelKey = typeof MODEL_LEAF_KEYS[number]
 
-/** A leaf's model keys, which its Block form leaves behind. */
-export type LeafBindings = Pick<LeafBlock, LeafModelKey>
+/** A leaf's model keys, which its Block form leaves behind, and whether it is justified, which a Block cannot say. */
+export type LeafBindings = Pick<LeafBlock, LeafModelKey> & { justify?: true }
+
+/** The leaf types whose lines can be justified. */
+export const JUSTIFIABLE_LEAF_TYPES: ReadonlySet<LeafType | Block['type']> = new Set<LeafType>(['p', 'h2', 'h3', 'h4', 'quote', 'callout', 'list', 'checklist'])
+
+/** The side a leaf's alignment puts it on: justified lines start on the left. */
+export function sideOfAlign(align: LeafAlign | undefined): Block['align'] {
+   return align === 'justify' ? 'left' : align
+}
 
 /** Block fields a leaf never carries: the container's, the paginator's, and the image bytes. */
 const NON_LEAF_KEYS = ['id', 'type', 'left', 'right', 'ratio', 'paragraphFragment', 'src'] as const
@@ -33,6 +41,7 @@ const NON_LEAF_KEYS = ['id', 'type', 'left', 'right', 'ratio', 'paragraphFragmen
 export function leafBindings(leaf: LeafBlock): LeafBindings {
    const bindings: Record<string, unknown> = {}
    for (const key of MODEL_LEAF_KEYS) if (leaf[key] !== undefined) bindings[key] = leaf[key]
+   if (leaf.align === 'justify' && JUSTIFIABLE_LEAF_TYPES.has(leaf.type)) bindings.justify = true
    return bindings as LeafBindings
 }
 
@@ -42,6 +51,7 @@ export function leafAsBlock(leaf: BlockNode, assets: Readonly<Record<AssetHash, 
    const { kind: _kind, asset, ...rest } = leaf
    const fields: Record<string, unknown> = { ...rest }
    for (const key of MODEL_LEAF_KEYS) delete fields[key]
+   if (leaf.align === 'justify') delete fields.align
    const block = fields as unknown as Block
    if (leaf.type === 'image') block.src = asset === undefined ? '' : assets[asset]?.src ?? ''
    return block

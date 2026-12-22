@@ -18,9 +18,9 @@ const CASES: Array<[LeafType, string, Partial<LeafBlock>]> = [
    ['h2', '242mm', {}],
    ['h3', '245mm', {}],
    ['h4', '248mm', {}],
-   ['h2', '244mm', { spaceAbove: 1 }],
+   ['h2', '244mm', { spaceAbovePt: 11 }],
    ['h3', '246mm', { blockWidth: 50 }],
-   ['h4', '247mm', { spaceBelow: 1, blockWidth: 60, align: 'center' }],
+   ['h4', '247mm', { spaceBelowPt: 11, blockWidth: 60, align: 'center' }],
 ]
 
 function spacer(id: string, label: string, height: string): FlowNode {
@@ -54,20 +54,20 @@ function headingDocument(): TypstDocument {
          {
             kind: 'grid', id: 'grid', columns: [{ kind: 'fr', value: 1 }, { kind: 'fr', value: 1 }],
             cells: [
-               { id: 'cell-heading', body: [heading('heading-cell', 'h2', 'Cell head', { spaceAbove: 1 }), paragraph('body-cell', 'Cell body')] },
+               { id: 'cell-heading', body: [heading('heading-cell', 'h2', 'Cell head', { spaceAbovePt: 11 }), paragraph('body-cell', 'Cell body')] },
                { id: 'cell-text', body: [paragraph('beside', 'Beside')] },
             ],
          },
          pageBreak('break-repeat'),
          spacer('spacer-repeat', 'Repeat top', '244mm'),
-         { kind: 'repeat', id: 'repeat', array: 'items', body: [heading('heading-item', 'h3', 'Item head', { spaceAbove: 1 }), paragraph('body-item', 'Item body')] },
+         { kind: 'repeat', id: 'repeat', array: 'items', body: [heading('heading-item', 'h3', 'Item head', { spaceAbovePt: 11 }), paragraph('body-item', 'Item body')] },
          pageBreak('break-table'),
          spacer('spacer-table', 'Table top', '244mm'),
-         heading('heading-table', 'h2', 'Table head', { spaceAbove: 1 }),
+         heading('heading-table', 'h2', 'Table head', { spaceAbovePt: 11 }),
          leaf('table', 'table', { richHeaders: [[{ text: 'Table cell' }]], richRows: [[[{ text: 'Table row' }]]] }),
          pageBreak('break-image'),
          spacer('spacer-image', 'Image top', '244mm'),
-         heading('heading-image', 'h2', 'Image head', { spaceAbove: 1 }),
+         heading('heading-image', 'h2', 'Image head', { spaceAbovePt: 11 }),
          spacer('image', 'Image body', '60mm'),
       ]),
       press: { fields: [{ key: 'items', type: 'array', fields: [] }], samples: [{ id: 'items', name: 'Items', json: '{"items": [{}, {}, {}]}' }], activeSample: 'items' },

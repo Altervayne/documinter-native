@@ -32,6 +32,7 @@ import { PATH_GRID, PATH_NODES_MIN } from './pathModel'
 import { isDataKey, isDataPath, isRootRepeatPath } from './dataPath'
 import { isJsonObject, JSON_MAX_DEPTH, readJsonText } from './jsonText'
 import { DATA_LEAF_KEYS } from './leafBlock'
+import { upgradeEmSpacing } from './emSpacingUpgrade'
 import { CELL_PROPERTIES, LEAF_PROPERTIES, leafTakesProperty, PLACED_PROPERTIES } from './propertyFrom'
 import { SLOT_LEAF_TYPES } from './slotSetting'
 import { isIsoDate } from './pressData'
@@ -86,12 +87,13 @@ const LEAF_TYPES: ReadonlySet<string> = new Set([
    'p', 'h2', 'h3', 'h4', 'callout', 'quote', 'code', 'math', 'graph', 'diagram', 'list', 'checklist', 'table', 'image', 'hr',
 ])
 // A leaf never carries these: an image names an asset, and a grid replaces the container.
-const FORBIDDEN_LEAF_KEYS = ['src', 'left', 'right', 'ratio', 'paragraphFragment'] as const
+const FORBIDDEN_LEAF_KEYS = ['src', 'left', 'right', 'ratio', 'paragraphFragment', 'spaceAbove', 'spaceBelow'] as const
 
 const STYLE_BASES:     ReadonlySet<string> = new Set(['documint', 'plain'])
 const NUMBERINGS:      ReadonlySet<string> = new Set(['none', 'documint-sections'])
 const LENGTH_UNITS:    ReadonlySet<string> = new Set(['mm', 'pt', 'em'])
 const ALIGNS:          ReadonlySet<string> = new Set(['left', 'center', 'right'])
+const LEAF_ALIGNS:     ReadonlySet<string> = new Set([...ALIGNS, 'justify'])
 const STORED_DENSITIES: ReadonlySet<string> = new Set(['focused', 'pro'])
 const PLACE_ALIGNS:    ReadonlySet<string> = new Set([
    'top-left', 'top', 'top-right', 'left', 'center', 'right', 'bottom-left', 'bottom', 'bottom-right',
@@ -640,6 +642,9 @@ function checkLeaf(node: JsonObject, path: string, version: PayloadVersion): voi
    })
    const inline = (content: unknown, contentPath: string): void => checkInlineContent(content, contentPath, version)
    optional(node, 'richText', path, inline)
+   optional(node, 'align', path, (align, alignPath) => expectOneOf(align, alignPath, LEAF_ALIGNS))
+   optional(node, 'spaceAbovePt', path, expectNumber)
+   optional(node, 'spaceBelowPt', path, expectNumber)
    if ('richAttribution' in node && type !== 'quote') fail(`${path}.richAttribution`, 'a quote only')
    optional(node, 'richAttribution', path, inline)
    optional(node, 'caption', path, expectString)
@@ -785,13 +790,13 @@ function checkNode(value: unknown, path: string, context: NodeContext): void {
          checkNodeList(node.body, `${path}.body`, nested)
          return
       case 'repeat':
-         expectKeys(node, path, nodeKeys(['kind', 'id', 'columns', 'gap', 'spaceAbove', 'spaceBelow', 'body'], version, false, ['array', 'itemRules']))
+         expectKeys(node, path, nodeKeys(['kind', 'id', 'columns', 'gap', 'spaceAbovePt', 'spaceBelowPt', 'body'], version, false, ['array', 'itemRules']))
          optional(node, 'array', path, checkRepeatPath)
          optional(node, 'itemRules', path, checkTargetRules)
          optional(node, 'columns', path, checkCopiesPerLine)
          optional(node, 'gap', path, checkNonNegativeLength)
-         optional(node, 'spaceAbove', path, expectNumber)
-         optional(node, 'spaceBelow', path, expectNumber)
+         optional(node, 'spaceAbovePt', path, expectNumber)
+         optional(node, 'spaceBelowPt', path, expectNumber)
          checkNodeList(node.body, `${path}.body`, nested)
          return
       case 'placed': {
@@ -1177,7 +1182,8 @@ function checkDocument(payload: JsonObject, version: PayloadVersion): void {
  *  carries no version: the version written is derived again on save. */
 export function parseTypstDocument(raw: unknown, options: TypstParseOptions = {}): TypstParseResult {
    try {
-      const payload = expectObject(raw, 'typst')
+      // Spacing stored in em: removed by deleting emSpacingUpgrade.ts and its calls in this file.
+      const payload = upgradeEmSpacing(expectObject(raw, 'typst'))
       const version = payload.version
       if (typeof version === 'number' && Number.isInteger(version) && version > TYPST_DOCUMENT_VERSION) {
          return { status: 'newer', version }
@@ -1231,7 +1237,7 @@ function checkNodesMasters(value: unknown, path: string): void {
  */
 export function parseTypstNodes(raw: unknown): TypstNodesParseResult {
    try {
-      const envelope = expectObject(raw, 'clipboard')
+      const envelope = upgradeEmSpacing(expectObject(raw, 'clipboard'))
       if (envelope.format !== TYPST_NODES_FORMAT) fail('clipboard.format', 'not Typst nodes')
       const { version, payloadVersion } = envelope
       if (typeof version === 'number' && Number.isInteger(version) && version > TYPST_NODES_VERSION) return { status: 'newer', version }

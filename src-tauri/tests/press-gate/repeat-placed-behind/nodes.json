@@ -21,94 +21,94 @@
     "id": "exhibitor-cards",
     "file": "/main.typ",
     "start": 499,
-    "end": 1502,
+    "end": 1503,
     "repeat": true
   },
   {
     "id": "card-badge",
     "file": "/main.typ",
-    "start": 855,
-    "end": 1110,
+    "start": 856,
+    "end": 1111,
     "anchor": "place-card-badge",
     "measuresOverflow": true
   },
   {
     "id": "card-badge-text",
     "file": "/main.typ",
-    "start": 1056,
-    "end": 1086
+    "start": 1057,
+    "end": 1087
   },
   {
     "id": "card-name",
     "file": "/main.typ",
-    "start": 1112,
-    "end": 1160
+    "start": 1113,
+    "end": 1161
   },
   {
     "id": "card-stand",
     "file": "/main.typ",
-    "start": 1162,
-    "end": 1226
+    "start": 1163,
+    "end": 1227
   },
   {
     "id": "card-description",
     "file": "/main.typ",
-    "start": 1228,
-    "end": 1260
+    "start": 1229,
+    "end": 1261
   },
   {
     "id": "card-offer",
     "file": "/main.typ",
-    "start": 1262,
-    "end": 1440
+    "start": 1263,
+    "end": 1441
   },
   {
     "id": "papers-break",
     "file": "/main.typ",
-    "start": 1504,
-    "end": 1516
+    "start": 1505,
+    "end": 1517
   },
   {
     "id": "papers-heading",
     "file": "/main.typ",
-    "start": 1518,
-    "end": 1535
+    "start": 1519,
+    "end": 1536
   },
   {
     "id": "papers-row",
     "file": "/main.typ",
-    "start": 1537,
-    "end": 2780,
+    "start": 1538,
+    "end": 2781,
     "repeat": true
   },
   {
     "id": "paper-number-text",
     "file": "/main.typ",
-    "start": 2155,
-    "end": 2171
+    "start": 2156,
+    "end": 2172
   },
   {
     "id": "paper-name-text",
     "file": "/main.typ",
-    "start": 2271,
-    "end": 2296
+    "start": 2272,
+    "end": 2297
   },
   {
     "id": "paper-maker-text",
     "file": "/main.typ",
-    "start": 2298,
-    "end": 2324
+    "start": 2299,
+    "end": 2325
   },
   {
     "id": "paper-weights-text",
     "file": "/main.typ",
-    "start": 2424,
-    "end": 2452
+    "start": 2425,
+    "end": 2453
   },
   {
     "id": "paper-price-text",
     "file": "/main.typ",
-    "start": 2566,
-    "end": 2626
+    "start": 2567,
+    "end": 2627
   }
 ]

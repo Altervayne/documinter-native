@@ -250,11 +250,11 @@ describe('the layout of a Repeat', () => {
       expect(setCopiesGap(gapped, 'cards', { unit: 'mm', value: 4 }).document).toBe(gapped)
       expect('gap' in nodeOf<RepeatNode>(setCopiesGap(gapped, 'cards', null).document, 'cards')).toBe(false)
       expect(setCopiesGap(document, 'cards', { unit: 'mm', value: -1 }).document).toBe(document)
-      const spaced = setRepeatSpace(document, 'cards', 'spaceAbove', 1.5).document
-      expect(nodeOf<RepeatNode>(spaced, 'cards').spaceAbove).toBe(1.5)
-      expect(setRepeatSpace(spaced, 'cards', 'spaceAbove', 1.5).document).toBe(spaced)
-      expect('spaceBelow' in nodeOf<RepeatNode>(setRepeatSpace(setRepeatSpace(document, 'cards', 'spaceBelow', 1).document, 'cards', 'spaceBelow', null).document, 'cards')).toBe(false)
-      expect(setRepeatSpace(document, 'cards', 'spaceBelow', Number.NaN).document).toBe(document)
+      const spaced = setRepeatSpace(document, 'cards', 'spaceAbovePt', 16.5).document
+      expect(nodeOf<RepeatNode>(spaced, 'cards').spaceAbovePt).toBe(16.5)
+      expect(setRepeatSpace(spaced, 'cards', 'spaceAbovePt', 16.5).document).toBe(spaced)
+      expect('spaceBelowPt' in nodeOf<RepeatNode>(setRepeatSpace(setRepeatSpace(document, 'cards', 'spaceBelowPt', 11).document, 'cards', 'spaceBelowPt', null).document, 'cards')).toBe(false)
+      expect(setRepeatSpace(document, 'cards', 'spaceBelowPt', Number.NaN).document).toBe(document)
    })
 })
 

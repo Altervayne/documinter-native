@@ -8,6 +8,7 @@
  */
 
 // -- Utils Imports --
+import { sideOfAlign } from './leafBlock'
 import { findNode } from './nodeIndex'
 import { resolveParent } from './treeUpdate'
 
@@ -55,7 +56,7 @@ export function anchoredIndicesIn(list: readonly FlowNode[], index: number): num
 /** The side a node sits on in its container: its own alignment, an image centered by default. */
 export function sideOfNode(node: FlowNode): HorizontalSide {
    if (node.kind !== 'block') return 'left'
-   return node.align ?? (node.type === 'image' ? 'center' : 'left')
+   return sideOfAlign(node.align) ?? (node.type === 'image' ? 'center' : 'left')
 }
 
 /** The side the flow item at `index` counts its horizontal offset from: its anchor's, else the left. */

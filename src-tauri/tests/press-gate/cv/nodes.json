@@ -9,80 +9,80 @@
     "id": "summary",
     "file": "/main.typ",
     "start": 1264,
-    "end": 1427,
+    "end": 1431,
     "anchor": "blk-summary"
   },
   {
     "id": "h-experience",
     "file": "/main.typ",
-    "start": 1429,
-    "end": 1444
+    "start": 1433,
+    "end": 1448
   },
   {
     "id": "job1",
     "file": "/main.typ",
-    "start": 1446,
-    "end": 1608,
+    "start": 1450,
+    "end": 1613,
     "anchor": "blk-job1"
   },
   {
     "id": "job1-items",
     "file": "/main.typ",
-    "start": 1610,
-    "end": 1826,
+    "start": 1615,
+    "end": 1833,
     "anchor": "blk-job1-items"
   },
   {
     "id": "job2",
     "file": "/main.typ",
-    "start": 1828,
-    "end": 1990,
+    "start": 1835,
+    "end": 1998,
     "anchor": "blk-job2"
   },
   {
     "id": "job2-items",
     "file": "/main.typ",
-    "start": 1992,
-    "end": 2206,
+    "start": 2000,
+    "end": 2218,
     "anchor": "blk-job2-items"
   },
   {
     "id": "h-education",
     "file": "/main.typ",
-    "start": 2208,
-    "end": 2221
+    "start": 2220,
+    "end": 2233
   },
   {
     "id": "education-items",
     "file": "/main.typ",
-    "start": 2223,
-    "end": 2442,
+    "start": 2235,
+    "end": 2458,
     "anchor": "blk-education-items"
   },
   {
     "id": "h-skills",
     "file": "/main.typ",
-    "start": 2444,
-    "end": 2460
+    "start": 2460,
+    "end": 2476
   },
   {
     "id": "skill-items",
     "file": "/main.typ",
-    "start": 2462,
-    "end": 2677,
+    "start": 2478,
+    "end": 2697,
     "anchor": "blk-skill-items"
   },
   {
     "id": "h-portfolio",
     "file": "/main.typ",
-    "start": 2679,
-    "end": 2692
+    "start": 2699,
+    "end": 2712
   },
   {
     "id": "portfolio",
     "file": "/main.typ",
-    "start": 2694,
-    "end": 2859,
+    "start": 2714,
+    "end": 2879,
     "anchor": "blk-portfolio"
   },
   {
@@ -95,7 +95,7 @@
     "id": "footer-words",
     "file": "/master/cv-page/every/footer.typ",
     "start": 77,
-    "end": 171
+    "end": 196
   },
   {
     "id": "footer-page-frame",

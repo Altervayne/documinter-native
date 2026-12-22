@@ -85,7 +85,8 @@
 
 #set page(paper: "a4", margin: (top: 20mm, right: 25mm, bottom: 20mm, left: 25mm), fill: rgb("#ffffff"), footer: [#line(length: 100%, stroke: 0.5pt + rgb("#e5e7eb"))
 
-#block(width: 100%, below: 0em)[#align(center)[#text(fill: rgb("#6b7380"))[Curriculum vitae]]]], background: context if here().page() == 1 [#place(top + left, dx: 0mm, dy: 0mm)[#box[#rect(width: 210mm, height: 46mm, fill: rgb("#e9eff7"), stroke: none)]]
+#block(width: 100%, below: 0pt)[#align(center)[#set par(justify: false)
+#text(fill: rgb("#6b7380"))[Curriculum vitae]]]], background: context if here().page() == 1 [#place(top + left, dx: 0mm, dy: 0mm)[#box[#rect(width: 210mm, height: 46mm, fill: rgb("#e9eff7"), stroke: none)]]
 
 #place(top + left, dx: 0mm, dy: 46mm)[#box[#rect(width: 210mm, height: 1.4mm, fill: rgb("#1f2a44"), stroke: none)]]], foreground: context { [#place(bottom + right, dx: -25mm, dy: -7.2mm)[#box[#context { "Page " + str(counter(page).get().first()) + " sur " + str(counter(page).final().first()) }]]]; if here().page() == 1 [#place(top + left, dx: 25mm, dy: 12.5mm)[#box[#box(width: 160mm)[= #field("full_name")]]]
 
@@ -96,26 +97,26 @@
 
 === Profil
 
-#block(width: 100%, below: 2em)[#hide[#block(width: 100%)[X]]]
+#block(width: 100%, below: 19.84pt)[#hide[#block(width: 100%)[X]]]
 
 === Expérience
 
-#block(width: 100%, below: 0.4em)[#hide[#block(width: 100%)[X]]]
+#block(width: 100%, below: 4.25pt)[#hide[#block(width: 100%)[X]]]
 
-#block(width: 100%, below: 1.4em)[#hide[#list(marker: [•], [#block(width: 100%)[X]])]]
+#block(width: 100%, below: 14.17pt)[#hide[#list(marker: [•], [#block(width: 100%)[X]])]]
 
-#block(width: 100%, below: 0.4em)[#hide[#block(width: 100%)[X]]]
+#block(width: 100%, below: 4.25pt)[#hide[#block(width: 100%)[X]]]
 
-#block(width: 100%, below: 2em)[#hide[#list(marker: [•], [#block(width: 100%)[X]])]]
+#block(width: 100%, below: 19.84pt)[#hide[#list(marker: [•], [#block(width: 100%)[X]])]]
 
 === Formation
 
-#block(width: 100%, below: 2em)[#hide[#list(marker: [•], [#block(width: 100%)[X]])]]
+#block(width: 100%, below: 19.84pt)[#hide[#list(marker: [•], [#block(width: 100%)[X]])]]
 
 === Compétences
 
-#block(width: 100%, below: 2em)[#hide[#list(marker: [•], [#block(width: 100%)[X]])]]
+#block(width: 100%, below: 19.84pt)[#hide[#list(marker: [•], [#block(width: 100%)[X]])]]
 
 === Portfolio
 
-#block(width: 100%, below: 0em)[#hide[#block(width: 100%)[X]]]
+#block(width: 100%, below: 0pt)[#hide[#block(width: 100%)[X]]]

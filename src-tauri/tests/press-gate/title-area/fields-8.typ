@@ -27,7 +27,7 @@
   [#text(fill: rgb("#0f766e"))[Bottom 1: Finance and accounting]   #text(fill: rgb("#6b7280"))[Bottom 2: Confidential, internal distribution only]   #text(fill: rgb("#6b7280"))[Bottom 3: Claire Vasseur-Delacroix]   #text(fill: rgb("#6b7280"))[Bottom 4: Jean-Baptiste Lefebvre]   #text(fill: rgb("#6b7280"))[Bottom 5: 2026\-09\-24]   #text(fill: rgb("#6b7280"))[Bottom 6: Version 3.2.1 release candidate]   #text(fill: rgb("#6b7280"))[Bottom 7: Approved with remarks]   #text(fill: rgb("#6b7280"))[Bottom 8: DOC\-2026-FIN\-00042]],
 )
 
-#block(width: 100%, above: 1.5em, below: 3em)[#line(length: 100%, stroke: 0.5pt + rgb("#e5e7eb"))]
+#block(width: 100%, above: 16.5pt, below: 33pt)[#line(length: 100%, stroke: 0.5pt + rgb("#e5e7eb"))]
 
 = Overview
 

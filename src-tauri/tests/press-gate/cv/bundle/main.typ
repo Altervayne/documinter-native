@@ -21,26 +21,26 @@
 
 === Profil
 
-#block(width: 100%, below: 2em)[#place(block(width: 100%, height: 0pt, clip: true)[#box(width: 0pt)[X]])#hide[#block(width: 100%)[X#metadata(none)] <blk-summary>]]
+#block(width: 100%, below: 19.84pt)[#place(block(width: 100%, height: 0pt, clip: true)[#box(width: 0pt)[X]])#hide[#block(width: 100%)[X#metadata(none)] <blk-summary>]]
 
 === Expérience
 
-#block(width: 100%, below: 0.4em)[#place(block(width: 100%, height: 0pt, clip: true)[#box(width: 0pt)[X]])#hide[#block(width: 100%)[X#metadata(none)] <blk-job1>]]
+#block(width: 100%, below: 4.25pt)[#place(block(width: 100%, height: 0pt, clip: true)[#box(width: 0pt)[X]])#hide[#block(width: 100%)[X#metadata(none)] <blk-job1>]]
 
-#block(width: 100%, below: 1.4em)[#place(block(width: 100%, height: 0pt, clip: true)[#list(marker: [•], [#box(width: 0pt)[X]])])#hide[#list(marker: [•], [#block(width: 100%)[X#metadata(none)] <blk-job1-items>])]]
+#block(width: 100%, below: 14.17pt)[#place(block(width: 100%, height: 0pt, clip: true)[#list(marker: [•], [#box(width: 0pt)[X]])])#hide[#list(marker: [•], [#block(width: 100%)[X#metadata(none)] <blk-job1-items>])]]
 
-#block(width: 100%, below: 0.4em)[#place(block(width: 100%, height: 0pt, clip: true)[#box(width: 0pt)[X]])#hide[#block(width: 100%)[X#metadata(none)] <blk-job2>]]
+#block(width: 100%, below: 4.25pt)[#place(block(width: 100%, height: 0pt, clip: true)[#box(width: 0pt)[X]])#hide[#block(width: 100%)[X#metadata(none)] <blk-job2>]]
 
-#block(width: 100%, below: 2em)[#place(block(width: 100%, height: 0pt, clip: true)[#list(marker: [•], [#box(width: 0pt)[X]])])#hide[#list(marker: [•], [#block(width: 100%)[X#metadata(none)] <blk-job2-items>])]]
+#block(width: 100%, below: 19.84pt)[#place(block(width: 100%, height: 0pt, clip: true)[#list(marker: [•], [#box(width: 0pt)[X]])])#hide[#list(marker: [•], [#block(width: 100%)[X#metadata(none)] <blk-job2-items>])]]
 
 === Formation
 
-#block(width: 100%, below: 2em)[#place(block(width: 100%, height: 0pt, clip: true)[#list(marker: [•], [#box(width: 0pt)[X]])])#hide[#list(marker: [•], [#block(width: 100%)[X#metadata(none)] <blk-education-items>])]]
+#block(width: 100%, below: 19.84pt)[#place(block(width: 100%, height: 0pt, clip: true)[#list(marker: [•], [#box(width: 0pt)[X]])])#hide[#list(marker: [•], [#block(width: 100%)[X#metadata(none)] <blk-education-items>])]]
 
 === Compétences
 
-#block(width: 100%, below: 2em)[#place(block(width: 100%, height: 0pt, clip: true)[#list(marker: [•], [#box(width: 0pt)[X]])])#hide[#list(marker: [•], [#block(width: 100%)[X#metadata(none)] <blk-skill-items>])]]
+#block(width: 100%, below: 19.84pt)[#place(block(width: 100%, height: 0pt, clip: true)[#list(marker: [•], [#box(width: 0pt)[X]])])#hide[#list(marker: [•], [#block(width: 100%)[X#metadata(none)] <blk-skill-items>])]]
 
 === Portfolio
 
-#block(width: 100%, below: 0em)[#place(block(width: 100%, height: 0pt, clip: true)[#box(width: 0pt)[X]])#hide[#block(width: 100%)[X#metadata(none)] <blk-portfolio>]]
+#block(width: 100%, below: 0pt)[#place(block(width: 100%, height: 0pt, clip: true)[#box(width: 0pt)[X]])#hide[#block(width: 100%)[X#metadata(none)] <blk-portfolio>]]

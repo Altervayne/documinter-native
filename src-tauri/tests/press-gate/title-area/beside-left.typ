@@ -26,7 +26,7 @@
   [#text(fill: rgb("#0f766e"))[Bottom 1: Value 1]],
 )
 
-#block(width: 100%, above: 1.5em, below: 3em)[#line(length: 100%, stroke: 0.5pt + rgb("#e5e7eb"))]
+#block(width: 100%, above: 16.5pt, below: 33pt)[#line(length: 100%, stroke: 0.5pt + rgb("#e5e7eb"))]
 
 = Overview
 

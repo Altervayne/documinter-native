@@ -64,12 +64,12 @@ function heading(id: string, text: string): BlockNode {
 }
 
 function slot(id: string, label: string, placeholder: string, fields: Partial<BlockNode> = {}): BlockNode {
-   return paragraph(id, [], { spaceBelow: spaceAfter(1.5, TEXT_POINTS), slot: { label, placeholder }, ...fields })
+   return paragraph(id, [], { spaceBelowPt: spaceAfter(1.5), slot: { label, placeholder }, ...fields })
 }
 
 /** A list holding one empty item: an unfilled extra item would print as a lone bullet. */
 function oneItemList(id: string, itemId: string, spaceMillimeters: number): BlockNode {
-   return { kind: 'block', id, type: 'list', items: [{ id: itemId, richText: [], children: [] }], spaceBelow: spaceAfter(spaceMillimeters, TEXT_POINTS) }
+   return { kind: 'block', id, type: 'list', items: [{ id: itemId, richText: [], children: [] }], spaceBelowPt: spaceAfter(spaceMillimeters) }
 }
 
 function contactLine(): InlineContent {
@@ -102,7 +102,7 @@ function cvFlow(): FlowNode[] {
    const rolePlaceholder = 'Intitulé, employeur, ville, dates'
    return [
       heading('h-profile', 'Profil'),
-      slot('summary', 'Présentation', 'Deux ou trois phrases : qui vous êtes, ce que vous cherchez', { spaceBelow: spaceAfter(7, TEXT_POINTS) }),
+      slot('summary', 'Présentation', 'Deux ou trois phrases : qui vous êtes, ce que vous cherchez', { spaceBelowPt: spaceAfter(7) }),
       heading('h-experience', 'Expérience'),
       slot('job1', 'Poste 1', rolePlaceholder),
       oneItemList('job1-items', 'job1-item', 5),
@@ -113,7 +113,7 @@ function cvFlow(): FlowNode[] {
       heading('h-skills', 'Compétences'),
       oneItemList('skill-items', 'skill-item', 7),
       heading('h-portfolio', 'Portfolio'),
-      slot('portfolio', 'Portfolio', 'https://votre-site.fr', { spaceBelow: 0 }),
+      slot('portfolio', 'Portfolio', 'https://votre-site.fr', { spaceBelowPt: 0 }),
    ]
 }
 
@@ -126,7 +126,7 @@ export function buildCvDocument(): TypstDocument {
          firstContentTop: millimeters(58),
          footer: [
             { kind: 'block', id: 'footer-rule', type: 'hr' },
-            paragraph('footer-words', [{ text: 'Curriculum vitae', color: GREY }], { align: 'center', spaceBelow: 0 }),
+            paragraph('footer-words', [{ text: 'Curriculum vitae', color: GREY }], { align: 'center', spaceBelowPt: 0 }),
          ],
       }],
       flow:     cvFlow(),

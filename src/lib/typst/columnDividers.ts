@@ -16,6 +16,7 @@ import type { Span } from './widthResize'
 import { columnLayout, columnSpans } from './columnLayout'
 import { nodeTextPreview } from './blockKinds'
 import { tableColumnCount } from './model/bindingOperations'
+import { sideOfAlign } from './model/leafBlock'
 import { findNode } from './model/nodeIndex'
 import { unchanged } from './model/pressLayer'
 import { setGridColumnWidths, setTableColumnWidths } from './model/trackSizing'
@@ -121,7 +122,7 @@ export function columnPartsOf(document: TypstDocument, drawnDocument: TypstDocum
    const isDrawn = sameTracks(drawnTracks, tracks)
    const kind = node.kind === 'grid' ? 'grid' : 'table'
    const gutterPt = gutterOf(node)
-   const side = node.kind === 'block' ? node.align ?? 'left' : 'left'
+   const side = node.kind === 'block' ? sideOfAlign(node.align) ?? 'left' : 'left'
    const parts: ColumnPart[] = []
    for (const region of regions) {
       if (region.id !== nodeId) continue

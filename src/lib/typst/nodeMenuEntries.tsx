@@ -40,6 +40,7 @@ import { canRowRepeatIn, tableAt } from './model/bindingOperations'
 import { cellAlignOf, cellOfNode } from './model/cellAlign'
 import { lastKey } from './model/dataPath'
 import { densityOf } from './model/density'
+import { sideOfAlign } from './model/leafBlock'
 import { findNode } from './model/nodeIndex'
 import { moveNodeStep } from './model/operations'
 import { nameTargetOf } from './model/placedName'
@@ -64,6 +65,7 @@ import { isTypableNode } from './typableFields'
 import { TypstBlockIcon } from '../../atoms/TypstBlockIcon'
 
 // -- Type Imports --
+import type { Block } from '../../types'
 import type { InsertionPlace } from './catalogInsertion'
 import type { PasteAvailability } from './clipboard/menuState'
 import type { CopyTrail } from './copyRegions'
@@ -503,10 +505,10 @@ function layoutGroup({ input, location, node, isFilled, isPageItem }: MenuTarget
       items.push({
          type:     'segmented',
          label:    t.typstCanvasImageAlign,
-         value:    node.align ?? 'center',
+         value:    sideOfAlign(node.align) ?? 'center',
          options:  alignOptions(t),
          iconOnly: true,
-         onChange: value => commands.setImageAlign(nodeId, value as NonNullable<BlockNode['align']>),
+         onChange: value => commands.setImageAlign(nodeId, value as NonNullable<Block['align']>),
       })
    }
    const isFlowItem = node.kind === 'placed' && location.region === 'flow'

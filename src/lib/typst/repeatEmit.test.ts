@@ -87,7 +87,7 @@ describe('a Repeat', () => {
       expect(preview(fixture)).toContain([
          '#{',
          '  let printed-rows = rows("items").enumerate().filter(((_, item)) => rule-2(item))',
-         '  if printed-rows.len() > 0 [#block(width: 100%, above: 1em, below: 0.5em)[#grid(',
+         '  if printed-rows.len() > 0 [#block(width: 100%, above: 11pt, below: 5.5pt)[#grid(',
          '  columns: (1fr,) * 2,',
          '  gutter: 4mm,',
          '  ..for (row-index, row) in printed-rows {(',

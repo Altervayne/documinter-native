@@ -38,7 +38,7 @@ const FOOTER_COLOR = '#6b7380'
 const TEXT_POINTS = 10.5
 
 function justifiedParagraph(id: string, richText: InlineContent, spaceMillimeters: number): FlowNode {
-   return paragraph(id, richText, { spaceBelow: spaceAfter(spaceMillimeters, TEXT_POINTS) })
+   return paragraph(id, richText, { spaceBelowPt: spaceAfter(spaceMillimeters) })
 }
 
 function footerWords(): InlineContent {
@@ -56,8 +56,8 @@ export async function buildLetterDocument(): Promise<TypstDocument> {
       chip('company'), { text: '\nÀ l\'attention de ' }, chip('contact'), { text: '\n' }, chip('street'), { text: '\n' }, chip('city'),
    ], { slot: { label: 'Destinataire', placeholder: 'Le destinataire' } })
    const flow: FlowNode[] = [
-      paragraph('date', [], { align: 'right', spaceBelow: spaceAfter(7, TEXT_POINTS), slot: { label: 'Date', placeholder: 'La date' } }),
-      paragraph('subject', [], { spaceBelow: spaceAfter(6, TEXT_POINTS), slot: { label: 'Objet', placeholder: 'L\'objet' } }),
+      paragraph('date', [], { align: 'right', spaceBelowPt: spaceAfter(7), slot: { label: 'Date', placeholder: 'La date' } }),
+      paragraph('subject', [], { spaceBelowPt: spaceAfter(6), slot: { label: 'Objet', placeholder: 'L\'objet' } }),
       justifiedParagraph('salutation', [{ text: 'Madame, Monsieur,' }], 3.5),
       justifiedParagraph('p1', [
          { text: 'Designer produit depuis six ans, j\'accompagne des ateliers et de petites marques dans la conception d\'objets du quotidien, du premier croquis à la mise en production. C\'est avec un vif intérêt que j\'ai découvert votre offre, et je souhaite aujourd\'hui rejoindre ' },
@@ -66,9 +66,9 @@ export async function buildLetterDocument(): Promise<TypstDocument> {
       justifiedParagraph('p2', [{ text: 'Chez Maison Ferrand, j\'ai dirigé la refonte d\'une gamme de luminaires vendue dans quarante boutiques, en travaillant au plus près des artisans pour tenir les coûts sans rien céder sur la qualité. J\'y ai appris à défendre un dessin devant un atelier comme devant un client.' }], 3.5),
       justifiedParagraph('p3', [{ text: 'Votre manière de travailler le bois et le métal en petites séries me parle tout particulièrement. Je serais heureuse d\'en discuter avec vous lors d\'un entretien, à la date qui vous conviendra.' }], 3.5),
       justifiedParagraph('closing', [{ text: 'Je vous prie d\'agréer, Madame, Monsieur, l\'expression de mes salutations distinguées.' }], 4),
-      { kind: 'block', id: 'signature', type: 'image', asset: signatureKey, blockWidth: 28, align: 'left', spaceBelow: spaceAfter(1, TEXT_POINTS) },
+      { kind: 'block', id: 'signature', type: 'image', asset: signatureKey, blockWidth: 28, align: 'left', spaceBelowPt: spaceAfter(1) },
       justifiedParagraph('name', [{ text: 'Hélène Martin' }], 7),
-      paragraph('attachment', [{ text: 'Pièce jointe : curriculum vitae', italic: true }], { spaceBelow: 0 }),
+      paragraph('attachment', [{ text: 'Pièce jointe : curriculum vitae', italic: true }], { spaceBelowPt: 0 }),
    ]
    return {
       styles:   { base: 'plain', text: { lang: 'fr', sizePt: TEXT_POINTS } },

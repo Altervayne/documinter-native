@@ -92,8 +92,8 @@ const BAND_IMAGE_HEIGHT_PX = 26
 // title of a 'beside' row, and the space above and under its bottom rule.
 const TITLE_AREA_ROW_GAP_EM = 0.6
 const LOGO_TITLE_GAP_EM = 0.75
-const TITLE_RULE_ABOVE_EM = 1.5
-const TITLE_RULE_BELOW_EM = 3
+const TITLE_RULE_ABOVE_PT = 16.5
+const TITLE_RULE_BELOW_PT = 33
 
 const NO_BREAK_SPACE = '\u00a0'
 
@@ -139,9 +139,16 @@ function addImage(context: PromotionContext, source: string, dimensions?: { widt
 // # BLOCKS #
 // ##########
 
+/** A Documint spacing, in em of the body text, as points without the multiplication's float tail. */
+function pointsOfEm(em: number): number {
+   return Math.round(em * BODY_TEXT_SIZE_PT * 1000) / 1000
+}
+
 function toLeaf(block: Block, context: PromotionContext): BlockNode {
-   const { id, type, src, left: _left, right: _right, ratio: _ratio, paragraphFragment: _fragment, ...fields } = block
+   const { id, type, src, left: _left, right: _right, ratio: _ratio, paragraphFragment: _fragment, spaceAbove, spaceBelow, ...fields } = block
    const leaf: BlockNode = { kind: 'block', id: context.options.idFor(id), type: type as LeafType, ...fields }
+   if (spaceAbove !== undefined) leaf.spaceAbovePt = pointsOfEm(spaceAbove)
+   if (spaceBelow !== undefined) leaf.spaceBelowPt = pointsOfEm(spaceBelow)
    if (src) leaf.asset = addImage(context, src)
    return leaf
 }
@@ -303,7 +310,7 @@ function titleArea(source: DocumintSource, master: PageMaster, context: Promotio
       }),
    }
    const rule: BlockNode = {
-      kind: 'block', id: idFor('title-rule'), type: 'hr', spaceAbove: TITLE_RULE_ABOVE_EM, spaceBelow: TITLE_RULE_BELOW_EM,
+      kind: 'block', id: idFor('title-rule'), type: 'hr', spaceAbovePt: TITLE_RULE_ABOVE_PT, spaceBelowPt: TITLE_RULE_BELOW_PT,
    }
    return [area, rule]
 }

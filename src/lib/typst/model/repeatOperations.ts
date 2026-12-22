@@ -224,10 +224,10 @@ export function setCopiesGap(document: TypstDocument, repeatId: NodeId, gap: Len
    return patchRepeat(document, repeat, gap === null ? rest : { ...rest, gap: { ...gap } })
 }
 
-/** The space above or below a Repeat, in em as on a leaf, or the flow's own (null). */
-export function setRepeatSpace(document: TypstDocument, repeatId: NodeId, side: 'spaceAbove' | 'spaceBelow', em: number | null): OperationResult {
+/** The space above or below a Repeat, in points as on a leaf, or the flow's own (null). */
+export function setRepeatSpace(document: TypstDocument, repeatId: NodeId, side: 'spaceAbovePt' | 'spaceBelowPt', points: number | null): OperationResult {
    const repeat = repeatAt(document, repeatId)
-   if (repeat === null || (em !== null && !isNonNegative(em)) || (repeat[side] ?? null) === em) return unchanged(document)
+   if (repeat === null || (points !== null && !isNonNegative(points)) || (repeat[side] ?? null) === points) return unchanged(document)
    const { [side]: _previous, ...rest } = repeat
-   return patchRepeat(document, repeat, em === null ? rest : { ...rest, [side]: em })
+   return patchRepeat(document, repeat, points === null ? rest : { ...rest, [side]: points })
 }

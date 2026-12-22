@@ -165,7 +165,7 @@
         "type": "p",
         "richText": [],
         "align": "right",
-        "spaceBelow": 1.9,
+        "spaceBelowPt": 19.84,
         "slot": {
           "label": "Date",
           "placeholder": "La date"
@@ -176,7 +176,7 @@
         "id": "subject",
         "type": "p",
         "richText": [],
-        "spaceBelow": 1.6,
+        "spaceBelowPt": 17.01,
         "slot": {
           "label": "Objet",
           "placeholder": "L'objet"
@@ -191,7 +191,7 @@
             "text": "Madame, Monsieur,"
           }
         ],
-        "spaceBelow": 0.9
+        "spaceBelowPt": 9.92
       },
       {
         "kind": "block",
@@ -209,7 +209,7 @@
             "text": "."
           }
         ],
-        "spaceBelow": 0.9
+        "spaceBelowPt": 9.92
       },
       {
         "kind": "block",
@@ -220,7 +220,7 @@
             "text": "Chez Maison Ferrand, j'ai dirigé la refonte d'une gamme de luminaires vendue dans quarante boutiques, en travaillant au plus près des artisans pour tenir les coûts sans rien céder sur la qualité. J'y ai appris à défendre un dessin devant un atelier comme devant un client."
           }
         ],
-        "spaceBelow": 0.9
+        "spaceBelowPt": 9.92
       },
       {
         "kind": "block",
@@ -231,7 +231,7 @@
             "text": "Votre manière de travailler le bois et le métal en petites séries me parle tout particulièrement. Je serais heureuse d'en discuter avec vous lors d'un entretien, à la date qui vous conviendra."
           }
         ],
-        "spaceBelow": 0.9
+        "spaceBelowPt": 9.92
       },
       {
         "kind": "block",
@@ -242,7 +242,7 @@
             "text": "Je vous prie d'agréer, Madame, Monsieur, l'expression de mes salutations distinguées."
           }
         ],
-        "spaceBelow": 1.1
+        "spaceBelowPt": 11.34
       },
       {
         "kind": "block",
@@ -251,7 +251,7 @@
         "asset": "7e7bdc7e89211f1752de63b68fafd55b",
         "blockWidth": 28,
         "align": "left",
-        "spaceBelow": 0.3
+        "spaceBelowPt": 2.83
       },
       {
         "kind": "block",
@@ -262,7 +262,7 @@
             "text": "Hélène Martin"
           }
         ],
-        "spaceBelow": 1.9
+        "spaceBelowPt": 19.84
       },
       {
         "kind": "block",
@@ -274,7 +274,7 @@
             "italic": true
           }
         ],
-        "spaceBelow": 0
+        "spaceBelowPt": 0
       }
     ],
     "assets": {

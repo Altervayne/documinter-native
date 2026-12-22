@@ -185,8 +185,8 @@ function rowsLinesChanged(leaf: BlockNode): boolean {
 }
 
 function layoutChanged(leaf: BlockNode): boolean {
-   return leaf.blockWidth !== undefined || leaf.align !== undefined || leaf.spaceAbove !== undefined
-      || leaf.spaceBelow !== undefined || leaf.imageHeight !== undefined
+   return leaf.blockWidth !== undefined || leaf.align !== undefined || leaf.spaceAbovePt !== undefined
+      || leaf.spaceBelowPt !== undefined || leaf.imageHeight !== undefined
 }
 
 function frameChanged(document: TypstDocument, node: FlowNode, item: PlacedNode | null, leaf: BlockNode | null): boolean {
@@ -253,7 +253,7 @@ export function blockPanelSections(document: TypstDocument, nodeId: NodeId, cont
    if (isTable || node.kind === 'grid' || node.kind === 'repeat') add('columns', columnsChanged(node, leaf))
    if (isTable && leaf !== null) add('rowsLines', rowsLinesChanged(leaf))
    if (leaf !== null && imageFrame === null) add('layout', layoutChanged(leaf))
-   if (node.kind === 'repeat') add('layout', node.spaceAbove !== undefined || node.spaceBelow !== undefined)
+   if (node.kind === 'repeat') add('layout', node.spaceAbovePt !== undefined || node.spaceBelowPt !== undefined)
    if (item?.shape !== undefined) add('shape', false)
    if (item !== null) add('placement', item.layer !== undefined)
    const isLine = item?.shape?.kind === 'line'

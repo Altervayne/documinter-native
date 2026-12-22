@@ -19,6 +19,7 @@ import type { FlowNode, GridNode, NodeId, TrackSize, TypstDocument } from './mod
 // -- Utils Imports --
 import { FIGURE_TYPES } from './emitBlock'
 import { cellOfNode } from './model/cellAlign'
+import { sideOfAlign } from './model/leafBlock'
 import { findCell, findNode } from './model/nodeIndex'
 import { contentAreasOfPages } from './pageBreakMarkers'
 import { lengthToPt } from './pageContentArea'
@@ -152,7 +153,7 @@ function regionInContainer(region: ClickRegion, area: Span | undefined, pageGrid
    if (container === null) return region
    // A leaf with no alignment of its own sits at its grid cell's.
    const own = location.node.kind === 'block'
-      ? ownSpan({ ...location.node, align: location.node.align ?? cellOfNode(document, location.node.id)?.cell.align }, container)
+      ? ownSpan({ ...location.node, align: sideOfAlign(location.node.align) ?? cellOfNode(document, location.node.id)?.cell.align }, container)
       : container
    const span = own ?? { x: region.x, width: region.width }
    return { ...region, x: span.x, width: span.width, containerWidth: container.width, drawnSpan: { x: region.x, width: region.width } }

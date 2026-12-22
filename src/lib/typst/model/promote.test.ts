@@ -105,7 +105,7 @@ describe('promoteToTypst: the flow', () => {
          ['title-area-title', ['title-row']],
          ['title-area-fields-below', ['fields-below']],
       ])
-      expect(leaf(document, 'title-rule')).toEqual({ kind: 'block', id: 'title-rule', type: 'hr', spaceAbove: 1.5, spaceBelow: 3 })
+      expect(leaf(document, 'title-rule')).toEqual({ kind: 'block', id: 'title-rule', type: 'hr', spaceAbovePt: 16.5, spaceBelowPt: 33 })
    })
 
    it('lays out each side of meta fields as one row: label, colon and value in the export colors, never bold', async () => {
@@ -119,6 +119,16 @@ describe('promoteToTypst: the flow', () => {
       ])
       const dark = promoteToTypst({ ...source, docTheme: 'dark' }, await optionsFor(source)).document
       expect(leaf(dark, 'fields-below').richText?.[2].color).toBe('#8b949e')
+   })
+
+   it('turns each side of a block spacing from em of the body text into points, once', async () => {
+      const source = structuredClone(buildRichDocumintSource())
+      const block = source.sections[1].blocks.find(candidate => candidate.id === 'paragraph-rich')!
+      block.spaceAbove = 1.5
+      block.spaceBelow = 0.7
+      const { document } = promoteToTypst(source, await optionsFor(source))
+      expect(leaf(document, block.id)).toMatchObject({ spaceAbovePt: 16.5, spaceBelowPt: 7.7 })
+      expect('spaceAbove' in leaf(document, block.id)).toBe(false)
    })
 
    it('carries every non-container block verbatim, the image src swapped for an asset key', async () => {

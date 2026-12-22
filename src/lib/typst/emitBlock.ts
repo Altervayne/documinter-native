@@ -27,6 +27,7 @@ import type { BlankMarker, LeafRun, SourceWriter } from './sourceWriter'
 import type { DocumintColors } from './documintStyle'
 import type { ChipResolver, RunRuleResolver } from './inlineTypst'
 import type { LeafBindings } from './model/leafBlock'
+import { JUSTIFIABLE_LEAF_TYPES } from './model/leafBlock'
 import type { CellRules, StyleRule, TargetRules, TextRange, VisibilityMode } from './model/ruleTypes'
 import type { DataPath, FlowNode, ImageFit, NodeId, TableRowBinding, TrackSize } from './model/types'
 import type { PressEmitter, RepeatScope, TreeLoop } from './pressEmit'
@@ -226,6 +227,8 @@ export interface BlockEmitContext {
    /** The preview only: each copy of a Repeat or a repeated grid row carries its copy label (pressEmit.ts
     *  copyLabel), the box the click map finds the copy by. Never set for a source that leaves the app. */
    copyLabels?:   boolean
+   /** The raw preamble can justify the text, so a leaf with its own side turns justification off. */
+   justifiedAbove?: boolean
 }
 
 /** Sizing and placement for an embedded image: each size given is written, then the fit; `align` wraps the image
@@ -468,18 +471,30 @@ function errorPanelSource(panel: QuarantineErrorPanel, colors: DocumintColors): 
    return `#block(width: 100%, fill: ${fill}, stroke: ${stroke}, radius: 3pt, inset: (x: 10pt, y: 8pt))[#{ ${body} }]`
 }
 
-/** The layout wrappers of a block, outermost first: above/below spacing, then (not for a figure) alignment, then a
- *  width under 100%, then the background frame its rules draw. Absent fields add no wrapper. A heading is sticky
- *  only inside its own blocks, so with `sticky` the outermost block written here is sticky too. */
-function layoutWrapper(block: Block, fills: readonly string[], sticky: boolean): { open: string; close: string } {
+/** The justification a block sets for its own lines, undefined for the inherited one. An own side turns it off only
+ *  under something that can turn it on. */
+function ownJustify(block: Block, bindings: LeafBindings, justifiedAbove: boolean): boolean | undefined {
+   if (bindings.justify === true) return true
+   return justifiedAbove && block.align !== undefined && JUSTIFIABLE_LEAF_TYPES.has(block.type) ? false : undefined
+}
+
+/** The layout wrappers of a block, outermost first: above/below spacing, then (not for a figure) alignment with its
+ *  justification, then a width under 100%, then the background frame its rules draw. Absent fields add no wrapper. A
+ *  heading is sticky only inside its own blocks, so with `sticky` the outermost block written here is sticky too. */
+function layoutWrapper(
+   block: Block, space: LeafBindings, justify: boolean | undefined, fills: readonly string[], sticky: boolean,
+): { open: string; close: string } {
    const openings: string[] = []
    const spacing: string[] = []
-   if (block.spaceAbove !== undefined) spacing.push(`above: ${block.spaceAbove}em`)
-   if (block.spaceBelow !== undefined) spacing.push(`below: ${block.spaceBelow}em`)
+   if (space.spaceAbovePt !== undefined) spacing.push(`above: ${space.spaceAbovePt}pt`)
+   if (space.spaceBelowPt !== undefined) spacing.push(`below: ${space.spaceBelowPt}pt`)
    // Full width, or an auto-width block would shrink to its content and the alignment inside it would do nothing.
    if (spacing.length > 0) openings.push(`#block(width: 100%, ${spacing.join(', ')})[`)
    if (!FIGURE_TYPES.has(block.type)) {
-      if (block.align !== undefined) openings.push(`#align(${block.align})[`)
+      // Justified lines still end on the left, whatever the container aligns.
+      const side = block.align ?? (justify === true ? 'left' : undefined)
+      const setting = justify === undefined ? '' : `#set par(justify: ${justify})\n`
+      if (side !== undefined) openings.push(`#align(${side})[${setting}`)
       if (block.blockWidth !== undefined && block.blockWidth < 100) openings.push(`#block(width: ${block.blockWidth}%)[`)
    }
    if (fills.length > 0) openings.push(frameOpening(fills, true))
@@ -1210,10 +1225,10 @@ export function writeBlockNode(
    const rules = emitted.bindings.rules
    // An image filling a frame with a height takes no spacing: there is nothing around it to space it from.
    const fills = context.imageFrame !== undefined && context.imageFrame.sides !== 'width'
-   const spaced = fills ? { ...emitted.block, spaceAbove: undefined, spaceBelow: undefined } : emitted.block
    const where = testScope(templateScope(context))
    const sticky = Object.hasOwn(HEADING_LEVELS, emitted.block.type)
-   const { open, close } = layoutWrapper(spaced, fillSpreads(context.press, rules?.styles, where), sticky)
+   const justify = ownJustify(emitted.block, emitted.bindings, context.justifiedAbove === true)
+   const { open, close } = layoutWrapper(emitted.block, fills ? {} : emitted.bindings, justify, fillSpreads(context.press, rules?.styles, where), sticky)
    const inner = nodeContext(context, rules, emitted.bindings.ranges)
    const isEmpty = !readsImageFromData(emitted.block, context, emitted.bindings) && isEmptyLeaf(emitted.block, Boolean(emitted.block.src))
    const anchor = isEmpty ? blankAnchor(context, block.id) : null

@@ -29,7 +29,7 @@ function letterDocument(): TypstDocument {
       },
       {
          kind: 'placed', id: 'address', align: 'top-right', dx: { unit: 'mm', value: 0 }, dy: { unit: 'mm', value: 40 }, lock: 'position',
-         body: [{ kind: 'block', id: 'address-slot', type: 'p', richText: [{ text: '12 rue des Lilas', bold: true }], align: 'right', spaceBelow: 0.5, slot: { label: 'Address', placeholder: 'Recipient address' } }],
+         body: [{ kind: 'block', id: 'address-slot', type: 'p', richText: [{ text: '12 rue des Lilas', bold: true }], align: 'right', spaceBelowPt: 5.5, slot: { label: 'Address', placeholder: 'Recipient address' } }],
       },
    ]
    document.assets[LOGO_KEY] = { src: 'data:image/svg+xml;base64,PHN2Zy8+', widthPx: 10, heightPx: 10 }
@@ -70,7 +70,7 @@ describe('templateContent', () => {
       expect(slots.map(slot => slot.id)).toEqual(['address-slot', 'slot'])
       for (const slot of slots) expect(slot.richText).toEqual([])
       const address = nodesOf(kept).find(node => node.id === 'address-slot')
-      expect(address).toMatchObject({ type: 'p', align: 'right', spaceBelow: 0.5, slot: { label: 'Address', placeholder: 'Recipient address' } })
+      expect(address).toMatchObject({ type: 'p', align: 'right', spaceBelowPt: 5.5, slot: { label: 'Address', placeholder: 'Recipient address' } })
       const logo = nodesOf(kept).find(node => node.id === 'logo')
       expect(logo).toMatchObject({ lock: 'locked', layer: 'background' })
    })

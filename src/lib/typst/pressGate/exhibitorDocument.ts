@@ -252,7 +252,7 @@ export function buildExhibitorDocument(options: ExhibitorOptions = {}): TypstDoc
       itemRules,
       ...(columns === 1 ? {} : { columns }),
       gap: { unit: 'mm', value: 4 },
-      spaceAbove: 1,
+      spaceAbovePt: 10,
       body: options.badge === true ? [cardBadge(label, options.badgeLayer), ...cardTemplate(label)] : cardTemplate(label),
    }
    return exhibitorDocumentOf(language, [

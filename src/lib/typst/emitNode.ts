@@ -526,8 +526,8 @@ function loopOpening(loop: ItemLoop): string {
 /** Writes what `build` writes inside the block of a Repeat's space above and below, or as it is without one. */
 function spaced(writer: SourceWriter, repeat: RepeatNode, build: () => void): void {
    const spacing = [
-      ...(repeat.spaceAbove === undefined ? [] : [`above: ${repeat.spaceAbove}em`]),
-      ...(repeat.spaceBelow === undefined ? [] : [`below: ${repeat.spaceBelow}em`]),
+      ...(repeat.spaceAbovePt === undefined ? [] : [`above: ${repeat.spaceAbovePt}pt`]),
+      ...(repeat.spaceBelowPt === undefined ? [] : [`below: ${repeat.spaceBelowPt}pt`]),
    ]
    if (spacing.length > 0) writer.syntax(`#block(width: 100%, ${spacing.join(', ')})[`)
    build()

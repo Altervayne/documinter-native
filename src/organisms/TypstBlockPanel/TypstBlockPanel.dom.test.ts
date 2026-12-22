@@ -219,7 +219,7 @@ describe('the section order', () => {
       expect([headerKind(), headerName()]).toEqual(['Paragraph', 'Claire Vasseur'])
       expect(sections()).toEqual(['slot', 'layout', 'placedItems', 'link'])
       expect(sectionTitles()).toEqual(['Fill-in slot', 'Layout', 'Placed items', 'Link'])
-      expect(labels(section('layout'))).toEqual(['Width', 'Alignment', 'Space above (em)', 'Space below (em)'])
+      expect(labels(section('layout'))).toEqual(['Width', 'Alignment', 'Space above', 'Space below'])
       expect(isOpen('slot')).toBe(false)
       expect(button('Add: Fill-in slot')).toBeDefined()
       expect(labels().at(-1)).toBe('Lives on')
@@ -341,16 +341,16 @@ describe('collapsed sections', () => {
 
 describe('changed values', () => {
    it('mark their section and reset each field to its default in one step', () => {
-      show(flowDocument([paragraph({ align: 'right', spaceBelow: 1.2 })]), 'text')
+      show(flowDocument([paragraph({ align: 'right', spaceBelowPt: 13.2 })]), 'text')
       expect(section('layout').querySelector('[data-section-changed]')).not.toBeNull()
       expect(section('placedItems').querySelector('[data-section-changed]')).toBeNull()
       expect(resetOf('Alignment')?.title).toBe('Reset to Align left')
       expect(resetOf('Width')).toBeUndefined()
       click(resetOf('Alignment'))
       expect(nodeOf<BlockNode>('text').align).toBeUndefined()
-      click(resetOf('Space below (em)'))
-      expect(nodeOf<BlockNode>('text').spaceBelow).toBeUndefined()
-      expect(commits).toEqual(['typst-prop:text:align', 'typst-prop:text:spaceBelow'])
+      click(resetOf('Space below'))
+      expect(nodeOf<BlockNode>('text').spaceBelowPt).toBeUndefined()
+      expect(commits).toEqual(['typst-prop:text:align', 'typst-prop:text:spaceBelowPt'])
       expect(section('layout').querySelector('[data-section-changed]')).toBeNull()
    })
 
@@ -435,7 +435,7 @@ describe('every field of the panel before its reorganization', () => {
       {
          name:   'a paragraph of a data document',
          scene:  () => [withData(flowDocument([paragraph()])), 'text', null],
-         labels: ['Width', 'Alignment', 'Space above (em)', 'Space below (em)', 'Link id', 'Visibility', 'Style rules'],
+         labels: ['Width', 'Alignment', 'Space above', 'Space below', 'Link id', 'Visibility', 'Style rules'],
       },
       {
          name:   'a slot in a frame of a set height',
@@ -445,12 +445,12 @@ describe('every field of the panel before its reorganization', () => {
       {
          name:   'a table repeating a row, with a cell rule',
          scene:  () => [withData(flowDocument([table({ rowBindings: [{ row: 0, repeat: 'status' }], cellRules: [{ row: 0, column: 1, rules: { visibility: shown } }] })])), 'table', null],
-         labels: ['Repeats', 'Column alignment', 'Column widths', 'Header row', 'Lines', 'Width', 'Alignment', 'Space above (em)', 'Space below (em)', 'Link id', 'Visibility', 'Style rules', 'Inside this block'],
+         labels: ['Repeats', 'Column alignment', 'Column widths', 'Header row', 'Lines', 'Width', 'Alignment', 'Space above', 'Space below', 'Link id', 'Visibility', 'Style rules', 'Inside this block'],
       },
       {
          name:   'a flow image',
          scene:  () => [flowDocument([imageLeaf('image', 'a.png')]), 'image', null],
-         labels: ['Width', 'Alignment', 'Space above (em)', 'Space below (em)', 'Height (px)', 'Caption', 'Link id'],
+         labels: ['Width', 'Alignment', 'Space above', 'Space below', 'Height (px)', 'Caption', 'Link id'],
       },
       {
          name:   'an image alone in a frame',
@@ -475,7 +475,7 @@ describe('every field of the panel before its reorganization', () => {
       {
          name:   'a placed item of a data document',
          scene:  () => [withData(flowDocument([frame(paragraph()), leaf('anchor', 'p')])), 'box', null],
-         labels: ['Position', 'Anchor', 'Layer', 'Offset X', 'Offset Y', 'Width', 'Height', 'Rotation', 'Align content', 'Border', 'Corner radius', 'Padding', 'Fill', 'Visibility', 'Style rules', 'Inside this block', 'Alignment', 'Space above (em)', 'Link id'],
+         labels: ['Position', 'Anchor', 'Layer', 'Offset X', 'Offset Y', 'Width', 'Height', 'Rotation', 'Align content', 'Border', 'Corner radius', 'Padding', 'Fill', 'Visibility', 'Style rules', 'Inside this block', 'Alignment', 'Space above', 'Link id'],
       },
       {
          name:   'a page item in template mode',

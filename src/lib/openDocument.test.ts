@@ -183,9 +183,9 @@ describe('node operations through the edit path', () => {
          session = commit(session, typstPropertyUndoKind('cell-text', 'blockWidth'), document => updateLeaf(document, 'cell-text', { blockWidth: width }))
       }
       session = commit(session, typstPropertyUndoKind('cell-text', 'align'), document => updateLeaf(document, 'cell-text', { align: 'center' }))
-      session = commit(session, typstPropertyUndoKind('cell-text', 'spaceAbove'), document => updateLeaf(document, 'cell-text', { spaceAbove: 1 }))
+      session = commit(session, typstPropertyUndoKind('cell-text', 'spaceAbovePt'), document => updateLeaf(document, 'cell-text', { spaceAbovePt: 11 }))
       expect(session.history.undo).toHaveLength(3)
-      expect(findNode(typstOf(session.tab), 'cell-text')?.node).toMatchObject({ blockWidth: 70, align: 'center', spaceAbove: 1 })
+      expect(findNode(typstOf(session.tab), 'cell-text')?.node).toMatchObject({ blockWidth: 70, align: 'center', spaceAbovePt: 11 })
       const back = undo(undo(undo(session).session).session).session
       expect(findNode(typstOf(back.tab), 'cell-text')?.node).not.toHaveProperty('blockWidth')
    })

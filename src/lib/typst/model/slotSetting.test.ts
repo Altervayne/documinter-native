@@ -21,7 +21,7 @@ function nodeOf(document: TypstDocument, id: string): FlowNode | undefined {
 
 function letter(): TypstDocument {
    return flowDocument([
-      leaf('heading', 'h3', { richText: [{ text: 'Invoice' }], align: 'center', spaceBelow: 1 }),
+      leaf('heading', 'h3', { richText: [{ text: 'Invoice' }], align: 'center', spaceBelowPt: 11 }),
       leaf('table', 'table', { richHeaders: [[{ text: 'A' }]], richRows: [] }),
       {
          kind: 'placed', id: 'window', ...at, width: { unit: 'mm', value: 85 }, height: { unit: 'mm', value: 20 },
@@ -45,7 +45,7 @@ describe('setSlot', () => {
       const result = setSlot(letter(), 'heading', RECIPIENT)
       expect(result.touched).toEqual(['heading'])
       const heading = nodeOf(result.document, 'heading')!
-      expect(heading).toEqual({ kind: 'block', id: 'heading', type: 'h3', richText: [{ text: 'Invoice' }], align: 'center', spaceBelow: 1, slot: RECIPIENT })
+      expect(heading).toEqual({ kind: 'block', id: 'heading', type: 'h3', richText: [{ text: 'Invoice' }], align: 'center', spaceBelowPt: 11, slot: RECIPIENT })
       expect(isSlot(heading)).toBe(true)
       expect(slotOf(heading)).toEqual(RECIPIENT)
    })

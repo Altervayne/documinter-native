@@ -266,7 +266,7 @@ function LeafComponent({ leaf, block, anchorRect }: LeafComponentProps) {
    // A block built by the editor (a chart made from a table) lands right after this leaf, in the same list.
    function insertBlockAfter(newBlock: Block): void {
       if (newBlock.type === 'container') return
-      const { src: _src, left: _left, right: _right, ratio: _ratio, paragraphFragment: _fragment, type, ...fields } = newBlock
+      const { src: _src, left: _left, right: _right, ratio: _ratio, paragraphFragment: _fragment, spaceAbove: _above, spaceBelow: _below, type, ...fields } = newBlock
       const inserted: BlockNode = { kind: 'block', ...fields, type }
       editing.commit(TYPST_STRUCTURE_UNDO_KIND, document => {
          const location = findNode(document, nodeId)
