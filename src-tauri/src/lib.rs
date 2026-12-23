@@ -109,6 +109,10 @@ mod typst_styles_tests;
 #[cfg(test)]
 mod typst_text_colors_tests;
 
+// Dividers: every form, width and alignment, read back from the shapes on the page.
+#[cfg(test)]
+mod typst_dividers_tests;
+
 // Shape items on a page template: native shapes at their frames, their stroke parts and opacity, their paint order.
 #[cfg(test)]
 mod typst_shapes_tests;

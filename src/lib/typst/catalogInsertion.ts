@@ -18,6 +18,7 @@ import { isSlot } from './model/slotSetting'
 import { resolveParent } from './model/treeUpdate'
 import { isShapeCardKind } from './blockKinds'
 import { newShapeNode } from './shapeDefaults'
+import { NEW_DIVIDER_COLOR } from './styles/divider'
 
 // -- Type Imports --
 import type { CatalogBlockKind, ShapeCardKind } from './blockKinds'
@@ -83,7 +84,7 @@ export function newCatalogNode(kind: CatalogBlockKind | ShapeCardKind, t: T, new
       case 'callout':    return emptyTextLeaf('callout', t, newId)
       case 'list':       return defaultLeaf('list', t, newId)
       case 'checklist':  return defaultLeaf('checklist', t, newId)
-      case 'divider':    return defaultLeaf('hr', t, newId)
+      case 'divider':    return { ...defaultLeaf('hr', t, newId), divider: { color: NEW_DIVIDER_COLOR } }
       case 'image':      return defaultLeaf('image', t, newId)
       case 'figure':     return { ...defaultLeaf('image', t, newId), caption: t.typstCatalogFigureCaption }
       case 'table':      return defaultLeaf('table', t, newId)

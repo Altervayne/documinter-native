@@ -70,7 +70,7 @@ describe('text typed on the page', () => {
 
 describe('the section order', () => {
    it('is one fixed list', () => {
-      expect(BLOCK_PANEL_SECTIONS).toEqual(['content', 'slot', 'columns', 'rowsLines', 'text', 'layout', 'shape', 'placement', 'frame', 'frameStyle', 'template', 'data', 'placedItems', 'link'])
+      expect(BLOCK_PANEL_SECTIONS).toEqual(['content', 'slot', 'columns', 'rowsLines', 'text', 'divider', 'layout', 'shape', 'placement', 'frame', 'frameStyle', 'template', 'data', 'placedItems', 'link'])
    })
 
    it('gives a flow paragraph its text, slot, layout, placed items and link', () => {
@@ -90,9 +90,10 @@ describe('the section order', () => {
    })
 
    it('gives every leaf edited in its window no Content section', () => {
-      for (const type of ['code', 'math', 'graph', 'diagram', 'hr'] as const) {
+      for (const type of ['code', 'math', 'graph', 'diagram'] as const) {
          expect(ids(flowDocument([leaf('leaf', type)]), 'leaf')[0]).toBe('layout')
       }
+      expect(ids(flowDocument([leaf('leaf', 'hr')]), 'leaf').slice(0, 2)).toEqual(['divider', 'layout'])
       for (const type of ['list', 'checklist'] as const) {
          expect(ids(flowDocument([leaf('leaf', type)]), 'leaf').slice(0, 2)).toEqual(['text', 'layout'])
       }

@@ -32,7 +32,7 @@ import { PATH_GRID, PATH_NODES_MIN } from './pathModel'
 import { isDataKey, isDataPath, isRootRepeatPath } from './dataPath'
 import { isJsonObject, JSON_MAX_DEPTH, readJsonText } from './jsonText'
 import { DATA_LEAF_KEYS, JUSTIFIABLE_LEAF_TYPES } from './leafBlock'
-import { MIN_LINE_SPACING, NAMED_STYLE_IDS, namedStyleFields, STYLE_FONTS, STYLE_WEIGHTS } from './styleFields'
+import { MAX_DIVIDER_WEIGHT_PT, MIN_DIVIDER_WEIGHT_PT, MIN_LINE_SPACING, NAMED_STYLE_IDS, namedStyleFields, STYLE_FONTS, STYLE_WEIGHTS } from './styleFields'
 import { upgradeStoredPayload } from './storedPayloadUpgrade'
 import {
    CELL_PROPERTIES, LEAF_PROPERTIES, leafTakesProperty, PLACED_PROPERTIES, ROW_PROPERTIES, STYLES_PROPERTIES, TITLE_PROPERTIES,
@@ -91,6 +91,10 @@ const LEAF_TYPES: ReadonlySet<string> = new Set([
 ])
 // A leaf never carries these: an image names an asset, and a grid replaces the container.
 const FORBIDDEN_LEAF_KEYS = ['src', 'left', 'right', 'ratio', 'paragraphFragment', 'spaceAbove', 'spaceBelow'] as const
+
+const DIVIDER_FORMS:     ReadonlySet<string> = new Set(['double', 'ornament'])
+const DIVIDER_DASHES:    ReadonlySet<string> = new Set(['dashed', 'dotted'])
+const DIVIDER_ORNAMENTS: ReadonlySet<string> = new Set(['diamond', 'stars'])
 
 const STYLE_BASES:     ReadonlySet<string> = new Set(['documint', 'plain'])
 const NUMBERINGS:      ReadonlySet<string> = new Set(['none', 'documint-sections', 'all'])
@@ -643,6 +647,20 @@ function checkNodeList(value: unknown, path: string, context: NodeContext): void
    expectArray(value, path).forEach((entry, index) => checkNode(entry, `${path}[${index}]`, context))
 }
 
+function checkDivider(value: unknown, path: string): void {
+   const divider = expectObject(value, path)
+   expectKeys(divider, path, ['form', 'weightPt', 'color', 'dash', 'ornament'])
+   if (Object.keys(divider).length === 0) fail(path, 'expected a field')
+   optional(divider, 'form', path, (form, formPath) => expectOneOf(form, formPath, DIVIDER_FORMS))
+   optional(divider, 'weightPt', path, (weight, weightPath) => {
+      const points = expectNumber(weight, weightPath)
+      if (points < MIN_DIVIDER_WEIGHT_PT || points > MAX_DIVIDER_WEIGHT_PT) fail(weightPath, 'out of range')
+   })
+   optional(divider, 'color', path, checkStyleColor)
+   optional(divider, 'dash', path, (dash, dashPath) => expectOneOf(dash, dashPath, DIVIDER_DASHES))
+   optional(divider, 'ornament', path, (ornament, ornamentPath) => expectOneOf(ornament, ornamentPath, DIVIDER_ORNAMENTS))
+}
+
 function checkLeaf(node: JsonObject, path: string, version: PayloadVersion): void {
    for (const key of FORBIDDEN_LEAF_KEYS) if (key in node) fail(`${path}.${key}`, 'not allowed on a leaf')
    if (version === 1) for (const key of DATA_LEAF_KEYS) if (key in node) fail(`${path}.${key}`, 'needs payload version 2')
@@ -657,6 +675,8 @@ function checkLeaf(node: JsonObject, path: string, version: PayloadVersion): voi
    optional(node, 'spaceBelowPt', path, expectNumber)
    if ('color' in node && !JUSTIFIABLE_LEAF_TYPES.has(type as LeafType)) fail(`${path}.color`, 'a text leaf only')
    optional(node, 'color', path, checkStyleColor)
+   if ('divider' in node && type !== 'hr') fail(`${path}.divider`, 'a divider only')
+   optional(node, 'divider', path, checkDivider)
    if ('richAttribution' in node && type !== 'quote') fail(`${path}.richAttribution`, 'a quote only')
    optional(node, 'richAttribution', path, inline)
    optional(node, 'caption', path, expectString)

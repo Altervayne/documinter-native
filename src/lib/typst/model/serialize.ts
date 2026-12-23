@@ -20,6 +20,7 @@ import { mapInlineContents } from './inlineFields'
 import { walkDocument } from './nodeIndex'
 import { parseTypstDocument } from './parse'
 import { EMPTY_PRESS } from './pressLayer'
+import { storedDivider } from '../styles/divider'
 import { CELL_PROPERTIES, LEAF_PROPERTIES, nodeBindings, orderedFrom, PLACED_PROPERTIES, ROW_PROPERTIES, TITLE_PROPERTIES } from './propertyFrom'
 import { canonicalCellRules, canonicalTargetRules, canonicalTextRange, canonicalVisibility } from './ruleCanonical'
 import { referencedRanges } from './ruleSites'
@@ -159,6 +160,11 @@ function storedRules(node: FlowNode): FlowNode {
    if (next.kind === 'block') {
       if (next.rowBindings !== undefined) next = { ...next, rowBindings: next.rowBindings.map(storedBinding) }
       if (next.cellRules !== undefined) next = { ...next, cellRules: next.cellRules.map(canonicalCellRules) }
+      if (next.divider !== undefined) {
+         const { divider, ...rest } = next
+         const stored = storedDivider(divider)
+         next = stored === undefined ? rest : { ...rest, divider: stored }
+      }
    }
    if (next.kind === 'repeat' && next.itemRules !== undefined) next = { ...next, itemRules: canonicalTargetRules(next.itemRules) }
    next = storedFrom(next)

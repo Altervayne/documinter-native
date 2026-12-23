@@ -55,6 +55,7 @@ import { DEFAULT_TREE_INDENT, holdsOnlyNumbering, TREE_INDENT_DEPTH_CAP, treeInd
 import { isBlankText, isEmptyLeaf } from './emptyNodes'
 import { dataColorOpening, repeatLoopHead, repeatScope, testScope, treeCopyLabel, treeLoopOf, treeOpenKey } from './pressEmit'
 import { fillSpread, frameOpening, hideOpening, looksOpening, shownTest } from './ruleEmit'
+import { dividerSource } from './styles/divider'
 import { keptSpaceOf, styleSpaceOf } from './styles/resolve'
 import { tableLinesForm } from './tableLinesEmit'
 
@@ -485,7 +486,8 @@ function ownJustify(block: Block, bindings: LeafBindings, justifiedAbove: boolea
  *  justification, then a width under 100%, then the background frame its rules draw. Absent fields add no wrapper. A
  *  heading is sticky only inside its own blocks, so with `sticky` the outermost block written here is sticky too. Any
  *  block written here hides the space the leaf's style sets, so it takes it over for the sides the leaf leaves. A
- *  leaf kept with the next or on one page (`keeps`) always gets the outer block, which carries the keep. */
+ *  leaf kept with the next or on one page (`keeps`) always gets the outer block, which carries the keep. A divider
+ *  with a look of its own is centered unless it says otherwise. */
 function layoutWrapper(
    block: Block, space: LeafBindings, justify: boolean | undefined, fills: readonly string[], sticky: boolean, styles: TypstStyles | undefined,
    keeps: boolean,
@@ -506,7 +508,7 @@ function layoutWrapper(
    if (spacing.length > 0 || isKept) openings.push(`#block(${['width: 100%', ...spacing].join(', ')})[`)
    if (!FIGURE_TYPES.has(block.type)) {
       // Justified lines still end on the left, whatever the container aligns.
-      const side = block.align ?? (justify === true ? 'left' : undefined)
+      const side = block.align ?? (space.divider !== undefined ? 'center' : justify === true ? 'left' : undefined)
       // A justified Body leaves headings ragged by a rule on headings, which only another such rule overrides.
       const target = sticky && justify === true && styles?.text?.justify === true ? '#show heading: set' : '#set'
       const setting = justify === undefined ? '' : `${target} par(justify: ${justify})\n`
@@ -960,7 +962,7 @@ function writeCore(writer: SourceWriter, block: Block, context: BlockEmitContext
          return
 
       case 'hr':
-         writer.syntax(`#line(length: 100%, stroke: 0.5pt + ${typstRgb(context.colors.border)})`)
+         writer.syntax(dividerSource(bindings.divider, context.colors))
          return
 
       case 'math':

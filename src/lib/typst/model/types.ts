@@ -482,6 +482,20 @@ export type LeafType = Exclude<BlockType, 'container'> | 'h2'
 /** A leaf's alignment. 'justify' is a text leaf's only. */
 export type LeafAlign = NonNullable<Block['align']> | 'justify'
 
+export type DividerForm = 'line' | 'double' | 'ornament'
+export type DividerDash = 'solid' | 'dashed' | 'dotted'
+export type DividerOrnament = 'dots' | 'diamond' | 'stars'
+
+/** How a divider draws. An absent field is its default (styles/divider.ts), which is never written; an empty one is never
+ *  stored. */
+export interface DividerLook {
+   form?:     Exclude<DividerForm, 'line'>
+   weightPt?: number
+   color?:    StyleColor
+   dash?:     Exclude<DividerDash, 'solid'>
+   ornament?: Exclude<DividerOrnament, 'dots'>
+}
+
 /** A leaf: the shared Block, minus the container fields and minus `src`, its spacing in points. An image leaf names its
  *  bytes through `asset`. `paragraphFragment` is paginator state and never lives on a model block. */
 export type LeafBlock = Omit<Block, 'type' | 'left' | 'right' | 'ratio' | 'src' | 'paragraphFragment' | 'align' | 'spaceAbove' | 'spaceBelow'> & Ruled & Ranged & {
@@ -493,6 +507,8 @@ export type LeafBlock = Omit<Block, 'type' | 'left' | 'right' | 'ratio' | 'src' 
    asset?:        AssetHash
    /** Text leaves only (JUSTIFIABLE_LEAF_TYPES): the block's own text color, over its style's. */
    color?:        StyleColor
+   /** A divider only. */
+   divider?:      DividerLook
    /** Table only: sorted by row, never overlapping, at most one with `repeat`. */
    rowBindings?:  TableRowBinding[]
    /** Table only: one entry per column from the first; a missing entry is 'left'. */

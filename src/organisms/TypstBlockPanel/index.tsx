@@ -62,6 +62,7 @@ import { PlacementFields } from './PlacementFields'
 import { RepeatColumnsFields } from './RepeatColumnsFields'
 import { RepeatLayoutFields } from './RepeatLayoutFields'
 import { TextFields } from './TextFields'
+import { DividerFields } from './DividerFields'
 
 // ###########
 // # HELPERS #
@@ -74,6 +75,7 @@ function sectionTitle(id: BlockPanelSectionId, node: FlowNode, t: T): string {
       case 'columns':     return t.typstSectionColumns
       case 'rowsLines':   return t.typstSectionRowsLines
       case 'text':        return t.typstSectionText
+      case 'divider':     return t.typstCatalogDivider
       case 'layout':      return t.typstSectionLayout
       case 'shape':       return node.kind === 'placed' && (node.shape?.kind === 'line' || node.shape?.kind === 'path') ? blockKindLabel(node.shape.kind, t) : t.typstSectionShape
       case 'placement':   return t.typstSectionPlacement
@@ -208,6 +210,8 @@ export function TypstBlockPanel() {
             const subject = textSubjectOf(node)
             return subject === null ? null : <TextFields node={subject} />
          }
+         case 'divider':
+            return leaf === null ? null : <DividerFields node={leaf} />
          case 'layout': {
             if (node.kind === 'repeat') return <RepeatLayoutFields repeat={node} />
             const subject = node.kind === 'title' ? node : leaf

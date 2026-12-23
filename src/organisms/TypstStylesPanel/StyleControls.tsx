@@ -68,7 +68,13 @@ export function WeightControl({ field, font }: { field: EditedField<StyleWeight>
 // # NUMBERS #
 // ###########
 
-export function PointsControl({ label, field, isSize }: { label: string; field: EditedField<number>; isSize?: boolean }) {
+export function PointsControl({ label, field, isSize, range }: {
+   label:   string
+   field:   EditedField<number>
+   isSize?: boolean
+   /** Bounds and arrow step of a number that is neither a size nor a space. */
+   range?:  { min: number; max: number; step: number }
+}) {
    const { t } = useLang()
    return (
       <StyleField label={label} field={field} valueText={points => `${followedPoints(points)} pt`} namesSource>
@@ -79,9 +85,9 @@ export function PointsControl({ label, field, isSize }: { label: string; field: 
                   unstyled
                   value={field.shown.source === 'set' ? field.shown.value : followedPoints(field.shown.value)}
                   onCommit={points => { if (points !== null) field.set(points) }}
-                  min={isSize ? MIN_SIZE_PT : 0}
-                  max={MAX_POINTS}
-                  step={isSize ? 0.5 : 1}
+                  min={range?.min ?? (isSize ? MIN_SIZE_PT : 0)}
+                  max={range?.max ?? MAX_POINTS}
+                  step={range?.step ?? (isSize ? 0.5 : 1)}
                   revertsInvalid
                   invalidHint={t.fieldNotANumber}
                   ariaLabel={`${label} (pt)`}

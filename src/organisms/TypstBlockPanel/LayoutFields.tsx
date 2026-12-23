@@ -87,7 +87,7 @@ export function LayoutFields({ node }: { node: BlockNode | TitleNode }) {
    const followed = alignCell !== null ? cellAlignOf(alignCell.cell, alignCell.grid).horizontal : alignFrame !== null ? contentAlignOf(alignFrame).horizontal : 'left'
    const isText = leaf === null || JUSTIFIABLE_LEAF_TYPES.has(leaf.type)
    const isJustified = followed === 'left' && resolvedBlock(editing.document, type, {}).align.value === 'justify'
-   const defaultAlign: LeafAlign = type === 'image' ? 'center' : isJustified ? 'justify' : followed
+   const defaultAlign: LeafAlign = type === 'image' || leaf?.divider !== undefined ? 'center' : isJustified ? 'justify' : followed
    const align = (isText ? node.align : sideOfAlign(node.align)) ?? defaultAlign
    const alignLabels: Record<LeafAlign, string> = { left: t.typstCanvasAlignLeft, center: t.typstCanvasAlignCenter, right: t.typstCanvasAlignRight, justify: t.typstCanvasAlignJustify }
    const isFollowing = alignCell !== null || alignFrame !== null

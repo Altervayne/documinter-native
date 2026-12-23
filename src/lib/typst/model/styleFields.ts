@@ -31,3 +31,7 @@ export function namedStyleFields(styleId: NamedStyleId, base: TypstStyles['base'
    if (base === 'documint' && styleId === 'h3') fields.push('capitals')
    return fields
 }
+
+/** The line weights a divider takes, in points. */
+export const MIN_DIVIDER_WEIGHT_PT = 0.1
+export const MAX_DIVIDER_WEIGHT_PT = 20

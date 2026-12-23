@@ -12,8 +12,8 @@
  * copies per line and their gap, its Layout the space above and below the group. Outside template mode, page template
  * content shows only what filling it allows. A shape item holds nothing: no content, no slot, and its paint is not a
  * frame style but its Shape section, above Placement. A text block and the title have a Text section, their style and
- * color, before their Layout. A line has no Frame section: its length and angle are its Shape fields. A Focused
- * document has no Slot, Placement or Template section: nothing in it makes a slot, places an item or locks one.
+ * color, before their Layout; a divider has a Divider section there. A line has no Frame section: its length and angle
+ * are its Shape fields. A Focused document has no Slot, Placement or Template section: nothing in it makes a slot, places an item or locks one.
  */
 
 // -- Lib Imports --
@@ -31,6 +31,7 @@ import { nodeBindings } from './model/propertyFrom'
 import { holdsTemplate } from './model/repeatPlacement'
 import { canBeSlot, isSlotEligible, slotFrameOf } from './model/slotSetting'
 import { templateEntryOf } from './templateMode'
+import { isDividerChanged } from './styles/divider'
 import { isTypableNode } from './typableFields'
 
 // -- Type Imports --
@@ -43,7 +44,7 @@ import type { T } from '../i18n'
 // #########
 
 export const BLOCK_PANEL_SECTIONS = [
-   'content', 'slot', 'columns', 'rowsLines', 'text', 'layout', 'shape', 'placement', 'frame', 'frameStyle', 'template', 'data', 'placedItems', 'link',
+   'content', 'slot', 'columns', 'rowsLines', 'text', 'divider', 'layout', 'shape', 'placement', 'frame', 'frameStyle', 'template', 'data', 'placedItems', 'link',
 ] as const
 
 export type BlockPanelSectionId = typeof BLOCK_PANEL_SECTIONS[number]
@@ -263,6 +264,7 @@ export function blockPanelSections(document: TypstDocument, nodeId: NodeId, cont
    if (isTable && leaf !== null) add('rowsLines', rowsLinesChanged(leaf))
    const textSubject = textSubjectOf(node)
    if (textSubject !== null) add('text', textSubject.color !== undefined || textSubject.from?.color !== undefined)
+   if (leaf?.type === 'hr') add('divider', isDividerChanged(leaf.divider))
    if (leaf !== null && imageFrame === null) add('layout', layoutChanged(leaf))
    if (node.kind === 'title') add('layout', layoutChanged(node))
    if (node.kind === 'repeat') add('layout', node.spaceAbovePt !== undefined || node.spaceBelowPt !== undefined)
