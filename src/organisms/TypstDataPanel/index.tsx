@@ -285,7 +285,8 @@ function DeleteFieldDialog({ path, onConfirm, onCancel }: { path: DataPath; onCo
    const { t } = useLang()
    const editing = useTypstEditing()
    const uses = fieldUses(editing.document, path)
-   const nameOf = (nodeId: string): string => {
+   const nameOf = (nodeId: string | null): string => {
+      if (nodeId === null) return t.accent
       const node = findNode(editing.document, nodeId)?.node
       return node === undefined ? '' : placeName(node, t)
    }

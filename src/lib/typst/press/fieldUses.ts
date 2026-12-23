@@ -17,8 +17,9 @@ export interface FieldUses {
    places:   NodeId[]
    /** Rule targets whose conditions read it, each once. */
    rules:    RuleTarget[]
-   /** The nodes of the properties it sets, one entry per property (a grid's for a cell's fill). */
-   bindings: NodeId[]
+   /** The nodes of the properties it sets, one entry per property (a grid's for a cell's fill, a table's for its rows'
+    *  color); null for the document's accent. */
+   bindings: (NodeId | null)[]
 }
 
 function targetKey(target: RuleTarget): string {
@@ -28,13 +29,15 @@ function targetKey(target: RuleTarget): string {
 export function fieldUses(document: TypstDocument, path: DataPath): FieldUses {
    const places: NodeId[] = []
    const rules: RuleTarget[] = []
-   const bindings: NodeId[] = []
+   const bindings: (NodeId | null)[] = []
    const seenRules = new Set<string>()
    for (const usage of fieldUsages(document, path)) {
-      if (usage.kind === 'chip' || usage.kind === 'repeat' || usage.kind === 'nested') {
-         if (!places.includes(usage.nodeId)) places.push(usage.nodeId)
-      } else if (usage.kind === 'property') {
+      if (usage.kind === 'property') {
          bindings.push(usage.nodeId)
+      } else if (usage.nodeId === null) {
+         continue
+      } else if (usage.kind === 'chip' || usage.kind === 'repeat' || usage.kind === 'nested') {
+         if (!places.includes(usage.nodeId)) places.push(usage.nodeId)
       } else if (usage.target !== undefined && !seenRules.has(targetKey(usage.target))) {
          seenRules.add(targetKey(usage.target))
          rules.push(usage.target)

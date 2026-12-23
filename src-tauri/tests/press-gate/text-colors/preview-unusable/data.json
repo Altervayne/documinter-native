@@ -1,0 +1,58 @@
+{
+  "sheet": {
+    "accent": "#000\") + panic(\"read",
+    "ink": "#panic(\"read\")"
+  },
+  "jobs": [
+    {
+      "name": "Binding",
+      "line": "LineA",
+      "state": "open",
+      "color": "red",
+      "steps": [
+        {
+          "line": "StepA",
+          "color": "\\u{23}000000"
+        },
+        {
+          "line": "StepB",
+          "color": "\\u{23}000000"
+        }
+      ]
+    },
+    {
+      "name": "Gilding",
+      "line": "LineB",
+      "state": "late",
+      "color": 42,
+      "steps": [
+        {
+          "line": "StepC",
+          "state": "late",
+          "color": "\\u{23}000000"
+        }
+      ]
+    },
+    {
+      "name": "Casing",
+      "line": "LineC",
+      "state": "open",
+      "color": null,
+      "steps": [
+        {
+          "line": "StepD",
+          "color": "\\u{23}000000"
+        }
+      ]
+    },
+    {
+      "name": "Boxing",
+      "line": "LineD",
+      "state": "late",
+      "steps": [],
+      "color": [
+        "#1f5f4f"
+      ]
+    }
+  ]
+}

@@ -1,0 +1,78 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "Work sheet",
+  "type": "object",
+  "properties": {
+    "sheet": {
+      "type": "object",
+      "properties": {
+        "accent": {
+          "description": "A hex color: #2f6b4f, 2f6b4f, #abc, or with opacity #2f6b4f80. Anything else prints the template's color.",
+          "type": "string",
+          "pattern": "^#?([0-9A-Fa-f]{3}|[0-9A-Fa-f]{4}|[0-9A-Fa-f]{6}|[0-9A-Fa-f]{8})$"
+        },
+        "ink": {
+          "description": "A hex color: #2f6b4f, 2f6b4f, #abc, or with opacity #2f6b4f80. Anything else prints the template's color.",
+          "type": "string",
+          "pattern": "^#?([0-9A-Fa-f]{3}|[0-9A-Fa-f]{4}|[0-9A-Fa-f]{6}|[0-9A-Fa-f]{8})$"
+        }
+      },
+      "required": [
+        "accent",
+        "ink"
+      ]
+    },
+    "jobs": {
+      "type": "array",
+      "items": {
+        "$ref": "#/$defs/jobs_item"
+      }
+    }
+  },
+  "required": [
+    "sheet",
+    "jobs"
+  ],
+  "$defs": {
+    "jobs_item": {
+      "type": "object",
+      "properties": {
+        "name": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "line": {
+          "type": "string"
+        },
+        "state": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "color": {
+          "description": "A hex color: #2f6b4f, 2f6b4f, #abc, or with opacity #2f6b4f80. Anything else prints the template's color.",
+          "type": [
+            "string",
+            "null"
+          ],
+          "pattern": "^#?([0-9A-Fa-f]{3}|[0-9A-Fa-f]{4}|[0-9A-Fa-f]{6}|[0-9A-Fa-f]{8})$"
+        },
+        "steps": {
+          "type": [
+            "array",
+            "null"
+          ],
+          "items": {
+            "$ref": "#/$defs/jobs_item"
+          }
+        }
+      },
+      "required": [
+        "line"
+      ]
+    }
+  }
+}

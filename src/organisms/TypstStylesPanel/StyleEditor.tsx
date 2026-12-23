@@ -5,7 +5,7 @@
 
 // -- Context / Lib Imports --
 import { useLang } from '../../contexts/LangContext'
-import { useTypstDensity, useTypstEditingActions, useTypstStyles } from '../../contexts/TypstEditingContext'
+import { useTypstDensity, useTypstEditingActions, useTypstShownStyles, useTypstStyles } from '../../contexts/TypstEditingContext'
 import { resolveColors } from '../../lib/typst/documintStyle'
 import { TYPST_DOCUMENT_LOOK } from '../../lib/typst/emitDocument'
 import { namedStyleFields } from '../../lib/typst/model/styleFields'
@@ -63,6 +63,7 @@ function NumberingField() {
 function BodyFields() {
    const { t } = useLang()
    const styles = useTypstStyles()
+   const shown = useTypstShownStyles()
    const isFocused = useTypstDensity() === 'focused'
    const { commit } = useTypstEditingActions()
    return (
@@ -70,7 +71,7 @@ function BodyFields() {
          <FontControl field={bodyField(styles, commit, 'font')} />
          <PointsControl label={t.typstStyleSize} field={bodyField(styles, commit, 'sizePt')} isSize />
          {!isFocused && <LineSpacingControl field={bodyField(styles, commit, 'lineSpacing')} />}
-         <ColorControl field={bodyField(styles, commit, 'color')} styles={styles} />
+         <ColorControl field={bodyField(styles, commit, 'color')} styles={shown} />
          {!isFocused && (
             <>
                <PointsControl label={t.typstStyleParagraphSpacing} field={bodyField(styles, commit, 'paragraphSpacingPt')} />
@@ -92,11 +93,12 @@ function BodyFields() {
 function NamedFields({ styleId }: { styleId: NamedStyleId }) {
    const { t } = useLang()
    const styles = useTypstStyles()
+   const shown = useTypstShownStyles()
    const isFocused = useTypstDensity() === 'focused'
    const { commit } = useTypstEditingActions()
    const printed = namedStyleFields(styleId, styles.base)
    const font = namedField(styles, commit, styleId, 'font')
-   const color = <ColorControl field={namedField(styles, commit, styleId, 'color')} styles={styles} />
+   const color = <ColorControl field={namedField(styles, commit, styleId, 'color')} styles={shown} />
    return (
       <>
          <FontControl field={font} />

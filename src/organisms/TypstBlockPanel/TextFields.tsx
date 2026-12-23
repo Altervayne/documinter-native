@@ -1,6 +1,7 @@
 /*
  * The Text section of a text block or the title: the style it takes its look from, with a way to that style's card in
- * the Styles panel, and its own text color over the style's. A color choice is one undo step.
+ * the Styles panel, and its own text color over the style's, which a document with data can read from it. A color choice
+ * is one undo step.
  */
 
 // -- Icon Imports --
@@ -12,6 +13,7 @@ import { useTypstEditing } from '../../contexts/TypstEditingContext'
 import { useTypstShell } from '../../contexts/typstShell'
 import { updateLeaf, updateNode } from '../../lib/typst/model/operations'
 import { typstPropertyUndoKind } from '../../lib/typst/model/undoKinds'
+import { shownStyles } from '../../lib/typst/styles/accent'
 import { resolvedBlock } from '../../lib/typst/styles/resolve'
 import { styleName } from '../../lib/typst/styles/styleName'
 
@@ -19,8 +21,11 @@ import { styleName } from '../../lib/typst/styles/styleName'
 import { Button } from '../../atoms/Button'
 import { TypstInspectorField } from '../../molecules/TypstInspectorField'
 import { ColorControl } from '../TypstStylesPanel/StyleControls'
+import { BlockBinding } from './BindableField'
 
 // -- Type Imports --
+import type { ReactNode } from 'react'
+import type { FieldBinding } from '../../molecules/TypstInspectorField'
 import type { BlockNode, StyleColor, TitleNode } from '../../lib/typst/model/types'
 
 // -- Style Imports --
@@ -40,6 +45,25 @@ export function TextFields({ node }: { node: BlockNode | TitleNode }) {
          : updateLeaf(document, node.id, { color })), { coalesce: false })
    }
 
+   const colorControl = (binding?: FieldBinding): ReactNode => (
+      <ColorControl
+         label={t.typstTextColor}
+         setTag={t.typstTextColorOwn}
+         resetLabel={t.typstTextColorBack.replace('{style}', name)}
+         styles={shownStyles(editing.document.styles, editing.document.press)}
+         binding={binding}
+         field={{
+            name:         'color',
+            shown:        resolved.color,
+            follows:      resolvedBlock(editing.document, type, {}).color,
+            followedName: name,
+            set:          write,
+            reset:        () => write(undefined),
+         }}
+      />
+   )
+   const readsData = node.from?.color !== undefined || (editing.document.press?.fields ?? []).length > 0
+
    return (
       <>
          <TypstInspectorField label={t.typstTextStyle}>
@@ -55,20 +79,7 @@ export function TextFields({ node }: { node: BlockNode | TitleNode }) {
                )}
             </div>
          </TypstInspectorField>
-         <ColorControl
-            label={t.typstTextColor}
-            setTag={t.typstTextColorOwn}
-            resetLabel={t.typstTextColorBack.replace('{style}', name)}
-            styles={editing.document.styles}
-            field={{
-               name:         'color',
-               shown:        resolved.color,
-               follows:      resolvedBlock(editing.document, type, {}).color,
-               followedName: name,
-               set:          write,
-               reset:        () => write(undefined),
-            }}
-         />
+         {readsData ? <BlockBinding target={{ nodeId: node.id, property: 'color' }} tagsFallback>{colorControl}</BlockBinding> : colorControl()}
       </>
    )
 }

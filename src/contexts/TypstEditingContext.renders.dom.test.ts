@@ -176,6 +176,17 @@ describe('renders on one text commit', () => {
       })
    })
 
+   it('leaves the Styles panel alone with its accent read from the data and its card open', () => {
+      const document = buildPressFixture()
+      const fields = [...document.press!.fields, { key: 'tone', type: 'color' as const }]
+      stage.current = { ...document, styles: { ...document.styles, from: { accent: 'tone' } }, press: { ...document.press!, fields } }
+      mount()
+      act(() => container.querySelector<HTMLElement>('[data-style-card="accent"] > button')?.click())
+      expect(container.querySelector('[data-bindable="accent"]')).not.toBeNull()
+      act(() => editing().select(PARAGRAPH_ID))
+      expect(rendersDuring(() => typeInParagraph('Client : Claire')).styles).toBe(0)
+   })
+
    it('keeps the commands, the tab state and the chip support across edits', () => {
       mount()
       act(() => typeInParagraph('Client : C'))

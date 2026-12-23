@@ -62,7 +62,7 @@ function report(values: readonly number[]): { p50: number; p95: number } {
 }
 
 describe('the frontend cost of one keystroke', () => {
-   it.each(['memoir-100', 'styled'] as const)('is timed on %s, emitting whole and patching', name => {
+   it.each(['memoir-100', 'styled', 'styled-data'] as const)('is timed on %s, emitting whole and patching', name => {
       const { document: start, envelope } = typingFixture(name)
       const paragraphs = start.flow.filter(node => node.kind === 'block' && node.type === 'p')
       const nodeId = paragraphs[Math.floor(paragraphs.length / 2)].id

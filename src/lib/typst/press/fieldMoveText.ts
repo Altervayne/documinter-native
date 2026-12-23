@@ -186,7 +186,7 @@ export function moveDestinations(fields: readonly DataField[]): MoveDestination[
 // ##########
 
 function distinctNodes(usages: readonly FieldUsage[]): NodeId[] {
-   return [...new Set(usages.map(usage => usage.nodeId))]
+   return [...new Set(usages.flatMap(usage => usage.nodeId ?? []))]
 }
 
 /** The confirm before a change of shape: what it removes, what it keeps, the rules it flags, the samples. The

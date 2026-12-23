@@ -27,7 +27,7 @@ interface TypstShellProviderProps {
 
 export function TypstShellProvider({ revealPanel, menus = null, children }: TypstShellProviderProps) {
    const [catalogSearchRequested, setCatalogSearchRequested] = useState(false)
-   const [styleCardRequest, setStyleCardRequest] = useState<StyleCardId | null>(null)
+   const [styleCardRequest, setStyleCardRequest] = useState<StyleCardId | 'accent' | null>(null)
    const shell: TypstShell = {
       revealPanel,
       requestCatalogSearch: () => {

@@ -7,11 +7,11 @@
 import type { CSSProperties, ReactNode } from 'react'
 
 // -- Icon Imports --
-import { ChevronDown } from 'lucide-react'
+import { ChevronDown, Database } from 'lucide-react'
 
 // -- Context / Lib Imports --
 import { useLang } from '../../contexts/LangContext'
-import { useTypstStyles } from '../../contexts/TypstEditingContext'
+import { useTypstShownStyles, useTypstStyles } from '../../contexts/TypstEditingContext'
 import { documentAccent, styleColorHex } from '../../lib/typst/styles/accent'
 import { WEIGHT_VALUES } from '../../lib/typst/styles/fontFaces'
 import { resolvedBody, resolvedStyle } from '../../lib/typst/styles/resolve'
@@ -67,6 +67,8 @@ interface CardShellProps {
    cardId:    string
    isOpen:    boolean
    isChanged: boolean
+   /** The value is read from the data, said in place of the changed dot. */
+   isFromData?: boolean
    /** The row's name, as it says it to a screen reader. */
    name:      string
    sample:    ReactNode
@@ -76,12 +78,14 @@ interface CardShellProps {
    children:  ReactNode
 }
 
-export function CardShell({ cardId, isOpen, isChanged, name, sample, value, onToggle, children }: CardShellProps) {
+export function CardShell({ cardId, isOpen, isChanged, isFromData, name, sample, value, onToggle, children }: CardShellProps) {
    return (
       <div className="style-card" data-style-card={cardId} data-open={isOpen ? '' : undefined}>
          <button type="button" className="style-row" aria-expanded={isOpen} aria-label={`${name}, ${value}`} title={name} onClick={onToggle}>
             {sample}
-            <span className="flex w-1.5 shrink-0">{isChanged && <SetDot />}</span>
+            {isFromData === true
+               ? <Database size={12} data-style-bound="" className="shrink-0 text-data" />
+               : <span className="flex w-1.5 shrink-0">{isChanged && <SetDot />}</span>}
             <span className="style-row-value">{value}</span>
             <ChevronDown size={13} className="style-row-chevron" />
          </button>
@@ -93,6 +97,7 @@ export function CardShell({ cardId, isOpen, isChanged, name, sample, value, onTo
 export function StyleCard({ styleId, isOpen, onToggle }: { styleId: StyleCardId; isOpen: boolean; onToggle: () => void }) {
    const { t } = useLang()
    const styles = useTypstStyles()
+   const shown = useTypstShownStyles()
    const name = styleName(t, styleId)
    const size = styleId === 'body' ? resolvedBody({ styles }).sizePt.value : resolvedStyle({ styles }, styleId).sizePt.value
    return (
@@ -101,7 +106,7 @@ export function StyleCard({ styleId, isOpen, onToggle }: { styleId: StyleCardId;
          isOpen={isOpen}
          isChanged={isStyleChanged(styles, styleId)}
          name={name}
-         sample={<span className="style-paper"><span className="min-w-0 truncate leading-[1.35]" style={sampleLook(styles, styleId, name)}>{name}</span></span>}
+         sample={<span className="style-paper"><span className="min-w-0 truncate leading-[1.35]" style={sampleLook(shown, styleId, name)}>{name}</span></span>}
          value={`${followedPoints(size)} pt`}
          onToggle={onToggle}
       >

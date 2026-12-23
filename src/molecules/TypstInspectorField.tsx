@@ -2,7 +2,7 @@
 import type { ReactNode } from 'react'
 
 // -- Icon Imports --
-import { Database, RotateCcw, X } from 'lucide-react'
+import { Database, RotateCcw, TriangleAlert, X } from 'lucide-react'
 
 // -- Lib / Context Imports --
 import { clsx } from '../lib/clsx'
@@ -30,8 +30,11 @@ export interface FieldBinding {
    type:          'color' | 'image'
    /** The path the property reads as its chip shows it, null while it reads nothing. */
    chip:          string | null
-   /** What this copy (or this sample) reads, null for no line. */
-   valueLine:     string | null
+   /** What this copy (or this sample) reads, null for no line; a color shows beside it, and a value that is not one
+    *  is said as a warning. */
+   value:         { text: string; swatch: string | null; isUnusable: boolean } | null
+   /** The color a style rule prints over the value, said under it. */
+   note?:         { text: string; swatch: string }
    /** Why the binding prints its fallback, null when it reads its field. */
    problem:       string | null
    isOpen:        boolean
@@ -39,6 +42,8 @@ export interface FieldBinding {
    title:         string
    clearTitle:    string
    fallbackLabel: string
+   /** The field's source tag and reset arrow sit beside the fallback's label, since they are about the fallback. */
+   tagsFallback?: boolean
    /** The line under the fallback, saying when it prints. */
    fallbackHelp?: string
    onOpen:        (button: HTMLButtonElement) => void
@@ -62,6 +67,16 @@ interface TypstInspectorFieldProps {
    binding?: FieldBinding
 }
 
+/** A muted line under a bound field's chip, after the color it names. */
+function BoundLine({ text, swatch, ...marks }: { text: string; swatch: string | null; 'data-bound-value'?: ''; 'data-bound-note'?: '' }) {
+   return (
+      <span {...marks} className="flex items-center gap-1.5 text-[11.5px] leading-snug text-muted">
+         {swatch !== null && <span data-bound-swatch="" className="size-2.5 shrink-0 rounded-[3px] shadow-[inset_0_0_0_1px_rgba(0,0,0,0.18)]" style={{ background: swatch }} />}
+         <span className="min-w-0 break-words">{text}</span>
+      </span>
+   )
+}
+
 // #############
 // # COMPONENT #
 // #############
@@ -71,29 +86,35 @@ export function TypstInspectorField({ label, children, help, reset, isMarked, ow
    const { t } = useLang()
    const resetTitle = reset == null ? '' : t.typstFieldResetTo.replace('{value}', () => reset.to)
    const isBound = binding?.chip != null
-   const pushesEnd = reset == null && trailing === undefined
+   const tagsFallback = isBound && binding.tagsFallback === true
+   const pushesEnd = tagsFallback ? ownTag === undefined : reset == null && trailing === undefined
+   const tags = (
+      <>
+         {reset != null && (
+            <button
+               type="button"
+               data-field-reset=""
+               title={resetTitle}
+               aria-label={`${label}: ${resetTitle}`}
+               onClick={reset.onReset}
+               className={clsx(
+                  'inline-flex h-[18px] w-[18px] shrink-0 cursor-pointer items-center justify-center rounded border-0 bg-transparent text-muted transition-colors hover:bg-hover hover:text-text',
+                  (ownTag === undefined || tagsFallback) && 'ml-auto',
+               )}
+            >
+               <RotateCcw size={12} />
+            </button>
+         )}
+         {trailing !== undefined && <span className={clsx('flex shrink-0 items-center', reset == null && 'ml-auto')}>{trailing}</span>}
+      </>
+   )
    return (
       <div className="flex min-w-0 flex-1 flex-col gap-1" data-bound={isBound ? '' : undefined}>
          <div className="flex min-h-4 items-center gap-1">
             {isMarked === true && <SetDot />}
             <span data-field-label="" className={clsx('min-w-0 truncate text-[11.5px] leading-4 font-medium', reset == null ? 'text-muted' : 'text-text')}>{label}</span>
             {ownTag !== undefined && <span data-style-own="" className="ml-auto shrink-0 text-[10.5px] leading-4 text-accent-text">{ownTag}</span>}
-            {reset != null && (
-               <button
-                  type="button"
-                  data-field-reset=""
-                  title={resetTitle}
-                  aria-label={`${label}: ${resetTitle}`}
-                  onClick={reset.onReset}
-                  className={clsx(
-                     'inline-flex h-[18px] w-[18px] shrink-0 cursor-pointer items-center justify-center rounded border-0 bg-transparent text-muted transition-colors hover:bg-hover hover:text-text',
-                     ownTag === undefined && 'ml-auto',
-                  )}
-               >
-                  <RotateCcw size={12} />
-               </button>
-            )}
-            {trailing !== undefined && <span className={clsx('flex shrink-0 items-center', reset == null && 'ml-auto')}>{trailing}</span>}
+            {!tagsFallback && tags}
             {binding !== undefined && (
                <button
                   type="button"
@@ -128,10 +149,20 @@ export function TypstInspectorField({ label, children, help, reset, isMarked, ow
                      <X size={13} />
                   </button>
                </div>
-               {binding.valueLine !== null && <span data-bound-value="" className="text-[11.5px] leading-snug text-muted">{binding.valueLine}</span>}
+               {binding.value !== null && (binding.value.isUnusable ? (
+                  <span data-bound-unusable="" className="flex gap-[5px] text-[11px] leading-snug text-yellow">
+                     <TriangleAlert size={12} className="mt-px shrink-0" /><span className="min-w-0 break-words">{binding.value.text}</span>
+                  </span>
+               ) : (
+                  <BoundLine text={binding.value.text} swatch={binding.value.swatch} data-bound-value="" />
+               ))}
+               {binding.note !== undefined && <BoundLine text={binding.note.text} swatch={binding.note.swatch} data-bound-note="" />}
                {binding.problem !== null && <span data-bound-problem="" className="text-[11px] leading-snug text-yellow">{binding.problem}</span>}
                <div data-fallback="" className="flex flex-col gap-1 pt-0.5">
-                  <span className="text-[11px] leading-4 font-medium text-muted">{binding.fallbackLabel}</span>
+                  <div className="flex min-h-4 items-center gap-1">
+                     <span className="min-w-0 truncate text-[11px] leading-4 font-medium text-muted">{binding.fallbackLabel}</span>
+                     {tagsFallback && tags}
+                  </div>
                   {children}
                </div>
                {(binding.fallbackHelp ?? help) !== undefined && <span className="text-[11px] leading-snug text-muted">{binding.fallbackHelp ?? help}</span>}

@@ -7,8 +7,9 @@
  * repeats do not nest (validate.ts), but every reader takes the chain so nesting stays additive.
  *
  * A property binding (propertyFrom.ts) reads where its node sits, a grid cell's where its cell does (inside a repeated
- * row's template), and a table's line color also from the items of its own repeated rows, for the lines printed with
- * each item. Pruning takes the chips and the bindings a subtree can no longer read in the same pass.
+ * row's template), a repeated row range's from the item its rows print, and a table's line color also from the items
+ * of its own repeated rows, for the lines printed with each item. Pruning takes the chips and the bindings a subtree
+ * can no longer read in the same pass.
  */
 
 // -- Utils Imports --
@@ -191,9 +192,14 @@ function withoutOutOfScopeChips(content: InlineContent, repeated: DataPath | nul
 }
 
 /** The arrays a binding of `node` may read the items of, where `enclosing` is in scope around the node: the
- *  enclosing one, a cell's repeated row's, and for a table's line color its own repeated rows' too. */
+ *  enclosing one, a cell's repeated row's, a row range's own (none once it does not repeat), and for a table's line
+ *  color its own repeated rows' too. */
 export function bindingArrays(node: FlowNode, binding: PropertyBinding, enclosing: DataPath | null): (DataPath | null)[] {
    if (binding.cellId !== undefined) return [ownRepeatSource(node)?.array ?? enclosing]
+   if (binding.row !== undefined) {
+      const source = node.kind === 'block' ? rowRepeatSource(node, binding.row) : null
+      return source === null ? [] : [source.array]
+   }
    if (binding.property === 'lineColor') return [enclosing, ...tableRepeatSources(node).map(source => source.array)]
    return [enclosing]
 }

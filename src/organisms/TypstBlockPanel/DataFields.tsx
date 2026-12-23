@@ -1,10 +1,10 @@
 /*
  * The Data section: everything on a node the data drives. A Repeat or a repeated grid row has its own
  * (RepeatDataFields.tsx). Any other node: a table's repeat (which row, over which array, how many items the sample
- * holds, and the way back to a static row), then Nested items and, for a tree, its indent, numbering and page breaks,
- * then the repeating range's Items, Item style rules and Row rules, tree or flat (TreeDataFields.tsx); the node's Visibility and Style rules, the rules inside it, and
- * Repeat for each item of where a repeat can start. A node of a repeat's template hidden in some of the copies says
- * in how many.
+ * holds, and the way back to a static row), its Row text color (RowColorField.tsx), then Nested items and, for a tree,
+ * its indent, numbering and page breaks, then the repeating range's Items, Item style rules and Row rules, tree or
+ * flat (TreeDataFields.tsx); the node's Visibility and Style rules, the rules inside it, and Repeat for each item of
+ * where a repeat can start. A node of a repeat's template hidden in some of the copies says in how many.
  */
 
 // -- Icon Imports --
@@ -33,6 +33,7 @@ import { StyleRulesField } from '../TypstRules/StyleRulesField'
 import { VisibilityField } from '../TypstRules/VisibilityField'
 import { RepeatDataFields } from './RepeatDataFields'
 import { RepeatStartField } from './RepeatStartField'
+import { RowColorField } from './RowColorField'
 import { NestedItemsField, RangeItemFields, TreeLayoutFields } from './TreeDataFields'
 
 // -- Type Imports --
@@ -53,6 +54,7 @@ export function DataFields({ node, leaf }: { node: FlowNode; leaf: BlockNode | n
    return (
       <>
          {leaf?.type === 'table' && <RepeatsField table={leaf} />}
+         {leaf?.type === 'table' && <RowColorField table={leaf} />}
          {leaf?.type === 'table' && <TableTreeFields table={leaf} />}
          {/* Keyed by node: a condition removed with Always is kept to put back only while this node is selected. */}
          <VisibilityField key={node.id} target={target} help={hiddenLine} />

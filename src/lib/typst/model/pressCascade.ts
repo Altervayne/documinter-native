@@ -5,12 +5,12 @@
  * propertyFrom.ts). One mapper rewrites them all, so renaming a field reaches every copy of its path in one step,
  * masters included. Deleting removes chips, repeats and bindings: a chip removed from its text lets the runs around it
  * merge again, a row binding left with neither a repeat nor rules is dropped, a range that stops repeating loses its
- * items filter, a tree range whose child array goes (or leaves the items of the array it repeats over) stops nesting,
- * its tree settings with it, a Repeat keeps its template with no array, a grid stops repeating, and a property loses
- * its binding and prints its own value again. A condition is rewritten by a rename and never by a delete: a comparison
- * on a deleted field stays, flagged incomplete on read, since dropping it would silently widen or narrow its rule. A
- * change of a field's type keeps its bindings the same way (`keepBindings`): a binding reading a field that is no
- * longer of its type stays, flagged on read, and prints the fallback.
+ * items filter and its rows' bindings, a tree range whose child array goes (or leaves the items of the array it
+ * repeats over) stops nesting, its tree settings with it, a Repeat keeps its template with no array, a grid stops
+ * repeating, and a property loses its binding and prints its own value again. A condition is rewritten by a rename and
+ * never by a delete: a comparison on a deleted field stays, flagged incomplete on read, since dropping it would
+ * silently widen or narrow its rule. A change of a field's type keeps its bindings the same way (`keepBindings`): a
+ * binding reading a field that is no longer of its type stays, flagged on read, and prints the fallback.
  */
 
 // -- Utils Imports --
@@ -18,7 +18,7 @@ import { mergeRuns } from '../../inline'
 import { canonicalPath } from './dataPath'
 import { mapInlineContents, rewriteNodes } from './inlineFields'
 import { walkDocument, walkNodes } from './nodeIndex'
-import { mapNodeBindings, nodeBindings } from './propertyFrom'
+import { mapNodeBindings, mapStylesBindings, nodeBindings } from './propertyFrom'
 import { nodeRuleSites } from './ruleSites'
 import { nestedChildKey, withoutTree } from './treeBinding'
 
@@ -38,8 +38,8 @@ export type PathMap = (path: DataPath) => DataPath | null
 export type FieldUsageKind = 'chip' | 'repeat' | 'nested' | 'visibility' | 'style' | 'property'
 
 export interface FieldUsage {
-   /** The node writing the path; for a grid cell's binding, the grid. */
-   nodeId:    NodeId
+   /** The node writing the path; for a grid cell's binding, the grid; null for the accent, which the styles hold. */
+   nodeId:    NodeId | null
    kind:      FieldUsageKind
    path:      DataPath
    /** The rule's target, for a visibility or a style usage. */
@@ -48,6 +48,8 @@ export interface FieldUsage {
    property?: BoundProperty
    /** The grid cell holding the binding, for a cell's fill. */
    cellId?:   NodeId
+   /** The first row of the range holding the binding, for a repeated row's color. */
+   row?:      number
 }
 
 /** The map writing every path in its canonical form, the one stored (dataPath.ts canonicalPath). */
@@ -146,7 +148,8 @@ function mapVisibility(visibility: Visibility, mapPath: PathMap): Visibility {
 }
 
 /** A binding with its paths mapped. A tree goes, its settings with it, when its child array goes or no longer sits
- *  directly under the items of the array the range repeats over; the items filter goes with the repeat. */
+ *  directly under the items of the array the range repeats over; the items filter, the rows' text color
+ *  and their bindings go with the repeat. */
 function mapBinding(binding: TableRowBinding, mapPath: PathMap): TableRowBinding | null {
    const repeat = binding.repeat === undefined ? undefined : mapPath(binding.repeat) ?? undefined
    const rules = binding.rules === undefined ? undefined : mapTargetRules(binding.rules, mapPath)
@@ -157,8 +160,10 @@ function mapBinding(binding: TableRowBinding, mapPath: PathMap): TableRowBinding
    const nested = moved && nestedChildKey(repeat, mappedNested) === null ? undefined : mappedNested
    if (repeat === binding.repeat && rules === binding.rules && nested === binding.nested && filter === binding.filter) return binding
    if (repeat === undefined && rules === undefined) return null
-   const { repeat: _repeat, rules: _rules, filter: _filter, ...kept } = nested === undefined ? withoutTree(binding) : binding
+   const { repeat: _repeat, rules: _rules, filter: _filter, color, from, ...kept } = nested === undefined ? withoutTree(binding) : binding
    const next: TableRowBinding = kept
+   if (repeat !== undefined && color !== undefined) next.color = color
+   if (repeat !== undefined && from !== undefined) next.from = from
    if (repeat !== undefined) next.repeat = repeat
    if (rules !== undefined) next.rules = rules
    if (filter !== undefined) next.filter = filter
@@ -223,6 +228,10 @@ function mapNodeRules(node: FlowNode, mapPath: PathMap): FlowNode {
    return rules === node.rules ? node : { ...node, rules }
 }
 
+function mapBindingPath(path: DataPath, mapPath: PathMap, options: PathMapOptions): DataPath | null {
+   return options.keepBindings === true ? renamedPath(path, mapPath) : mapPath(path)
+}
+
 /** One node with every path it holds itself mapped (not its children's). The node itself when none
  *  changes. */
 export function mapNodePaths(node: FlowNode, mapPath: PathMap, options: PathMapOptions = {}): FlowNode {
@@ -231,7 +240,7 @@ export function mapNodePaths(node: FlowNode, mapPath: PathMap, options: PathMapO
    if (next.kind === 'block') next = mapCellRules(mapBindings(next, mapPath), mapPath)
    if (next.kind === 'repeat') next = mapRepeatNode(next, mapPath)
    if (next.kind === 'grid') next = mapGridRepeat(next, mapPath)
-   next = mapNodeBindings(next, binding => (options.keepBindings === true ? renamedPath(binding.path, mapPath) : mapPath(binding.path)))
+   next = mapNodeBindings(next, binding => mapBindingPath(binding.path, mapPath, options))
    return mapRanges(next, mapPath)
 }
 
@@ -249,9 +258,11 @@ export function withStoppedNesting(before: TypstDocument, result: OperationResul
    return stopped > 0 ? { ...result, stoppedNesting: stopped } : result
 }
 
-/** Every path in the document mapped. `touched` lists the nodes that changed. */
+/** Every path in the document mapped, the accent's binding included. `touched` lists the nodes that changed. */
 export function mapDocumentPaths(document: TypstDocument, mapPath: PathMap, options: PathMapOptions = {}): { document: TypstDocument; touched: NodeId[] } {
-   return rewriteNodes(document, node => mapNodePaths(node, mapPath, options))
+   const mapped = rewriteNodes(document, node => mapNodePaths(node, mapPath, options))
+   const styles = mapStylesBindings(document.styles, path => mapBindingPath(path, mapPath, options))
+   return styles === document.styles ? mapped : { ...mapped, document: { ...mapped.document, styles } }
 }
 
 /** Every table range nesting through the recursive field at `path` made flat again, its tree settings gone with it
@@ -278,8 +289,8 @@ function conditionPaths(condition: Condition): DataPath[] {
    return paths
 }
 
-/** Every place a path matching `matches` is written, in document order, then in the trees of `extra` (nodes written
- *  in place of the document's own, such as the last good versions of quarantined nodes). */
+/** Every place a path matching `matches` is written: the styles, the nodes in document order, then the trees of
+ *  `extra` (nodes written in place of the document's own, such as the last good versions of quarantined nodes). */
 export function pathUsages(document: TypstDocument, matches: (path: DataPath) => boolean, extra: readonly FlowNode[] = []): FieldUsage[] {
    const usages: FieldUsage[] = []
    const collect = (node: FlowNode): void => {
@@ -300,7 +311,7 @@ export function pathUsages(document: TypstDocument, matches: (path: DataPath) =>
       if (node.kind === 'grid' && node.repeat !== undefined) record('repeat', node.repeat.array)
       for (const binding of nodeBindings(node)) {
          if (!matches(binding.path)) continue
-         usages.push({ nodeId: node.id, kind: 'property', path: binding.path, property: binding.property, ...(binding.cellId === undefined ? {} : { cellId: binding.cellId }) })
+         usages.push({ nodeId: node.id, kind: 'property', path: binding.path, property: binding.property, ...(binding.cellId === undefined ? {} : { cellId: binding.cellId }), ...(binding.row === undefined ? {} : { row: binding.row }) })
       }
       for (const site of nodeRuleSites(node)) {
          if (site.rules.visibility !== undefined) {
@@ -311,6 +322,8 @@ export function pathUsages(document: TypstDocument, matches: (path: DataPath) =>
          }
       }
    }
+   const accent = document.styles.from?.accent
+   if (accent !== undefined && matches(accent)) usages.push({ nodeId: null, kind: 'property', path: accent, property: 'accent' })
    walkDocument(document, ({ node }) => collect(node))
    for (const root of extra) walkNodes([root], { kind: 'flow' }, [], 'flow', ({ node }) => collect(node))
    return usages

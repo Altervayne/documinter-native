@@ -20,7 +20,7 @@ import { mapInlineContents } from './inlineFields'
 import { walkDocument } from './nodeIndex'
 import { parseTypstDocument } from './parse'
 import { EMPTY_PRESS } from './pressLayer'
-import { CELL_PROPERTIES, LEAF_PROPERTIES, nodeBindings, orderedFrom, PLACED_PROPERTIES } from './propertyFrom'
+import { CELL_PROPERTIES, LEAF_PROPERTIES, nodeBindings, orderedFrom, PLACED_PROPERTIES, ROW_PROPERTIES, TITLE_PROPERTIES } from './propertyFrom'
 import { canonicalCellRules, canonicalTargetRules, canonicalTextRange, canonicalVisibility } from './ruleCanonical'
 import { referencedRanges } from './ruleSites'
 import { tidiedLayout } from './sampleTables'
@@ -124,17 +124,20 @@ function storedRuns(content: InlineContent): InlineContent {
 function storedBinding(binding: TableRowBinding): TableRowBinding {
    let stored = binding.rules === undefined ? binding : { ...binding, rules: canonicalTargetRules(binding.rules) }
    if (stored.filter !== undefined) stored = { ...stored, filter: canonicalVisibility(stored.filter) }
+   if (stored.from !== undefined) stored = { ...stored, from: orderedFrom(stored.from, ROW_PROPERTIES) }
    return hasTreeKeys(stored) ? storedTreeBinding(stored) : stored
 }
 
 /** A tree range's binding with its keys in their fixed order, so one tree always saves to the same bytes. */
 function storedTreeBinding(binding: TableRowBinding): TableRowBinding {
-   const { row, rowCount, repeat, rules, filter, nested, indent, indentColumn, numbering, keeps } = binding
+   const { row, rowCount, repeat, rules, filter, color, from, nested, indent, indentColumn, numbering, keeps } = binding
    const stored: TableRowBinding = { row }
    if (rowCount !== undefined) stored.rowCount = rowCount
    if (repeat !== undefined) stored.repeat = repeat
    if (rules !== undefined) stored.rules = rules
    if (filter !== undefined) stored.filter = filter
+   if (color !== undefined) stored.color = color
+   if (from !== undefined) stored.from = from
    if (nested !== undefined) stored.nested = nested
    if (indent !== undefined) stored.indent = { unit: indent.unit, value: indent.value }
    if (indentColumn !== undefined) stored.indentColumn = indentColumn
@@ -174,6 +177,7 @@ function storedRules(node: FlowNode): FlowNode {
 /** A node whose `from` maps (a grid's cells' included) list their properties in their fixed order. */
 function storedFrom(node: FlowNode): FlowNode {
    if (node.kind === 'block' && node.from !== undefined) return { ...node, from: orderedFrom(node.from, LEAF_PROPERTIES) }
+   if (node.kind === 'title' && node.from !== undefined) return { ...node, from: orderedFrom(node.from, TITLE_PROPERTIES) }
    if (node.kind === 'placed' && node.from !== undefined) return { ...node, from: orderedFrom(node.from, PLACED_PROPERTIES) }
    if (node.kind === 'grid' && node.cells.some(cell => cell.from !== undefined)) {
       return { ...node, cells: node.cells.map(cell => (cell.from === undefined ? cell : { ...cell, from: orderedFrom(cell.from, CELL_PROPERTIES) })) }
@@ -181,9 +185,10 @@ function storedFrom(node: FlowNode): FlowNode {
    return node
 }
 
-/** Whether any node carries a chip, rules, text ranges, a repeat over an array or a property read from the data. */
+/** Whether any node carries a chip, rules, text ranges, a repeat over an array or a property read from the data, or the
+ *  accent is read from it. */
 function usesData(document: TypstDocument): boolean {
-   let found = false
+   let found = document.styles.from !== undefined
    walkDocument(document, ({ node }) => {
       if (found || node.kind === 'break' || node.kind === 'pageNumber') return
       if (node.rules !== undefined || nodeBindings(node).length > 0) found = true

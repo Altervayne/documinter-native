@@ -4,8 +4,9 @@
  * and a page number), the tree invoice with its 136-line sample (8 top lines of 4 sub-lines of 3), and a three-page
  * letter: a cover letter filled from data (two page items, two slots, chips, a signature image), then two pages of
  * annexe with a typed web address and a list. Those take justification and hyphenation from the preamble; the styled
- * chapter, a short document in the Documint look, takes them and every named look from its styles. Each fixture has one
- * recorded text edit, replayed to rebase a position taken before it.
+ * chapter, a short document in the Documint look, takes them and every named look from its styles. The styled data
+ * chapter reads its accent and its text colors from the data too, in blocks, in a Repeat and in table rows. Each
+ * fixture has one recorded text edit, replayed to rebase a position taken before it.
  */
 
 // -- Utils Imports --
@@ -23,7 +24,7 @@ import type { BlockNode, DataField, FlowNode, PlacedNode, TypstDocument } from '
 // # CONSTANTS #
 // #############
 
-export type TypingFixtureName = 'letter' | 'tree' | 'memoir-20' | 'memoir-100' | 'styled'
+export type TypingFixtureName = 'letter' | 'tree' | 'memoir-20' | 'memoir-100' | 'styled' | 'styled-data'
 
 export interface TypingFixture {
    document: TypstDocument
@@ -259,6 +260,36 @@ export function buildStyledDocument(): TypstDocument {
    }
 }
 
+/** The styled chapter with its accent, its title, its first paragraph and an epigraph colored by the data, then its
+ *  works, each a colored paragraph of a Repeat and a colored row of a table. */
+export function buildStyledDataDocument(): TypstDocument {
+   const styled = buildStyledDocument()
+   const ink = { color: 'chapter.ink' }
+   const fields: DataField[] = [
+      { key: 'chapter', type: 'object', fields: [{ key: 'accent', type: 'color' }, { key: 'ink', type: 'color' }] },
+      { key: 'works', type: 'array', itemType: 'object', fields: [{ key: 'name', type: 'string' }, { key: 'color', type: 'color' }] },
+   ]
+   const works = [{ name: 'Coffret en noyer', color: '#7f1d1d' }, { name: 'Étui de toile', color: 'rouge' }, { name: 'Reliure souple' }]
+   const colored = new Set(['title', 'styled-p1', 'epigraph'])
+   return {
+      ...styled,
+      styles: { ...styled.styles, from: { accent: 'chapter.accent' } },
+      flow:   [
+         ...styled.flow.map((node): FlowNode => (colored.has(node.id) && (node.kind === 'title' || node.kind === 'block') ? { ...node, from: ink } : node)),
+         { kind: 'repeat', id: 'works', array: 'works', body: [
+            paragraph('work', [{ text: 'Ouvrage : ' }, { text: FIELD_CHIP_TEXT, field: 'works[].name' }], { from: { color: 'works[].color' } }),
+         ] },
+         {
+            kind: 'block', id: 'work-table', type: 'table', color: '#1f2a44',
+            richHeaders: [[{ text: 'Ouvrage' }], [{ text: 'État' }]],
+            richRows: [[[{ text: FIELD_CHIP_TEXT, field: 'works[].name' }], [{ text: 'à livrer' }]]],
+            rowBindings: [{ row: 0, repeat: 'works', from: { color: 'works[].color' } }],
+         },
+      ],
+      press:  { fields, samples: [{ id: 'works', name: 'Travaux', json: JSON.stringify({ chapter: { accent: '#1f5f4f', ink: '#1c71d8' }, works }) }], activeSample: 'works' },
+   }
+}
+
 // #########
 // # CELLS #
 // #########
@@ -390,8 +421,9 @@ export function typingFixture(name: TypingFixtureName): TypingFixture {
             edit:     { nodeId: 'dates', field: { kind: 'richText' }, splice: { offset: 'Issued'.length, deleteLength: 0, insert: ' on' } },
          }
       case 'styled':
+      case 'styled-data':
          return {
-            document: buildStyledDocument(),
+            document: name === 'styled' ? buildStyledDocument() : buildStyledDataDocument(),
             envelope: frenchEnvelope('Mémoires d\'un relieur'),
             edit:     { nodeId: 'styled-p1', field: { kind: 'richText' }, splice: { offset: 'Je suis '.length, deleteLength: 'entré'.length, insert: 'arrivé' } },
          }

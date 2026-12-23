@@ -64,7 +64,7 @@ import { useTypstCanvasZoom } from '../hooks/useTypstCanvasZoom'
 import { useSettledNumber } from '../hooks/useSettledNumber'
 import { resolveColors } from '../lib/typst/documintStyle'
 import { TYPST_DOCUMENT_LOOK } from '../lib/typst/emitDocument'
-import { documentAccent, styleColorHex } from '../lib/typst/styles/accent'
+import { documentAccent, shownStyles, styleColorHex } from '../lib/typst/styles/accent'
 import { tableAt } from '../lib/typst/model/bindingOperations'
 import { sameTableLines } from '../lib/typst/model/tableLines'
 import { columnTracksOf } from '../lib/typst/columnDividers'
@@ -473,12 +473,13 @@ export function TypstCanvasEditor({
    })
    const isLinesMode = lines.tableId !== null
    const documentColors = resolveColors(TYPST_DOCUMENT_LOOK.docTheme)
-   const textColor = styleColorHex(typst.styles, typst.styles.text?.color ?? documentColors.text)
+   const styles = shownStyles(typst.styles, typst.press)
+   const textColor = styleColorHex(styles, styles.text?.color ?? documentColors.text)
    function paintOf(style: TableLineStyle): string {
       switch (style.color) {
          case 'rule':   return `color-mix(in srgb, ${textColor} 20%, ${documentColors.pageFill})`
          case 'text':   return textColor
-         case 'accent': return documentAccent(typst.styles)
+         case 'accent': return documentAccent(styles)
          case 'custom': return style.hex ?? textColor
       }
    }

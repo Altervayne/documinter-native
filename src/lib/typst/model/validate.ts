@@ -61,11 +61,11 @@ export type ValidationNotice =
    | { kind: 'lineEdgesDropped'; nodeId: NodeId; count: number }
    | { kind: 'duplicateSampleIdReplaced'; id: SampleId; replacement: SampleId }
    | { kind: 'activeSampleCleared'; sampleId: SampleId }
-   | { kind: 'unknownFieldPath'; nodeId: NodeId; path: DataPath }
+   | { kind: 'unknownFieldPath'; nodeId: NodeId | null; path: DataPath }
    /** A recursive flag on a field that may not carry it, cleared. */
    | { kind: 'recursiveFlagCleared'; path: DataPath }
    /** A path stored in its long form through a recursive field, written in its canonical form. */
-   | { kind: 'fieldPathFolded'; nodeId: NodeId; path: DataPath; canonical: DataPath }
+   | { kind: 'fieldPathFolded'; nodeId: NodeId | null; path: DataPath; canonical: DataPath }
    | { kind: 'leadingBreakDropped'; nodeId: NodeId }
    | { kind: 'placedFieldDropped'; nodeId: NodeId; field: 'align' | 'lock' }
    | { kind: 'repeatUnwrapped'; nodeId: NodeId }
@@ -77,6 +77,8 @@ export type ValidationNotice =
    | { kind: 'indentColumnCleared'; nodeId: NodeId; row: number }
    /** An items filter on a row range that does not repeat, cleared (a filter stands only with its repeat). */
    | { kind: 'rangeFilterCleared'; nodeId: NodeId; row: number }
+   /** The text color of a range's rows, their own or read from each item, on a range that does not repeat, cleared. */
+   | { kind: 'rangeBindingsCleared'; nodeId: NodeId; row: number }
    | { kind: 'gridRepeatDropped'; nodeId: NodeId }
    | { kind: 'movedOutOfTemplate'; nodeId: NodeId }
    /** A guide naming a category the document does not hold: it moves to Uncategorized. */
@@ -335,6 +337,11 @@ function repairSamples(press: PressLayer, newId: () => NodeId, notices: Validati
    return next
 }
 
+/** Whether a range holds a text color for its rows, its own or read from each item, with no repeat to print them. */
+function isColoredWithoutRepeat(binding: TableRowBinding): boolean {
+   return binding.repeat === undefined && (binding.color !== undefined || binding.from !== undefined)
+}
+
 export function repairTable(table: BlockNode, notices: ValidationNotice[]): BlockNode {
    let next = table
    if (table.rowBindings !== undefined) {
@@ -359,6 +366,14 @@ export function repairTable(table: BlockNode, notices: ValidationNotice[]): Bloc
          if (binding.filter === undefined || binding.repeat !== undefined) return binding
          notices.push({ kind: 'rangeFilterCleared', nodeId: table.id, row: binding.row })
          const { filter: _alone, ...rest } = binding
+         return rest
+      }) }
+   }
+   if (next.rowBindings?.some(isColoredWithoutRepeat)) {
+      next = { ...next, rowBindings: next.rowBindings.map(binding => {
+         if (!isColoredWithoutRepeat(binding)) return binding
+         notices.push({ kind: 'rangeBindingsCleared', nodeId: table.id, row: binding.row })
+         const { color: _color, from: _from, ...rest } = binding
          return rest
       }) }
    }

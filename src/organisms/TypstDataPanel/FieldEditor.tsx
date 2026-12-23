@@ -8,6 +8,7 @@ import { Table, Trash2 } from 'lucide-react'
 // -- Context Imports --
 import { useLang } from '../../contexts/LangContext'
 import { useTypstEditing } from '../../contexts/TypstEditingContext'
+import { useTypstShell } from '../../contexts/typstShell'
 
 // -- Lib Imports --
 import { arrayAncestors, childPath, fieldAt, lastKey, parentOf } from '../../lib/typst/model/dataPath'
@@ -399,7 +400,7 @@ function SameHelp({ array, fields }: { array: string; fields: readonly DataField
 function NestedUseLine({ path }: { path: DataPath }) {
    const { t } = useLang()
    const editing = useTypstEditing()
-   const tables = [...new Set(fieldUsages(editing.document, path).filter(usage => usage.kind === 'nested').map(usage => usage.nodeId))]
+   const tables = [...new Set(fieldUsages(editing.document, path).flatMap(usage => usage.kind === 'nested' && usage.nodeId !== null ? [usage.nodeId] : []))]
    if (tables.length === 0) return null
    const names = tables.map(nodeId => {
       const node = findNode(editing.document, nodeId)?.node
@@ -418,12 +419,14 @@ function NestedUseLine({ path }: { path: DataPath }) {
 // ########
 
 /** "Used in 2 places: Bill to, Running header", each place a link that selects it on the page. A place is a node
- *  printing the field, repeating over it or reading a property from it. */
+ *  printing the field, repeating over it or reading a property from it, or the accent, whose link opens its card. */
 function UsedLine({ path }: { path: DataPath }) {
    const { t } = useLang()
    const editing = useTypstEditing()
+   const shell = useTypstShell()
    const uses = fieldUses(editing.document, path)
-   const nodeName = (nodeId: NodeId): string => {
+   const nodeName = (nodeId: NodeId | null): string => {
+      if (nodeId === null) return t.accent
       const node = findNode(editing.document, nodeId)?.node
       return node === undefined ? '' : placeName(node, t)
    }
@@ -443,7 +446,7 @@ function UsedLine({ path }: { path: DataPath }) {
                {index > 0 && ', '}
                <button
                   type="button"
-                  onClick={() => editing.reveal(link.nodeId)}
+                  onClick={() => { if (link.nodeId === null) shell?.requestStyleCard('accent'); else editing.reveal(link.nodeId) }}
                   className="cursor-pointer text-accent-text underline decoration-accent-text/40 underline-offset-2 hover:decoration-current"
                >
                   {link.name}

@@ -18,6 +18,7 @@ import { InsideSource, StyleField } from './StyleField'
 
 // -- Type Imports --
 import type { TypstStyles } from '../../lib/typst/model/types'
+import type { FieldBinding } from '../../molecules/TypstInspectorField'
 import type { EditedField } from './styleEdits'
 
 // #############
@@ -126,8 +127,9 @@ export function LineSpacingControl({ field }: { field: EditedField<number> }) {
 // # COLOR #
 // #########
 
-/** A swatch with its color written out. With `accent`, the color can also be the word for it, picked by its chip. */
-export function ColorControl({ field, styles, isAccentItself, label, setTag, resetLabel }: {
+/** A swatch with its color written out. With `accent`, the color can also be the word for it, picked by its chip;
+ *  `styles` are the ones the page shows (accent.ts shownStyles). */
+export function ColorControl({ field, styles, isAccentItself, label, setTag, resetLabel, binding }: {
    field:           EditedField<string>
    styles:          TypstStyles
    isAccentItself?: boolean
@@ -135,6 +137,7 @@ export function ColorControl({ field, styles, isAccentItself, label, setTag, res
    setTag?:         string
    /** Offers the way back to the followed color inside the picker too, under this name, while a color is set. */
    resetLabel?:     string
+   binding?:        FieldBinding
 }) {
    const { t } = useLang()
    const accent = documentAccent(styles)
@@ -144,7 +147,7 @@ export function ColorControl({ field, styles, isAccentItself, label, setTag, res
    const name = label ?? t.typstStyleColor
    const canReset = resetLabel !== undefined && field.shown.source === 'set'
    return (
-      <StyleField label={name} field={field} valueText={colorText} setTag={setTag}>
+      <StyleField label={name} field={field} valueText={colorText} setTag={setTag} binding={binding} keepsFallback={isAccentItself}>
          <div className="flex items-center gap-2">
             <ColorSwatchField
                value={styleColorHex(styles, color)}

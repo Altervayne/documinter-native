@@ -33,6 +33,7 @@ import { updateLeaf } from '../../lib/typst/model/operations'
 import { setPlacedFrame } from '../../lib/typst/model/placedOperations'
 import { anchoredRunOf } from '../../lib/typst/model/placedAnchors'
 import { typstColumnWidthsUndoKind, typstPropertyUndoKind } from '../../lib/typst/model/undoKinds'
+import { boundValueOf } from '../../lib/typst/press/boundValue'
 import { canvasModeOf } from '../../lib/typst/templateMode'
 
 // -- Component Imports --
@@ -232,6 +233,10 @@ export function TypstBlockPanel() {
    }
 
    const anchoredCount = anchoredRunOf(editing.document, node.id).length
+   // A text color the data gives as something else warns in the Text section.
+   const textSubject = textSubjectOf(node)
+   const isTextColorUnusable = textSubject?.from?.color !== undefined
+      && boundValueOf(editing.document, { nodeId: textSubject.id, property: 'color' }, textSubject.from.color, editing.selectedCopy ?? null, t).isUnusable
    // A Repeat or a repeated row with a copy taller than a page warns in its Data section, marked on the header while
    // it is collapsed.
    const isTooTall = (node.kind === 'repeat' || node.kind === 'grid') && (editing.canvasFacts?.tooTallCopies ?? []).some(fact => fact.holderId === node.id)
@@ -256,7 +261,8 @@ export function TypstBlockPanel() {
                   collapsed={folds.isCollapsed(section.id)}
                   onToggle={() => folds.toggle(section.id)}
                   changed={section.changed}
-                  warning={(section.id === 'placement' && editing.overlappingItem === node.id) || (section.id === 'data' && isTooTall)}
+                  warning={(section.id === 'placement' && editing.overlappingItem === node.id) || (section.id === 'data' && isTooTall) || (section.id === 'text' && isTextColorUnusable)}
+                  warnsOpen={section.id === 'text'}
                   count={section.id === 'placedItems' && anchoredCount > 0 ? anchoredCount : undefined}
                   optional={optionalOf(section)}
                >

@@ -1,0 +1,54 @@
+{
+  "sheet": {
+    "accent": "#b3261e",
+    "ink": "#1c71d8"
+  },
+  "jobs": [
+    {
+      "name": "Binding",
+      "line": "LineA",
+      "state": "open",
+      "color": "#1f5f4f",
+      "steps": [
+        {
+          "line": "StepA",
+          "color": "#7f1d1d"
+        },
+        {
+          "line": "StepB",
+          "color": "abc"
+        }
+      ]
+    },
+    {
+      "name": "Gilding",
+      "line": "LineB",
+      "state": "late",
+      "color": " 1a5fb4 ",
+      "steps": [
+        {
+          "line": "StepC",
+          "state": "late",
+          "color": "#613583ff"
+        }
+      ]
+    },
+    {
+      "name": "Casing",
+      "line": "LineC",
+      "state": "open",
+      "color": "red",
+      "steps": [
+        {
+          "line": "StepD"
+        }
+      ]
+    },
+    {
+      "name": "Boxing",
+      "line": "LineD",
+      "state": "late",
+      "steps": []
+    }
+  ]
+}

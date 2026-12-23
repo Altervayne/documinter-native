@@ -5,8 +5,9 @@
  * keeps a chip that has no item to print from and none goes silently. Rules are kept: a comparison reading items the rows no longer repeat over is flagged
  * incomplete on read and reads as missing data. A repeating range may nest a tree (treeBinding.ts): Nest, Stop
  * nesting and the tree's settings are written here too, and a change that ends a tree counts it (`stoppedNesting`).
- * A repeating range may carry an items filter, which stands only with its repeat: a change that stops the range
- * repeating, or unbinds it, clears the filter and counts it (`clearedFilters`).
+ * A repeating range may carry an items filter and a text color for its rows, its own or read from each item, which stand
+ * only with its repeat: a change that stops the range repeating, or unbinds it, clears them and counts the filter and
+ * the binding (`clearedFilters`, `prunedBindings`).
  */
 
 // -- Utils Imports --
@@ -17,6 +18,7 @@ import { canonicalPathMap, mapCondition, mapTargetRules, withStoppedNesting } fr
 import { pressOf, unchanged } from './pressLayer'
 import { isInTemplate } from './repeatPlacement'
 import { enclosingArray, outOfScopeCounts, pruneOutOfScope, rowBindingAt } from './pressScope'
+import { nodeBindings } from './propertyFrom'
 import { isRuleComplete } from './ruleChecks'
 import { DEFAULT_TREE_INDENT, isTreePath, storedTreeKeeps, withoutTree } from './treeBinding'
 import { isValidNumbering, storedNumbering } from './treeNumbering'
@@ -25,7 +27,7 @@ import { updateNodeById } from './treeUpdate'
 // -- Type Imports --
 import type { TargetRules, Visibility } from './ruleTypes'
 import type {
-   BlockNode, ColumnAlign, DataField, DataPath, FlowNode, Length, NodeId, OperationResult, TableRowBinding, TreeKeeps, TreeNumbering,
+   BlockNode, ColumnAlign, DataField, DataPath, FlowNode, Length, NodeId, OperationResult, StyleColor, TableRowBinding, TreeKeeps, TreeNumbering,
    TypstDocument,
 } from './types'
 
@@ -79,11 +81,13 @@ function areRowRulesComplete(document: TypstDocument, rules: TargetRules, array:
    return (rules.styles ?? []).every(rule => isRuleComplete(fields, rule, { array, numbered: true }))
 }
 
-/** The table under new bindings, with the item chips (and an item line color) its rows can no longer read removed
- *  and counted. */
+/** The table under new bindings, with the item chips and the bindings (an item line color, the rows' own) its rows can
+ *  no longer read removed and counted. */
 function rebound(document: TypstDocument, table: BlockNode, bindings: readonly TableRowBinding[]): OperationResult {
    const enclosing = enclosingArray(document, table.id)
-   return withPruned(replaceNode(document, table, withRowBindings(table, bindings, enclosing)), outOfScopeCounts(table, [...bindings], enclosing))
+   const next = withRowBindings(table, bindings, enclosing)
+   const { chips } = outOfScopeCounts(table, bindings, enclosing)
+   return withPruned(replaceNode(document, table, next), { chips, bindings: Math.max(0, nodeBindings(table).length - nodeBindings(next).length) })
 }
 
 /** Whether a table's rows may repeat where it sits: not inside the template of a Repeat or a repeated grid row,
@@ -108,7 +112,8 @@ function withClearedFilter(result: OperationResult, cleared: boolean): Operation
  *  visibility is a line printed only when the data says so), a repeating range may carry an items filter (`filter`,
  *  dropped and counted in `clearedFilters` once the range does not repeat), and a repeating range may nest a tree (`nested` and its
  *  settings, kept only when `nested` names a recursive field directly under the items of `repeat`, else dropped and
- *  counted in `stoppedNesting`). A binding starting at the same row is replaced;
+ *  counted in `stoppedNesting`). Its rows' text color (`color`) and what they read from each item (`from`) stand
+ *  with the repeat too, `from` pruned of what the new array does not give. A binding starting at the same row is replaced;
  *  any other overlap is refused, as is a second repeat in one table (one repeating range per table) and a
  *  binding with neither a repeat nor rules, and a repeat in a table inside a Repeat (repeats do not nest).
  *  `repeat` names a declared array read from the root. New rules must be complete where the range reads; the
@@ -136,6 +141,8 @@ export function setRowBinding(document: TypstDocument, nodeId: NodeId, binding: 
    if (repeat !== undefined) normalized.repeat = repeat
    if (rules !== undefined) normalized.rules = rules
    if (filter !== undefined) normalized.filter = filter
+   if (repeat !== undefined && binding.color !== undefined) normalized.color = binding.color
+   if (repeat !== undefined && binding.from !== undefined) normalized.from = binding.from
    if (rangeEnd(normalized) > rowTotal) return unchanged(document)
    const tree = treeKeysOf(binding, fields, tableColumnCount(table))
    if (tree === null) return unchanged(document)
@@ -147,6 +154,13 @@ export function setRowBinding(document: TypstDocument, nodeId: NodeId, binding: 
    if (current !== undefined && JSON.stringify(current) === JSON.stringify(normalized)) return unchanged(document)
    const cleared = current?.filter !== undefined && normalized.filter === undefined
    return withClearedFilter(withStoppedNesting(document, rebound(document, table, [...others, normalized])), cleared)
+}
+
+/** Sets the text color of the rows of the table's repeated range at `row`, undefined for the one they follow. Unchanged
+ *  when no range repeats there or it has that color. Undo: one step per change. */
+export function setRowColor(document: TypstDocument, nodeId: NodeId, row: number, color: StyleColor | undefined): OperationResult {
+   const range = tableAt(document, nodeId)?.rowBindings?.find(binding => binding.row === row)
+   return range?.repeat === undefined || range.color === color ? unchanged(document) : setRowBinding(document, nodeId, { ...range, color })
 }
 
 /** Removes the binding starting at `row`; the item chips of rows that stop repeating leave their cells in

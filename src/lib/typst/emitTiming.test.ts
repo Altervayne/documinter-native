@@ -37,16 +37,18 @@ function keystrokeEmits(name: TypingFixtureName, cache: boolean): { p50: number;
 }
 
 describe('the preview emit after one keystroke', () => {
-   it('is timed on the 20 and 100 page memoirs and the styled chapter', () => {
+   it('is timed on the 20 and 100 page memoirs and the styled chapters', () => {
       const report = {
          'memoir-20':           keystrokeEmits('memoir-20', true),
          'memoir-100':          keystrokeEmits('memoir-100', true),
          'styled':              keystrokeEmits('styled', true),
+         'styled-data':         keystrokeEmits('styled-data', true),
          'memoir-20 uncached':  keystrokeEmits('memoir-20', false),
          'memoir-100 uncached': keystrokeEmits('memoir-100', false),
       }
       console.log(`keystroke emit, ms: ${JSON.stringify(report, (_key, value: unknown) => (typeof value === 'number' ? Number(value.toFixed(2)) : value))}`)
       expect(report['memoir-100'].p50).toBeLessThan(500)
       expect(report.styled.p50).toBeLessThan(500)
+      expect(report['styled-data'].p50).toBeLessThan(500)
    }, 60000)
 })

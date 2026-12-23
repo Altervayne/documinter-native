@@ -19,7 +19,7 @@ import type { RuleSite } from './model/ruleSites'
 import { collectTableSources } from '../graphTableData'
 import { SourceWriter, type WrittenSource } from './sourceWriter'
 import { DEFAULT_DOC_ACCENT } from '../documentTemplate'
-import { resolveColors, typstLength, type DocumintColors } from './documintStyle'
+import { resolveColors, typstLength, typstRgb, type DocumintColors } from './documintStyle'
 import { writeCachedFlowSequence, type EmitCacheKey } from './emitCache'
 import { holdsFlowItem, usesShrinkFit, writeFlowSequence } from './emitNode'
 import { writePageSetup } from './emitPageSetup'
@@ -137,13 +137,13 @@ function drawsFlowItems(document: TypstDocument, quarantine: ReadonlyMap<NodeId,
 }
 
 /** The template module: its own file imported by the main source in the project layout, its lines at the head of
- *  the preamble in the standalone layout. */
-function writeTemplateModule(writer: SourceWriter, lines: readonly string[], layout: TypstSourceLayout): void {
+ *  the preamble in the standalone layout. With `readsPress` the file imports the Press helpers its lines call. */
+function writeTemplateModule(writer: SourceWriter, lines: readonly string[], layout: TypstSourceLayout, readsPress: boolean): void {
    if (layout === 'standalone') {
       writer.syntax(`${lines.join('\n')}\n`)
       return
    }
-   writer.sideFile(TEMPLATE_FILE, file => file.owned('template', owned => owned.syntax(`${lines.join('\n')}\n`)))
+   writer.sideFile(TEMPLATE_FILE, file => file.owned('template', owned => owned.syntax(`${readsPress ? `${PRESS_IMPORT}\n` : ''}${lines.join('\n')}\n`)))
    writer.syntax(`${TEMPLATE_IMPORT}\n`)
 }
 
@@ -282,11 +282,21 @@ export function emitTypstDocumentWithFlow(
    }
    const writer = new SourceWriter()
 
+   const ownAccent = typstRgb(documentAccent(document.styles, envelope.docAccent))
+   const accentPath = document.styles.from?.accent
+   const boundAccent = accentPath === undefined ? null : press?.color(accentPath, null, ownAccent, 'accent') ?? null
+   const templateLines = templateModuleLines(boundAccent ?? ownAccent, templateUses(document, leaves, colors, flowItems))
    writer.owned('template', preamble => {
-      writeTemplateModule(preamble, templateModuleLines(documentAccent(document.styles, envelope.docAccent), templateUses(document, leaves, colors, flowItems)), layout)
+      const writePress = (): void => {
+         if (document.press !== undefined && emission !== null) writePressPreamble(preamble, document, document.press, emission.uses, layout, options.pressData ?? 'embedded', holdsRaw, options.assetPathFor)
+      }
+      // An accent read from the data calls the Press helpers, which the standalone layout writes in the same file.
+      const pressFirst = boundAccent !== null && layout === 'standalone'
+      if (pressFirst) writePress()
+      writeTemplateModule(preamble, templateLines, layout, boundAccent !== null)
       preamble.syntax(documentPreamble({ title: envelope.title, styles: document.styles, colors, hasQuote: leaves.some(leaf => leaf.type === 'quote') }).join('\n'))
       preamble.syntax('\n')
-      if (document.press !== undefined && emission !== null) writePressPreamble(preamble, document, document.press, emission.uses, layout, options.pressData ?? 'embedded', holdsRaw, options.assetPathFor)
+      if (!pressFirst) writePress()
       if (document.preamble !== undefined && document.preamble.trim() !== '') {
          preamble.syntax(document.preamble)
          preamble.syntax('\n')

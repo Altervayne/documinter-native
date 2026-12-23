@@ -750,7 +750,8 @@ export function writeFlowNode(writer: SourceWriter, node: FlowNode, context: Flo
    const ranges = emitted.kind === 'title' ? emitted.ranges : undefined
    // A figure inside a container of a band no longer spans the band's width.
    const color = emitted.kind === 'title' ? emitted.color : undefined
-   const inner = { ...nodeContext(context, rules, ranges, color), band: nestedBandFit(context.band) }
+   const colorPath = emitted.kind === 'title' ? emitted.from?.color : undefined
+   const inner = { ...nodeContext(context, rules, ranges, color, colorPath), band: nestedBandFit(context.band) }
    const where = testScope(templateScope(context))
    const fills = fillSpreads(context.press, rules?.styles, where)
    const anchor = emitted.kind === 'placed'

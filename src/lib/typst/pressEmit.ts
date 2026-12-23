@@ -821,6 +821,14 @@ export function colorExpression(press: PressLayer, path: DataPath, scope: Repeat
    return `color-at(${settings.join(', ')})`
 }
 
+/** The opening printing a text in the color bound to `path`, in force where `scope` is, closed by one bracket. A value
+ *  that is not a hex color sets nothing, so the text keeps the color around it. Null when the binding cannot read
+ *  there. */
+export function dataColorOpening(press: PressEmitter | undefined, path: DataPath | undefined, scope: RepeatScope | null): string | null {
+   const color = path === undefined ? null : press?.color(path, scope, null, 'color') ?? null
+   return color === null ? null : `#text(..{ let paint = ${color}; if paint != none { (fill: paint) } })[`
+}
+
 /** The image an image leaf bound to `path` prints where `scope` is the repeat in force: a `data-image` call with
  *  `fallback` (a Typst expression) for a value naming no file, sized by `settings` like the stored image. Null when
  *  the binding cannot read there (no Image field at the path, or an item of an array not in scope): the leaf then

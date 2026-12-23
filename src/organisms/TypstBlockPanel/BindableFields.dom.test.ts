@@ -12,10 +12,12 @@ import { RuleBuilderContext, type RuleBuilder } from '../../contexts/ruleBuilder
 import { TypstBlockPanel } from '.'
 import { translations, type Lang } from '../../lib/i18n'
 import { findNode } from '../../lib/typst/model/nodeIndex'
-import { clearPropertyBinding } from '../../lib/typst/model/propertyBindings'
-import { TYPST_STRUCTURE_UNDO_KIND, typstBindingUndoKind } from '../../lib/typst/model/undoKinds'
-import { buildColorsDocument, CALLOUT_ID, ACCENT_TABLE_ID, SWATCH_ID, SWATCH_FILL } from '../../lib/typst/pressGate/colorsDocument'
+import { clearRowBinding } from '../../lib/typst/model/bindingOperations'
+import { clearPropertyBinding, setPropertyBinding } from '../../lib/typst/model/propertyBindings'
+import { TYPST_STRUCTURE_UNDO_KIND, typstBindingUndoKind, typstPropertyUndoKind } from '../../lib/typst/model/undoKinds'
+import { buildColorsDocument, CALLOUT_ID, ACCENT_TABLE_ID, PAPER_ROW_ID, SWATCH_ID, SWATCH_FILL } from '../../lib/typst/pressGate/colorsDocument'
 import { buildImagesDocument, LOGO_FRAME_ID, LOGO_ID, PHOTO_ID, POSTER_ID } from '../../lib/typst/pressGate/imagesDocument'
+import { buildTextColorsDocument, JOB_TABLE_ID } from '../../lib/typst/pressGate/textColorsDocument'
 import type { BindingTarget } from '../../lib/typst/model/propertyBindings'
 import type { BlockNode, GridNode, OperationResult, PlacedNode, TypstDocument } from '../../lib/typst/model/types'
 
@@ -144,6 +146,10 @@ function valueLine(property: string): string | null {
    return fieldOf(property).querySelector('[data-bound-value]')?.textContent ?? null
 }
 
+function warningLine(property: string): string | null {
+   return fieldOf(property).querySelector('[data-bound-unusable]')?.textContent ?? null
+}
+
 beforeEach(() => {
    globalThis.IS_REACT_ACT_ENVIRONMENT = true
    container = document.createElement('div')
@@ -236,8 +242,9 @@ describe('the database button of a property', () => {
       // Reliure Ferrand has no tint at all.
       show(buildColorsDocument(), SWATCH_ID, [2])
       expect(valueLine('fill')).toBe(`This copy: ${en.typstNoValue}`)
-      // "red" is no hex color either.
-      expect(valueLine('strokeColor')).toBe(`This copy: ${en.typstNoValue}`)
+      // "red" is there and is no hex color: it is quoted.
+      expect(valueLine('strokeColor')).toBeNull()
+      expect(warningLine('strokeColor')).toBe('"red" is not a hex color. The fallback prints.')
       show(buildColorsDocument(), SWATCH_ID, [0], 'fr')
       expect(valueLine('fill')).toBe('Cette copie : #2f6b4f1f')
    })
@@ -321,6 +328,110 @@ describe('the image of a flow image and of an image frame', () => {
       show(buildImagesDocument(), LOGO_FRAME_ID, [0])
       const fit = Array.from(container.querySelectorAll<HTMLButtonElement>('button')).find(button => button.textContent === en.typstImageFitFrame)
       expect(fit?.title).toBe(en.typstFitUsesFallback)
+   })
+})
+
+describe('a text color from the data', () => {
+   const colors = (sample: 'colors' | 'unusable' = 'colors'): TypstDocument => buildTextColorsDocument(sample)
+   const own: BindingTarget = { nodeId: 'own', property: 'color' }
+   const row: BindingTarget = { nodeId: JOB_TABLE_ID, row: 0, property: 'color' }
+   const swatch = (): string | undefined => fieldOf('color').querySelector<HTMLElement>('[data-bound-value] [data-bound-swatch]')?.style.background
+
+   it('is offered on a text block once the document has fields, a pick and a clear being one step each', () => {
+      show({ ...unbound(colors(), [own]), press: undefined }, 'own')
+      expect(container.querySelector('[data-bindable="color"]')).toBeNull()
+      expect(container.querySelector('[data-style-field="color"]')).not.toBeNull()
+      show(unbound(colors(), [own]), 'own')
+      click(dataButton(en.typstTextColor))
+      expect(pickerLines()).toEqual([`# ${en.typstFieldPickerFields}`, 'sheet.accent', 'sheet.ink', en.typstNewColorField, `# ${en.typstPickerColorOnly}`])
+      click(pickerRow('sheet.ink'))
+      expect(commits).toEqual([typstBindingUndoKind('own', 'color')])
+      expect([nodeOf<BlockNode>('own').from, nodeOf<BlockNode>('own').color]).toEqual([{ color: 'sheet.ink' }, '#445566'])
+      expect(valueLine('color')).toBe('In this sample: #1c71d8')
+      expect(swatch()).toBe('rgb(28, 113, 216)')
+      click(fieldOf('color').querySelector('[data-bound-clear]'))
+      expect(commits).toHaveLength(2)
+      expect([nodeOf<BlockNode>('own').from, nodeOf<BlockNode>('own').color]).toEqual([undefined, '#445566'])
+   })
+
+   it('keeps the block\'s own color under it as the fallback, its reset beside the fallback', () => {
+      show(colors(), 'own')
+      const fallback = fieldOf('color').querySelector<HTMLElement>('[data-fallback]')
+      expect(fallback?.textContent).toContain(en.typstFallbackColor)
+      expect(fallback?.textContent).toContain('#445566')
+      expect(container.querySelectorAll('[data-style-field="color"] [data-field-reset]')).toHaveLength(1)
+      click(fallback?.querySelector('[data-field-reset]'))
+      expect([nodeOf<BlockNode>('own').from, nodeOf<BlockNode>('own').color]).toEqual([{ color: 'sheet.ink' }, undefined])
+      // Read from the data, the color is the block's own whatever its fallback.
+      show(colors(), 'title')
+      expect(chipText('color')).toBe('sheet.ink')
+      expect(container.querySelector('[data-style-field="color"]')?.textContent).toContain(en.typstTextColorOwn)
+   })
+
+   it('reads the copy picked', () => {
+      show(colors(), 'job-name', [0])
+      expect(valueLine('color')).toBe('This copy: #1f5f4f')
+      show(colors(), 'job-name', [2])
+      expect(warningLine('color')).toBe('"red" is not a hex color. The fallback prints.')
+      // The last job has no color at all.
+      show(colors(), 'job-name', [3])
+      expect([valueLine('color'), warningLine('color')]).toEqual([`This copy: ${en.typstNoValue}`, null])
+   })
+
+   it('quotes a value it cannot use as text, cut short, and marks its section', () => {
+      show(colors('unusable'), 'own')
+      expect(warningLine('color')).toBe('"#panic("read")" is not a hex color. The fallback prints.')
+      expect(container.querySelectorAll('[data-section-warning]')).toHaveLength(1)
+      expect(container.querySelector('[data-bound-unusable] *:not(svg, path, span, line, circle)')).toBeNull()
+      show(colors('unusable'), 'own', null, 'fr')
+      expect(warningLine('color')).toBe('"#panic("read")" n\'est pas une couleur hexadécimale. Le repli s\'imprime.')
+      const long = colors()
+      const json = JSON.stringify({ sheet: { ink: 'x'.repeat(500) } })
+      show({ ...long, press: { ...long.press!, samples: [{ id: 'long', name: 'Long', json }], activeSample: 'long' } }, 'own')
+      expect(warningLine('color')).toBe(`"${'x'.repeat(40)}..." is not a hex color. The fallback prints.`)
+   })
+
+   it('names the color a style rule prints over it, while the rule holds', () => {
+      const note = (property: string): string | null => fieldOf(property).querySelector('[data-bound-note]')?.textContent ?? null
+      show(colors(), 'ruled')
+      expect(note('color')).toBe('A style rule prints #e65100 in this sample.')
+      show(colors(), 'own')
+      expect(note('color')).toBeNull()
+      show(colors(), JOB_TABLE_ID, [1])
+      expect(note('color')).toBe('A style rule prints #00695c in this sample.')
+      show(colors(), JOB_TABLE_ID, [0])
+      expect(note('color')).toBeNull()
+   })
+
+   it('is set per repeated row of a table, over the rows\' own text color', () => {
+      show(unbound(colors(), [row]), JOB_TABLE_ID)
+      click(dataButton(en.typstRowTextColor))
+      expect(pickerLines().slice(0, 2)).toEqual([`# ${en.typstFieldPickerThisRow}`, 'color'])
+      click(pickerRow('color'))
+      expect(commits).toEqual([typstBindingUndoKind(JOB_TABLE_ID, 'color', 0)])
+      expect(nodeOf<BlockNode>(JOB_TABLE_ID).rowBindings?.[0].from).toEqual({ color: 'jobs[].color' })
+      expect(nodeOf<BlockNode>(JOB_TABLE_ID).from).toBeUndefined()
+      expect(valueLine('color')).toBe('In this sample: #1f5f4f')
+      expect(chipText('color')).toBe('This row . color')
+      expect(fieldOf('color').textContent).toContain(en.typstRowTextColorHelp)
+      click(fieldOf('color').querySelector('[data-fallback] [data-field-reset]'))
+      expect(nodeOf<BlockNode>(JOB_TABLE_ID).rowBindings?.[0]).not.toHaveProperty('color')
+      expect(nodeOf<BlockNode>(JOB_TABLE_ID).rowBindings?.[0].from).toEqual({ color: 'jobs[].color' })
+      expect(commits.slice(1)).toEqual([typstPropertyUndoKind(JOB_TABLE_ID, 'rowColor')])
+   })
+
+   it('says so under a repeated table\'s Repeats only', () => {
+      show(clearRowBinding(colors(), JOB_TABLE_ID, 0).document, JOB_TABLE_ID)
+      expect(container.textContent).not.toContain(en.typstRowTextColor)
+   })
+
+   it.each([
+      ['a cell fill', 'paper-name-text', 'fill'], ['a table line', ACCENT_TABLE_ID, 'lineColor'], ['a callout', CALLOUT_ID, 'calloutColor'], ['a frame', SWATCH_ID, 'strokeColor'],
+   ] as const)('quotes the unusable value of %s too', (_name, nodeId, property) => {
+      const sheet = setPropertyBinding(buildColorsDocument('no-colors'), { nodeId: PAPER_ROW_ID, cellId: 'paper-name', property: 'fill' }, 'papers[].color').document
+      const json = JSON.stringify({ sheet: { accent: 'teal' }, brands: [{ name: 'A', brand: 'teal' }], papers: [{ name: 'B', color: 'teal' }] })
+      show({ ...sheet, press: { ...sheet.press!, samples: [{ id: 'words', name: 'Words', json }], activeSample: 'words' } }, nodeId, property === 'lineColor' ? null : [0])
+      expect(warningLine(property)).toBe('"teal" is not a hex color. The fallback prints.')
    })
 })
 

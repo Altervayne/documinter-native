@@ -184,7 +184,7 @@ afterEach(() => {
 describe('a table that nests', () => {
    it('lists its Data in the fixed order, the summary naming both arrays and the chip carrying the sample\'s counts', () => {
       show(buildTreeInvoiceDocument())
-      expect(labels().slice(0, 9)).toEqual(['Repeats', 'Nested items', 'Indent per level', 'Numbering', 'Page breaks', 'Items', 'Item style rules', 'Row rules', 'Visibility'])
+      expect(labels().slice(0, 10)).toEqual(['Repeats', 'Row text color', 'Nested items', 'Indent per level', 'Numbering', 'Page breaks', 'Items', 'Item style rules', 'Row rules', 'Visibility'])
       expect(dataSection().textContent).toContain('Row 1 repeats for each item of lines, and for the items of sub_lines under each (18 in this sample).')
       expect(dataSection().querySelector('[data-nested-chip]')?.textContent).toBe('sub_lines')
       expect(dataSection().querySelector('[data-nested-summary]')?.textContent).toBe('3 levels in this sample. 18 items in the data, 18 print.')
@@ -289,7 +289,7 @@ describe('a table that nests', () => {
 
    it('says it in French, accents kept', () => {
       show(buildTreeInvoiceDocument(), 'fr')
-      expect(labels().slice(0, 6)).toEqual(['Répétition', 'Éléments imbriqués', 'Retrait par niveau', 'Numérotation', 'Sauts de page', 'Éléments'])
+      expect(labels().slice(0, 7)).toEqual(['Répétition', 'Couleur du texte de la ligne', 'Éléments imbriqués', 'Retrait par niveau', 'Numérotation', 'Sauts de page', 'Éléments'])
       expect(dataSection().querySelector('[data-nested-summary]')?.textContent).toBe('3 niveaux dans cet exemple. 18 éléments dans les données, 18 s\'impriment.')
    })
 })
@@ -297,7 +297,7 @@ describe('a table that nests', () => {
 describe('a table that repeats and does not nest yet', () => {
    it('offers Nest items from..., listing the recursive field, and nests in one structural step with its toast', () => {
       show(stopNesting(buildTreeInvoiceDocument(), TREE_TABLE_ID).document)
-      expect(labels().slice(0, 3)).toEqual(['Repeats', 'Nested items', 'Items'])
+      expect(labels().slice(0, 4)).toEqual(['Repeats', 'Row text color', 'Nested items', 'Items'])
       expect(dataSection().textContent).toContain('Array fields whose items are the same as an item of lines.')
       click(buttonNamed('Nest items from...'))
       expect(menuItem('sub_lines').textContent).toContain('same as lines')
@@ -306,7 +306,7 @@ describe('a table that repeats and does not nest yet', () => {
       expect(rangeOf().nested).toBe('lines[].sub_lines')
       expect(state.toasts).toEqual(['The rows now nest: 18 rows print, 3 levels deep.'])
       expect(state.actions).toEqual(['Undo'])
-      expect(labels().slice(0, 5)).toEqual(['Repeats', 'Nested items', 'Indent per level', 'Numbering', 'Page breaks'])
+      expect(labels().slice(0, 6)).toEqual(['Repeats', 'Row text color', 'Nested items', 'Indent per level', 'Numbering', 'Page breaks'])
       act(() => state.pressUndo())
       expect(rangeOf().nested).toBeUndefined()
       expect(buttonNamed('Nest items from...')).toBeDefined()
@@ -315,7 +315,7 @@ describe('a table that repeats and does not nest yet', () => {
    it('shows the range Items, Item style rules and Row rules, worded for a flat table, with no tree layout and no totals note', () => {
       const flat = stopNesting(buildTreeInvoiceDocument(), TREE_TABLE_ID).document
       show(flat)
-      expect(labels().slice(0, 5)).toEqual(['Repeats', 'Nested items', 'Items', 'Item style rules', 'Row rules'])
+      expect(labels().slice(0, 6)).toEqual(['Repeats', 'Row text color', 'Nested items', 'Items', 'Item style rules', 'Row rules'])
       expect(labels()).not.toContain('Indent per level')
       expect(labels()).not.toContain('Numbering')
       expect(dataSection().textContent).toContain('Tested on each item before numbering')

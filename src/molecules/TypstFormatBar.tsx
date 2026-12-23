@@ -26,12 +26,14 @@ import { ToolbarButton } from './TypstFloatingToolbar'
 import { richTextOf } from '../lib/typst/model/textEdits'
 import { findNode } from '../lib/typst/model/nodeIndex'
 import { colorThroughout, hasMarkThroughout, isLinkableRange, linkInRange, type TextMark } from '../lib/typst/model/textMarks'
-import { documentAccent, STYLE_SWATCHES, styleColorHex } from '../lib/typst/styles/accent'
+import { documentAccent, shownStyles, STYLE_SWATCHES, styleColorHex } from '../lib/typst/styles/accent'
 import { resolvedBlock, styleIdOf } from '../lib/typst/styles/resolve'
 import { styleName } from '../lib/typst/styles/styleName'
+import { boundTextColor } from '../lib/typst/press/boundValue'
 import { shortcutText } from '../lib/shortcuts/shortcutText'
 
 // -- Type Imports --
+import type { CopyTrail } from '../lib/typst/copyRegions'
 import type { PageHostStore } from '../lib/typst/pageHosts'
 import type { StyleColor, TypstDocument } from '../lib/typst/model/types'
 import type { T } from '../lib/i18n'
@@ -65,12 +67,14 @@ const BAR_OFFSET_PX = 44
 // # HELPERS #
 // ###########
 
-/** The color the text of a block prints in where its words set none, and the name of the style it comes from. */
-function blockColorOf(document: TypstDocument, nodeId: string, t: T): { color: StyleColor; style: string } {
+/** The color the text of a block prints in where its words set none, the data's in the copy typed in when it reads one,
+ *  and the name of the style it comes from. */
+function blockColorOf(document: TypstDocument, nodeId: string, copy: CopyTrail | null, t: T): { color: StyleColor; style: string } {
    const node = findNode(document, nodeId)?.node
-   const type = node?.kind === 'block' ? node.type : 'p'
-   const own = node?.kind === 'block' ? node : {}
-   return { color: resolvedBlock(document, type, own).color.value, style: styleName(t, styleIdOf(type)) }
+   const own = node?.kind === 'block' || node?.kind === 'title' ? node : null
+   const type = own?.kind === 'title' ? 'title' : own?.type ?? 'p'
+   const fromData = own === null ? null : boundTextColor(document, own, copy)
+   return { color: fromData ?? resolvedBlock(document, type, own ?? {}).color.value, style: styleName(t, styleIdOf(type)) }
 }
 
 // #########
@@ -79,15 +83,16 @@ function blockColorOf(document: TypstDocument, nodeId: string, t: T): { color: S
 
 /** The bar's color button: a letter over a bar in the selection's color, opening the picker with the document's
  *  accent above it and the way back to the block's color under it. */
-function ColorButton({ document, nodeId, color, onColor }: {
+function ColorButton({ document, nodeId, copy, color, onColor }: {
    document: TypstDocument
    nodeId:   string
+   copy:     CopyTrail | null
    color:    StyleColor | null
    onColor:  (color: StyleColor | null) => void
 }) {
    const { t } = useLang()
-   const block = blockColorOf(document, nodeId, t)
-   const { styles } = document
+   const block = blockColorOf(document, nodeId, copy, t)
+   const styles = shownStyles(document.styles, document.press)
    const accent = documentAccent(styles)
    const label = t.typstTextColor
    return (
@@ -166,7 +171,7 @@ export function TypstFormatBar({ store, field, hosts, hasFields, onToggleMark, o
             <>
                <ToolbarButton icon={<Bold size={14} />} label={t.formatBold} title={`${t.formatBold} (${shortcutText('bold', t)})`} active={isOn('bold')} onClick={() => onToggleMark('bold')} />
                <ToolbarButton icon={<Italic size={14} />} label={t.formatItalic} title={`${t.formatItalic} (${shortcutText('italic', t)})`} active={isOn('italic')} onClick={() => onToggleMark('italic')} />
-               <ColorButton document={field.document} nodeId={field.target.nodeId} color={colorThroughout(content, start, end)} onColor={onColor} />
+               <ColorButton document={field.document} nodeId={field.target.nodeId} copy={field.target.copy} color={colorThroughout(content, start, end)} onColor={onColor} />
                {canLink && (
                   <ToolbarButton icon={<Link size={14} />} label={t.formatLink} title={`${t.formatLink} (${shortcutText('link', t)})`} active={linkInRange(content, start, end) !== null} onClick={onLink} />
                )}

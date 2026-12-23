@@ -27,7 +27,8 @@ import { TYPST_STRUCTURE_UNDO_KIND, typstPropertyUndoKind } from '../lib/typst/m
 import { typstNodeLabel } from '../lib/typst/nodeLabel'
 import { appendTableColumn, appendTableRow, removeLastTableRow } from '../lib/typst/model/tableShape'
 import { TYPST_DOCUMENT_LOOK } from '../lib/typst/emitDocument'
-import { documentAccent, styleColorHex } from '../lib/typst/styles/accent'
+import { boundTextColor } from '../lib/typst/press/boundValue'
+import { documentAccent, shownStyles, styleColorHex } from '../lib/typst/styles/accent'
 import { useTableRowDecoration } from '../hooks/useTableRowDecoration'
 
 // -- Context Imports --
@@ -138,10 +139,11 @@ function LeafWindow({ request }: LeafWindowProps) {
    // A leaf inside a Repeat's template reads the items of its array: its chips take that scope.
    const fieldScope = enclosingArray(editing.document, nodeId) ?? undefined
    const fieldScopeKind = fieldScope === undefined ? undefined : fieldScopeKindAt(editing.document, nodeId) ?? undefined
+   const styles = shownStyles(editing.document.styles, editing.document.press)
    const frame = (content: ReactNode): ReactNode => (
       <div style={{
-         '--doc-accent': documentAccent(editing.document.styles), background: 'var(--doc-canvas-bg)', borderRadius: 6,
-         color: node.kind === 'block' && node.color !== undefined ? styleColorHex(editing.document.styles, node.color) : undefined,
+         '--doc-accent': documentAccent(styles), background: 'var(--doc-canvas-bg)', borderRadius: 6,
+         color: node.kind !== 'block' ? undefined : boundTextColor(editing.document, node, editing.selectedCopy ?? null) ?? (node.color === undefined ? undefined : styleColorHex(styles, node.color)),
       } as CSSProperties}>
          <div className="doc-render" data-block-id={nodeId} data-field-scope={fieldScope} data-field-scope-kind={fieldScopeKind} style={{ padding: '0.75rem 1rem' }}>{content}</div>
       </div>

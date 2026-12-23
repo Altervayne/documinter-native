@@ -34,7 +34,9 @@ import { isJsonObject, JSON_MAX_DEPTH, readJsonText } from './jsonText'
 import { DATA_LEAF_KEYS, JUSTIFIABLE_LEAF_TYPES } from './leafBlock'
 import { MIN_LINE_SPACING, NAMED_STYLE_IDS, namedStyleFields, STYLE_FONTS, STYLE_WEIGHTS } from './styleFields'
 import { upgradeStoredPayload } from './storedPayloadUpgrade'
-import { CELL_PROPERTIES, LEAF_PROPERTIES, leafTakesProperty, PLACED_PROPERTIES } from './propertyFrom'
+import {
+   CELL_PROPERTIES, LEAF_PROPERTIES, leafTakesProperty, PLACED_PROPERTIES, ROW_PROPERTIES, STYLES_PROPERTIES, TITLE_PROPERTIES,
+} from './propertyFrom'
 import { SLOT_LEAF_TYPES } from './slotSetting'
 import { isIsoDate } from './pressData'
 import { isSampleImagePath } from './sampleImages'
@@ -613,13 +615,16 @@ function checkRowBindings(value: unknown, path: string): void {
    expectArray(value, path).forEach((entry, index) => {
       const bindingPath = `${path}[${index}]`
       const binding = expectObject(entry, bindingPath)
-      expectKeys(binding, bindingPath, ['row', 'rowCount', 'repeat', 'rules', 'filter', 'nested', 'indent', 'indentColumn', 'numbering', 'keeps'])
+      expectKeys(binding, bindingPath, ['row', 'rowCount', 'repeat', 'rules', 'filter', 'color', 'from', 'nested', 'indent', 'indentColumn', 'numbering', 'keeps'])
       if (!Number.isInteger(binding.row) || (binding.row as number) < 0) fail(`${bindingPath}.row`, 'expected a row index')
       optional(binding, 'rowCount', bindingPath, expectPositiveInteger)
       optional(binding, 'repeat', bindingPath, checkRepeatPath)
       optional(binding, 'rules', bindingPath, checkTargetRules)
-      // A filter on a range that does not repeat is validate's to clear (validate.ts).
+      // A filter, a text color or a property read per item on a range that does not repeat is validate's to clear
+      // (validate.ts).
       optional(binding, 'filter', bindingPath, checkVisibility)
+      optional(binding, 'color', bindingPath, checkStyleColor)
+      optional(binding, 'from', bindingPath, (from, fromPath) => checkFrom(from, fromPath, ROW_PROPERTIES))
       // Whether `nested` names the right field under the right array is validate's to repair (validate.ts).
       optional(binding, 'nested', bindingPath, expectDataPath)
       optional(binding, 'indent', bindingPath, checkNonNegativeLength)
@@ -861,9 +866,10 @@ function checkNode(value: unknown, path: string, context: NodeContext): void {
          expectOneOf(node.style, `${path}.style`, NUMBER_STYLES)
          return
       case 'title':
-         expectKeys(node, path, nodeKeys(version === 2 ? [...TITLE_KEYS, 'richText'] : TITLE_KEYS, version, true))
+         expectKeys(node, path, nodeKeys(version === 2 ? [...TITLE_KEYS, 'richText'] : TITLE_KEYS, version, true, ['from']))
          optional(node, 'ranges', path, checkRanges)
          checkTitleLook(node, path)
+         optional(node, 'from', path, (from, fromPath) => checkFrom(from, fromPath, TITLE_PROPERTIES))
          if ('richText' in node) {
             if ('text' in node) fail(`${path}.richText`, 'a title holds either text or rich text')
             checkInlineContent(node.richText, `${path}.richText`, version)
@@ -1060,11 +1066,12 @@ function checkNamedLook(value: unknown, path: string, styleId: NamedStyleId, bas
    }
 }
 
-function checkStyles(value: unknown, path: string): void {
+function checkStyles(value: unknown, path: string, version: PayloadVersion): void {
    const styles = expectObject(value, path)
-   expectKeys(styles, path, ['base', 'accent', 'text', 'named', 'headingNumbering'])
+   expectKeys(styles, path, version === 2 ? ['base', 'accent', 'from', 'text', 'named', 'headingNumbering'] : ['base', 'accent', 'text', 'named', 'headingNumbering'])
    const base = expectOneOf(styles.base, `${path}.base`, STYLE_BASES) as TypstStyles['base']
    optional(styles, 'accent', path, checkColor)
+   optional(styles, 'from', path, (from, fromPath) => checkFrom(from, fromPath, STYLES_PROPERTIES))
    optional(styles, 'text', path, checkBodyLook)
    optional(styles, 'named', path, (namedValue, namedPath) => {
       const named = expectObject(namedValue, namedPath)
@@ -1228,7 +1235,7 @@ function checkDocument(payload: JsonObject, version: PayloadVersion): void {
    expectKeys(payload, 'typst', version === 2
       ? ['version', 'styles', 'masters', 'flow', 'assets', 'preamble', 'guideCategories', 'uncategorizedGuides', 'density', 'press']
       : ['version', 'styles', 'masters', 'flow', 'assets', 'preamble', 'guideCategories', 'uncategorizedGuides', 'density'])
-   checkStyles(payload.styles, 'typst.styles')
+   checkStyles(payload.styles, 'typst.styles', version)
    const masters = expectArray(payload.masters, 'typst.masters')
    if (masters.length === 0) fail('typst.masters', 'expected at least one master')
    masters.forEach((master, index) => checkMaster(master, `typst.masters[${index}]`, version))

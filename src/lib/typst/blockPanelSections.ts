@@ -262,7 +262,7 @@ export function blockPanelSections(document: TypstDocument, nodeId: NodeId, cont
    if (isTable || node.kind === 'grid' || node.kind === 'repeat') add('columns', columnsChanged(node, leaf))
    if (isTable && leaf !== null) add('rowsLines', rowsLinesChanged(leaf))
    const textSubject = textSubjectOf(node)
-   if (textSubject !== null) add('text', textSubject.color !== undefined)
+   if (textSubject !== null) add('text', textSubject.color !== undefined || textSubject.from?.color !== undefined)
    if (leaf !== null && imageFrame === null) add('layout', layoutChanged(leaf))
    if (node.kind === 'title') add('layout', layoutChanged(node))
    if (node.kind === 'repeat') add('layout', node.spaceAbovePt !== undefined || node.spaceBelowPt !== undefined)

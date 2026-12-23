@@ -3,8 +3,8 @@
  * template and the flow call (the accent bar, the shrink-to-fit frame of a slot, the marker a flow item leaves at
  * its anchor and the page layer drawing it). The project layout writes it to its
  * own file, which the main source and every master side file import: an included file never sees the main source's
- * bindings. The standalone layout writes the same lines at the head of its preamble. Only what the document uses is
- * written.
+ * bindings. The standalone layout writes the same lines at the head of its preamble. An accent read from the data calls
+ * the Press helpers, so they are imported here, or written first. Only what the document uses is written.
  */
 
 // -- Utils Imports --
@@ -99,12 +99,12 @@ export interface TemplateUses {
 // # PUBLIC API #
 // ##############
 
-/** The template module's lines: the accent binding first, the table line colors, then each helper the document
- *  uses. */
+/** The template module's lines: the binding of `accent` (a Typst color) first, the table line colors, then each helper
+ *  the document uses. */
 export function templateModuleLines(accent: string, uses: TemplateUses): string[] {
    const lines = uses.tableLines
    return [
-      `#let accent = ${typstRgb(accent)}`,
+      `#let accent = ${accent}`,
       ...(lines === null ? [] : [
          `#let ${TABLE_RULE} = color.mix((${styleColorSource(lines.text)}, 20%), (${typstRgb(lines.pageFill)}, 80%), space: rgb)`,
          `#let ${TABLE_INK} = ${styleColorSource(lines.text)}`,

@@ -53,7 +53,7 @@ import { rowBindingAt, rowRepeatSource } from './model/pressScope'
 import { rangeNumbersItems } from './model/itemNumbering'
 import { DEFAULT_TREE_INDENT, holdsOnlyNumbering, TREE_INDENT_DEPTH_CAP, treeIndentColumn, treeKeepsOf } from './model/treeBinding'
 import { isBlankText, isEmptyLeaf } from './emptyNodes'
-import { repeatLoopHead, repeatScope, testScope, treeCopyLabel, treeLoopOf, treeOpenKey } from './pressEmit'
+import { dataColorOpening, repeatLoopHead, repeatScope, testScope, treeCopyLabel, treeLoopOf, treeOpenKey } from './pressEmit'
 import { fillSpread, frameOpening, hideOpening, looksOpening, shownTest } from './ruleEmit'
 import { keptSpaceOf, styleSpaceOf } from './styles/resolve'
 import { tableLinesForm } from './tableLinesEmit'
@@ -636,7 +636,7 @@ function writeBodyCell(
    position:  { row: number; column: number },
    cell:      InlineContent,
    scope:     RepeatScope | null,
-   rowRules:  TargetRules | undefined,
+   range:     TableRowBinding | null,
    cellRules: CellRules | undefined,
    stroke:    string | null,
    wrap:      TreeCellWrap | null = null,
@@ -644,6 +644,7 @@ function writeBodyCell(
    const press = context.press
    const reads = scope ?? templateScope(context)
    const where = testScope(reads)
+   const rowRules = range?.rules
    const settings = [
       ...(scope === null ? [] : ['breakable: false']),
       ...(stroke === null ? [] : [`stroke: ${stroke}`]),
@@ -653,7 +654,10 @@ function writeBodyCell(
    const visibility = cellRules?.rules.visibility
    const hideTest = visibility === undefined ? null : press?.test(visibility, where) ?? null
    const outer = hideTest === null || visibility === undefined ? [] : [hideOpening(hideTest, visibility.mode)]
-   const inner = [...styleLookOpenings(press, rowRules?.styles, where, false), ...styleLookOpenings(press, cellRules?.rules.styles, where, false)]
+   // The rows' own color, then the item's over it, go before the row's rules, so a rule that applies wins.
+   const rowColor = range?.color === undefined ? [] : [`#text(fill: ${styleColorSource(range.color)})[`]
+   const dataColor = dataColorOpening(press, range?.from?.color, reads)
+   const inner = [...rowColor, ...(dataColor === null ? [] : [dataColor]), ...styleLookOpenings(press, rowRules?.styles, where, false), ...styleLookOpenings(press, cellRules?.rules.styles, where, false)]
    writer.syntax(settings.length > 0 ? `table.cell(${settings.join(', ')})[` : '[')
    const indent = wrap?.indent ?? null
    const copy = wrap?.copy ?? null
@@ -817,7 +821,7 @@ function writeTable(writer: SourceWriter, block: Block, context: BlockEmitContex
          for (let column = 0; column < columnCount; column += 1) {
             if (column > 0) writer.syntax(', ')
             const stroke = lines.cellStroke(rowIndex, column)
-            writeBodyCell(writer, context, block.id, { row: rowIndex, column }, rows[rowIndex][column] ?? [], null, binding?.rules, cellRulesAt(rowIndex, column), afterClose ? withoutTop(stroke, 'top: none', '(top: none)') : stroke)
+            writeBodyCell(writer, context, block.id, { row: rowIndex, column }, rows[rowIndex][column] ?? [], null, binding, cellRulesAt(rowIndex, column), afterClose ? withoutTop(stroke, 'top: none', '(top: none)') : stroke)
          }
          writeLines(lines.linesUnder(rowIndex), ',\n  ')
          rowIndex += 1
@@ -850,7 +854,7 @@ function writeTable(writer: SourceWriter, block: Block, context: BlockEmitContex
             const repeats = column === indentColumn || (opens && holdsOnlyNumbering(cell, scope.array))
             const open = opens ? `#open-cell(${scope.entry}, ${scope.openKey} + ${typstStringLiteral(`/${cellNumber}`)}${repeats ? '' : ', repeat: none'})[` : null
             const wrap = tree === undefined ? null : { indent: column === indentColumn ? indent : null, copy: copy === null ? null : scope?.copy ?? null, open }
-            writeBodyCell(writer, context, block.id, { row: rowIndex, column }, cell, scope, binding?.rules, cellRulesAt(rowIndex, column), stroke, wrap)
+            writeBodyCell(writer, context, block.id, { row: rowIndex, column }, cell, scope, binding, cellRulesAt(rowIndex, column), stroke, wrap)
             writer.syntax(',')
             cellNumber += 1
          }
@@ -1218,12 +1222,13 @@ export function writeOmitted(writer: SourceWriter, nodeId: NodeId, kind: string,
 /** The context of the nodes inside a node, and of its own leaves: its text looks added to the inherited ones,
  *  and its text ranges. */
 export function nodeContext<Context extends BlockEmitContext>(
-   context: Context, rules: TargetRules | undefined, ranges: readonly TextRange[] | undefined, color?: StyleColor,
+   context: Context, rules: TargetRules | undefined, ranges: readonly TextRange[] | undefined, color?: StyleColor, colorPath?: DataPath,
 ): Context {
-   // The node's own color goes before its rules, so a rule that applies wins.
+   // The node's own color, then the data's over it, go before its rules, so a rule that applies wins.
    const own = color === undefined ? [] : [`#text(fill: ${styleColorSource(color)})[`]
+   const dataColor = dataColorOpening(context.press, colorPath, templateScope(context))
    const looks = styleLookOpenings(context.press, rules?.styles, testScope(templateScope(context)), false)
-   return { ...context, looks: [...(context.looks ?? []), ...own, ...looks], ranges }
+   return { ...context, looks: [...(context.looks ?? []), ...own, ...(dataColor === null ? [] : [dataColor]), ...looks], ranges }
 }
 
 /** One block as a node, or its quarantine stand-in under its id. A last good stand-in is written from
@@ -1250,7 +1255,7 @@ export function writeBlockNode(
    const sticky = Object.hasOwn(HEADING_LEVELS, emitted.block.type)
    const justify = ownJustify(emitted.block, emitted.bindings, context.justifiedAbove === true)
    const { open, close } = layoutWrapper(emitted.block, fills ? {} : emitted.bindings, justify, fillSpreads(context.press, rules?.styles, where), sticky, context.styles, !fills)
-   const inner = nodeContext(context, rules, emitted.bindings.ranges, emitted.bindings.color)
+   const inner = nodeContext(context, rules, emitted.bindings.ranges, emitted.bindings.color, emitted.bindings.from?.color)
    const isEmpty = !readsImageFromData(emitted.block, context, emitted.bindings) && isEmptyLeaf(emitted.block, Boolean(emitted.block.src))
    const anchor = isEmpty ? blankAnchor(context, block.id) : null
    // A table printing a tree is marked in the node table as a Repeat is: its lines carry copy labels in the preview.

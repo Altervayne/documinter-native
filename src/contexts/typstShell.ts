@@ -41,10 +41,10 @@ export interface TypstShell {
    /** A search focus the Blocks panel has not taken yet: it may mount only once revealed. */
    catalogSearchRequested: boolean
    takeCatalogSearch:      () => void
-   /** Shows the Styles panel with one style's card open. */
-   requestStyleCard:       (styleId: StyleCardId) => void
+   /** Shows the Styles panel with one style's card, or the accent's, open. */
+   requestStyleCard:       (cardId: StyleCardId | 'accent') => void
    /** A card the Styles panel has not opened yet, as the search above. */
-   styleCardRequest:       StyleCardId | null
+   styleCardRequest:       StyleCardId | 'accent' | null
    takeStyleCard:          () => void
 }
 

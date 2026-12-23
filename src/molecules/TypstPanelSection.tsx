@@ -36,6 +36,8 @@ interface TypstPanelSectionProps {
    changed?:  boolean
    /** A warning shows inside: marked on the header while the section is collapsed. */
    warning?:  boolean
+   /** The warning stays on the header while the section is open. */
+   warnsOpen?: boolean
    /** How many things it lists, shown after the title. */
    count?:    number
    optional?: PanelSectionOptional
@@ -52,7 +54,7 @@ const ACTION_CLASS = 'flex h-[22px] w-[22px] shrink-0 cursor-pointer items-cente
 // # COMPONENT #
 // #############
 
-export function TypstPanelSection({ id, title, collapsed, onToggle, changed = false, warning = false, count, optional, children }: TypstPanelSectionProps) {
+export function TypstPanelSection({ id, title, collapsed, onToggle, changed = false, warning = false, warnsOpen = false, count, optional, children }: TypstPanelSectionProps) {
    const { t } = useLang()
    const used = optional === undefined || optional.used
    const isOpen = used && !collapsed
@@ -71,10 +73,10 @@ export function TypstPanelSection({ id, title, collapsed, onToggle, changed = fa
                   ? <ChevronDown size={13} className={clsx('shrink-0 text-muted transition-transform', collapsed && '-rotate-90')} />
                   : <Plus size={13} className="shrink-0 text-muted" />}
                <span className={clsx('min-w-0 flex-1 truncate text-[11.5px] tracking-[0.01em]', used ? 'font-semibold text-text' : 'font-medium text-muted')}>{title}</span>
-               {changed && used && <span data-section-changed="" title={t.typstSectionChanged} className="h-1.5 w-1.5 shrink-0 rounded-full bg-accent-fill" />}
-               {warning && used && collapsed && (
+               {warning && used && (collapsed || warnsOpen) && (
                   <span data-section-warning="" title={t.typstSectionWarning} className="inline-flex shrink-0 text-yellow"><TriangleAlert size={13} /></span>
                )}
+               {changed && used && <span data-section-changed="" title={t.typstSectionChanged} className="h-1.5 w-1.5 shrink-0 rounded-full bg-accent-fill" />}
                {count !== undefined && <span className="shrink-0 font-mono text-[10.5px] text-muted">{count}</span>}
             </button>
             {!used && optional !== undefined && (

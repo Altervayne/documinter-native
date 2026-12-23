@@ -8,6 +8,7 @@ import { LangProvider } from '../contexts/LangContext'
 import { createTextCaretStore, type EditedField, type TextCaretStore } from '../hooks/useTypstTextEditing'
 import { fieldChipRun } from '../lib/inline'
 import { flowDocument } from '../lib/typst/emitTestDocuments'
+import { buildTextColorsDocument } from '../lib/typst/pressGate/textColorsDocument'
 import { buildTypstFixture } from '../lib/typst/model/fixtures'
 import { editRichText } from '../lib/typst/model/textEdits'
 import { createPageHostStore, type PageHostStore } from '../lib/typst/pageHosts'
@@ -106,6 +107,15 @@ describe('the format bar', () => {
       expect(button('Bold').className).not.toContain('text-accent-text')
       act(() => button('Italic').click())
       expect(handlers.onToggleMark).toHaveBeenCalledWith('italic')
+   })
+
+   it('starts its color from the one the data gives the copy typed in', () => {
+      const target = { nodeId: 'job-name', field: { kind: 'richText' }, copy: [1] } as const
+      const field: EditedField = { ...fieldOf(), target, document: buildTextColorsDocument(), fields: [{ ...GEOMETRY[0], node: 'job-name', copy: [1] }] }
+      render(field)
+      act(() => store.set({ target, selection: { anchor: 0, caret: { offset: 1, prefersEnd: false, goalX: null } }, page: 0, serial: 1 }))
+      act(() => container.querySelector<HTMLElement>('[data-color-swatch-trigger]')?.click())
+      expect(document.body.innerHTML.toLowerCase()).toContain('1a5fb4')
    })
 
    it('offers Link over text, lit over linked text, never over a chip alone, and hides while the editor is open', () => {

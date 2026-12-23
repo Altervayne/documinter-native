@@ -12,10 +12,11 @@
 import { createContext, startTransition, useContext, useDeferredValue, useEffect, useInsertionEffect, useState } from 'react'
 import type { ReactNode } from 'react'
 import { densityOf } from '../lib/typst/model/density'
+import { shownStyles } from '../lib/typst/styles/accent'
 import type { CatalogDensity } from '../lib/typst/blockKinds'
 import type { ToastAction } from './ToastContext'
 import type { BindingTarget } from '../lib/typst/model/propertyBindings'
-import type { NodeId, OperationResult, SampleId, TrackSize, TypstDocument, TypstStyles } from '../lib/typst/model/types'
+import type { NodeId, OperationResult, PressLayer, SampleId, TrackSize, TypstDocument, TypstStyles } from '../lib/typst/model/types'
 import type { HeldMarkShape } from '../lib/typst/heldMarks'
 import type { QuarantineFact } from '../lib/typst/blockDiagnostics'
 import type { CanvasZoom } from '../lib/typst/canvasZoom'
@@ -318,8 +319,9 @@ export interface TypstEditingActions extends TypstEditingCommands {
 const TypstEditingActionsContext = createContext<TypstEditingActions | null>(null)
 const TypstDocumentContext = createContext<TypstDocument | null>(null)
 const TypstTabStateContext = createContext<TypstTabState | null>(null)
-// What the Styles panel reads of the document: an edit of the content keeps both as they are.
+// What the Styles panel reads of the document: an edit of the content keeps each as it is.
 const TypstStylesContext = createContext<TypstStyles | null>(null)
+const TypstPressContext = createContext<PressLayer | undefined>(undefined)
 const TypstDensityContext = createContext<CatalogDensity>('standard')
 
 /** The stable commands over a seam that changes with each render: each one calls the same command of the seam last
@@ -447,9 +449,11 @@ export function TypstEditingProvider({ value, children }: { value: TypstEditing;
       <TypstEditingActionsContext.Provider value={seam.actions}>
          <TypstDocumentContext.Provider value={value.document}>
             <TypstStylesContext.Provider value={value.document.styles}>
-               <TypstDensityContext.Provider value={shownTabState.density}>
-                  <TypstTabStateContext.Provider value={shownTabState}>{children}</TypstTabStateContext.Provider>
-               </TypstDensityContext.Provider>
+               <TypstPressContext.Provider value={value.document.press}>
+                  <TypstDensityContext.Provider value={shownTabState.density}>
+                     <TypstTabStateContext.Provider value={shownTabState}>{children}</TypstTabStateContext.Provider>
+                  </TypstDensityContext.Provider>
+               </TypstPressContext.Provider>
             </TypstStylesContext.Provider>
          </TypstDocumentContext.Provider>
       </TypstEditingActionsContext.Provider>
@@ -506,6 +510,17 @@ export function useTypstStyles(): TypstStyles {
    const styles = useContext(TypstStylesContext)
    if (styles === null) throw new Error('useTypstStyles is read outside a Typst document')
    return styles
+}
+
+/** The active document's data layer alone: its reader renders when a field or a sample changes, never for an edit of the
+ *  content. Undefined for a document without data. */
+export function useTypstPress(): PressLayer | undefined {
+   return useContext(TypstPressContext)
+}
+
+/** The active document's styles as the page prints them: an accent read from the data shows the active sample's. */
+export function useTypstShownStyles(): TypstStyles {
+   return shownStyles(useTypstStyles(), useTypstPress())
 }
 
 /** The active document's density level alone. */

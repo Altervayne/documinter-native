@@ -20,6 +20,7 @@ import { TypstInspectorField } from '../../molecules/TypstInspectorField'
 
 // -- Type Imports --
 import type { ResolvedField, StyleSource } from '../../lib/typst/styles/resolve'
+import type { FieldBinding } from '../../molecules/TypstInspectorField'
 import type { EditedField } from './styleEdits'
 
 export function SourceTag({ source, followedName }: { source: StyleSource; followedName?: string }) {
@@ -42,21 +43,29 @@ interface StyleFieldProps<Value> {
    namesSource?: boolean
    /** Says at the end of the label row that a value set here is one object's own. */
    setTag?:   string
+   /** The value can be read from the data, the control then holding its fallback: read, only a tagged field is marked as
+    *  set, whether its fallback is or not. */
+   binding?:  FieldBinding
+   /** No arrow back beside the fallback of a value read from the data. */
+   keepsFallback?: boolean
    children:  ReactNode
 }
 
-export function StyleField<Value>({ label, field, valueText, namesSource, setTag, children }: StyleFieldProps<Value>) {
+export function StyleField<Value>({ label, field, valueText, namesSource, setTag, binding, keepsFallback, children }: StyleFieldProps<Value>) {
    const { t } = useLang()
    const isSet = field.shown.source === 'set'
+   const isBound = binding !== undefined && binding.chip !== null
+   const isMarked = isBound ? setTag !== undefined : isSet
    const resetTo = `${valueText(field.follows.value)}, ${field.followedName ?? sourceName(t, field.follows.source)}`
    return (
       <div className="style-field" data-style-field={field.name} data-follows={isSet ? undefined : ''}>
          <TypstInspectorField
             label={label}
-            isMarked={isSet}
-            reset={isSet ? { to: resetTo, onReset: field.reset } : null}
-            ownTag={isSet ? setTag : undefined}
+            isMarked={isMarked}
+            reset={isSet && !(isBound && keepsFallback === true) ? { to: resetTo, onReset: field.reset } : null}
+            ownTag={isMarked ? setTag : undefined}
             trailing={isSet || namesSource === true ? undefined : <SourceTag source={field.shown.source} followedName={field.followedName} />}
+            binding={binding}
          >
             {children}
          </TypstInspectorField>

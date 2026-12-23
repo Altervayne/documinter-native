@@ -144,13 +144,30 @@ export interface DataSample {
 // ==== Bindings ====
 
 /** The properties of a leaf a value from the data can set, each by the path it reads: an image leaf's image, a
- *  callout's color, a table's line color. The stored value beside it (the asset, `calloutColor`, each line's own
- *  color) prints when the data gives nothing usable, and comes back as it was when the binding is cleared. Never
- *  stored empty. */
+ *  callout's color, a table's line color, a text leaf's text color. The stored value beside it (the asset,
+ *  `calloutColor`, each line's own color, `color`) prints when the data gives nothing usable, and comes back as it was
+ *  when the binding is cleared. Never stored empty. */
 export interface LeafFrom {
    image?:        DataPath
    calloutColor?: DataPath
    lineColor?:    DataPath
+   color?:        DataPath
+}
+
+/** The property of a title a value from the data can set: its text color. */
+export interface TitleFrom {
+   color?: DataPath
+}
+
+/** The property of a repeated row range a value from the data can set: its rows' text color, read per item. The
+ *  range's own `color` prints where an item gives nothing usable. */
+export interface RowFrom {
+   color?: DataPath
+}
+
+/** The style a value from the data can set: the document's accent. */
+export interface StylesFrom {
+   accent?: DataPath
 }
 
 /** The properties of a placed item's frame a value from the data can set: its fill and its border's color. */
@@ -178,6 +195,10 @@ export interface TableRowBinding {
     *  of `rules`, before the items are numbered; an item either one leaves out prints no row, its sub-lines with it in
     *  a tree. Goes with the repeat. */
    filter?:   Visibility
+   /** A repeated range only: the text color of its rows, over the table's style. Goes with the repeat. */
+   color?:    StyleColor
+   /** A repeated range only: what its rows read from the data, `color` the fallback. Goes with the repeat. */
+   from?:     RowFrom
    /** A tree: the recursive field directly under the repeated array whose items print below their parent, at every
     *  depth, stored as the child array's canonical path ('lines[].sub_lines'). The tree keys below need it. */
    nested?:       DataPath
@@ -352,6 +373,8 @@ export interface TypstStyles {
    base:              'documint' | 'plain'
    /** `#rrggbb`. Absent = the app's accent. */
    accent?:           string
+   /** The accent read from the data, `accent` the fallback. */
+   from?:             StylesFrom
    text?:             BodyLook
    named?:            NamedLooks
    /** 'documint-sections' numbers level-1 headings only ("1. Title"), the Documint section numbering; 'all' numbers
@@ -493,7 +516,8 @@ export type LeafBlock = Omit<Block, 'type' | 'left' | 'right' | 'ratio' | 'src' 
    fit?:          ImageFit
    /** Text leaves only (a paragraph, a heading, a callout, a quote): the leaf is a fill-in slot. */
    slot?:         SlotSetting
-   /** Properties read from the data: `image` on an image, `calloutColor` on a callout, `lineColor` on a table. */
+   /** Properties read from the data: `image` on an image, `calloutColor` on a callout, `lineColor` on a table, `color`
+    *  on a text leaf. */
    from?:         LeafFrom
 }
 
@@ -775,6 +799,8 @@ export interface TitleNode extends Ruled, Ranged {
    spaceBelowPt?: number
    keepWithNext?: true
    keepTogether?: true
+   /** The text color read from the data, `color` the fallback. */
+   from?:         TitleFrom
 }
 
 export type FlowNode =

@@ -54,9 +54,10 @@ export function typstPropertyUndoKind(nodeId: NodeId, property: string): string 
    return `typst-prop:${nodeId}:${property}`
 }
 
-/** Binding a property to the data or clearing its binding: one step each. A grid cell's names its cell. */
-export function typstBindingUndoKind(nodeId: NodeId, property: string, cellId?: NodeId): string {
-   return typstPropertyUndoKind(nodeId, cellId === undefined ? `from:${property}` : `from:${cellId}:${property}`)
+/** Binding a property to the data or clearing its binding: one step each. A grid cell's names its cell, a repeated
+ *  table row's its range's first row. */
+export function typstBindingUndoKind(nodeId: NodeId, property: string, holder?: NodeId | number): string {
+   return typstPropertyUndoKind(nodeId, holder === undefined ? `from:${property}` : `from:${holder}:${property}`)
 }
 
 /** A placed item's frame moved, resized or rotated. A released drag records without coalescing, so two drags

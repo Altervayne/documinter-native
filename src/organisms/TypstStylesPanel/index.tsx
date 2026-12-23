@@ -1,7 +1,7 @@
 /*
  * The Styles dock panel of a Typst document: its accent and the look of its body, title, headings and quotes, one card
- * each, one open at a time. It reads the styles and the density level alone, so typing on the page never renders it. A
- * card asked for from elsewhere (typstShell) opens here.
+ * each, one open at a time. It reads the styles, the data and the density level alone, so typing on the page never
+ * renders it. A card asked for from elsewhere (typstShell) opens here.
  */
 
 // -- React Imports --
@@ -32,8 +32,8 @@ export function TypstStylesPanel() {
    // Edit beside a block's style asks for its card, which this panel may only open once it is shown.
    const shell = useTypstShell()
    const requested = shell?.styleCardRequest ?? null
-   const openRequested = useEffectEvent((styleId: StyleCardId) => {
-      setOpenCard(styleId)
+   const openRequested = useEffectEvent((cardId: 'accent' | StyleCardId) => {
+      setOpenCard(cardId)
       shell?.takeStyleCard()
    })
    useEffect(() => {

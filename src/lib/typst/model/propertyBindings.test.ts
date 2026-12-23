@@ -168,7 +168,7 @@ describe('property bindings', () => {
       const parse = (flow: unknown[], version = 2) => parseTypstDocument({ ...payload, version, flow })
       expect(parse([...payload.flow, { ...paragraph, from: { calloutColor: 'sheet.accent' } }]).status).toBe('malformed')
       expect(parse([...payload.flow, { ...paragraph, type: 'callout', from: {} }]).status).toBe('malformed')
-      expect(parse([...payload.flow, { ...paragraph, type: 'callout', from: { color: 'sheet.accent' } }]).status).toBe('malformed')
+      expect(parse([...payload.flow, { ...paragraph, type: 'callout', from: { fill: 'sheet.accent' } }]).status).toBe('malformed')
       expect(parse([...payload.flow, { ...paragraph, type: 'callout', from: { calloutColor: 'not a path' } }]).status).toBe('malformed')
       expect(parse([...payload.flow, { ...paragraph, type: 'callout', from: { calloutColor: 'sheet.accent' } }]).status).toBe('ok')
       const plain = { styles: { base: 'plain' }, masters: payload.masters, assets: {} }

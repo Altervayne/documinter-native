@@ -11,6 +11,7 @@ import { setDensity } from '../../lib/typst/model/density'
 import { flowDocument } from '../../lib/typst/emitTestDocuments'
 import { documentPreamble } from '../../lib/typst/styles/emitStyles'
 import { resolveColors } from '../../lib/typst/documintStyle'
+import { buildTextColorsDocument } from '../../lib/typst/pressGate/textColorsDocument'
 import { resolvedStyle } from '../../lib/typst/styles/resolve'
 import type { CatalogDensity } from '../../lib/typst/blockKinds'
 import type { OperationResult, TypstDocument, TypstStyles } from '../../lib/typst/model/types'
@@ -51,6 +52,12 @@ function Harness() {
 function render(styles: TypstStyles, density: CatalogDensity = 'standard', lang: 'en' | 'fr' = 'en'): void {
    scene.document = setDensity({ ...flowDocument([]), styles }, density).document
    act(() => root.render(createElement(LangProvider, { lang, setLang: () => {}, children: createElement(Harness) })))
+}
+
+function renderDocument(document: TypstDocument): void {
+   scene.document = document
+   act(() => root.render(createElement('div')))
+   act(() => root.render(createElement(LangProvider, { lang: 'en', setLang: () => {}, children: createElement(Harness) })))
 }
 
 function find<Found extends HTMLElement = HTMLElement>(selector: string, inside: ParentNode = container): Found {
@@ -284,6 +291,50 @@ describe('a color', () => {
       open('accent')
       openPicker()
       expect(document.querySelector('[data-style-accent-choice]')).toBeNull()
+   })
+})
+
+describe('the accent read from the data', () => {
+   const warning = (): string | undefined => container.querySelector('[data-bound-unusable]')?.textContent ?? undefined
+   const sampleColor = (cardId: string): string => find('.style-paper > span', row(cardId)).style.color
+
+   it('is offered once the document has fields, one step to bind and one to stop, the stored accent kept', () => {
+      render({ base: 'plain', accent: '#33691e' })
+      open('accent')
+      expect(container.querySelector('[data-field-data]')).toBeNull()
+      const { from: _from, ...styles } = buildTextColorsDocument().styles
+      renderDocument({ ...buildTextColorsDocument(), styles })
+      open('accent')
+      click(find('[data-field-data]', field('accent')))
+      const option = Array.from(document.body.querySelectorAll<HTMLElement>('[role="listbox"] button')).find(button => button.textContent?.includes('sheet.accent'))
+      click(option!)
+      expect(commits.map(commit => commit.options)).toEqual([{ coalesce: false }])
+      expect(scene.document.styles).toEqual({ ...styles, from: { accent: 'sheet.accent' } })
+      click(find('[data-bound-clear]'))
+      expect(commits).toHaveLength(2)
+      expect(scene.document.styles).toEqual(styles)
+   })
+
+   it('shows the sample\'s on its row and in every sample line that follows it, the stored one as the fallback', () => {
+      renderDocument(buildTextColorsDocument())
+      expect(row('accent').textContent).toContain('#b3261e')
+      expect(row('accent').querySelector('[data-style-bound]')).not.toBeNull()
+      expect(row('accent').querySelector('[data-set-dot]')).toBeNull()
+      expect(sampleColor('h1')).toBe('rgb(179, 38, 30)')
+      open('accent')
+      expect(find('[data-bound-value]').textContent).toBe('In this sample: #b3261e')
+      expect(find('[data-fallback]').textContent).toContain('Fallback accent')
+      expect(find('[data-fallback]').textContent).toContain('#33691e')
+      expect(container.querySelector('[data-field-reset]')).toBeNull()
+      expect(warning()).toBeUndefined()
+   })
+
+   it('shows the fallback and quotes the value where the sample gives no color', () => {
+      renderDocument(buildTextColorsDocument('unusable'))
+      expect(row('accent').textContent).toContain('#33691e')
+      expect(sampleColor('h1')).toBe('rgb(51, 105, 30)')
+      open('accent')
+      expect(warning()).toBe('"#000") + panic("read" is not a hex color. The fallback prints.')
    })
 })
 

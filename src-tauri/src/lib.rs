@@ -105,6 +105,10 @@ mod typst_heading_tests;
 #[cfg(test)]
 mod typst_styles_tests;
 
+// Text colors read from the data: each word prints in the color the panels name, in every exported form.
+#[cfg(test)]
+mod typst_text_colors_tests;
+
 // Shape items on a page template: native shapes at their frames, their stroke parts and opacity, their paint order.
 #[cfg(test)]
 mod typst_shapes_tests;

@@ -115,8 +115,8 @@ describe('a patched preview bundle', () => {
       expect(outcome.patched).toBeGreaterThan(outcome.whole * 10)
    }, 60000)
 
-   it('is the whole emit for every edit swept through a document its styles look after', () => {
-      const outcome = sweepFixture('styled', 12)
+   it.each(['styled', 'styled-data'] as const)('is the whole emit for every edit swept through the %s chapter', name => {
+      const outcome = sweepFixture(name, 20)
       expect(outcome.patched).toBeGreaterThan(outcome.whole * 10)
    }, 60000)
 
