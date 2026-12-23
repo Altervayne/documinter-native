@@ -43,6 +43,7 @@ describe('the preview emit after one keystroke', () => {
          'memoir-100':          keystrokeEmits('memoir-100', true),
          'styled':              keystrokeEmits('styled', true),
          'styled-data':         keystrokeEmits('styled-data', true),
+         'styled-own':          keystrokeEmits('styled-own', true),
          'memoir-20 uncached':  keystrokeEmits('memoir-20', false),
          'memoir-100 uncached': keystrokeEmits('memoir-100', false),
       }
@@ -50,5 +51,6 @@ describe('the preview emit after one keystroke', () => {
       expect(report['memoir-100'].p50).toBeLessThan(500)
       expect(report.styled.p50).toBeLessThan(500)
       expect(report['styled-data'].p50).toBeLessThan(500)
+      expect(report['styled-own'].p50).toBeLessThan(500)
    }, 60000)
 })

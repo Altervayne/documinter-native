@@ -367,6 +367,14 @@ export type NamedLooks = { title?: TextLook; quote?: TextLook } & Partial<Record
 
 export type NamedStyleId = keyof NamedLooks
 
+/** A paragraph style the author made: what it sets over Body, an empty look for one setting nothing yet. */
+export interface CustomStyle {
+   id:   string
+   /** Trimmed, and unique in the document with accents and letter case ignored. */
+   name: string
+   look: TextLook
+}
+
 export interface TypstStyles {
    /** 'documint' = the Documint look (Inter, the top accent bar, heading rules, callout palette), which a
     *  promoted document keeps. 'plain' = stock Typst defaults, for a document started as Typst. */
@@ -377,6 +385,8 @@ export interface TypstStyles {
    from?:             StylesFrom
    text?:             BodyLook
    named?:            NamedLooks
+   /** The author's paragraph styles, in list order. Never empty. */
+   custom?:           CustomStyle[]
    /** 'documint-sections' numbers level-1 headings only ("1. Title"), the Documint section numbering; 'all' numbers
     *  every level ("1", "1.1", "1.1.1"). */
    headingNumbering?: 'none' | 'documint-sections' | 'all'
@@ -532,6 +542,8 @@ export type LeafBlock = Omit<Block, 'type' | 'left' | 'right' | 'ratio' | 'src' 
    fit?:          ImageFit
    /** Text leaves only (a paragraph, a heading, a callout, a quote): the leaf is a fill-in slot. */
    slot?:         SlotSetting
+   /** A paragraph only: the custom style it prints in, over Body. */
+   styleId?:      string
    /** Properties read from the data: `image` on an image, `calloutColor` on a callout, `lineColor` on a table, `color`
     *  on a text leaf. */
    from?:         LeafFrom

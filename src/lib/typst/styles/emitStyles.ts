@@ -65,7 +65,7 @@ const LINE_INSET = 'bottom: 0.45em'
 const COUNTER = '#if it.numbering != none [#counter(heading).display(it.numbering) ]'
 
 /** The `text` arguments of the fields a look sets, but its size, weight and color where `fixed` already names them. */
-function setTextArguments(look: ResolvedLook, fixed: { size?: string; weight?: string; fill?: string } = {}): string[] {
+export function setTextArguments(look: ResolvedLook, fixed: { size?: string; weight?: string; fill?: string } = {}): string[] {
    const size = look.sizePt.source === 'set' ? `${look.sizePt.value}pt` : fixed.size
    const weight = look.weight.source === 'set' ? String(WEIGHT_VALUES[look.weight.value]) : fixed.weight
    const fill = look.color.source === 'set' ? styleColorSource(look.color.value) : fixed.fill
@@ -109,9 +109,9 @@ function documintHeadingRule(styles: TypstStyles, styleId: HeadingStyleId, level
    return `#show heading.where(level: ${level}): it => [#v(${above}, weak: true)#block${block.length === 0 ? '' : `(${block.join(', ')})`}[#text(${text.join(', ')})[${number}${body}]]#v(${below}, weak: true)]`
 }
 
-/** The `block` arguments of the space around a stock heading or quote. Stock spacing is in em of the element's own
+/** The `block` arguments of the space around a stock heading, a quote or a styled paragraph. Stock spacing is in em of the element's own
  *  size, so setting the size also writes both sides, which would otherwise move with it. */
-function stockSpace(look: ResolvedLook): string[] {
+export function stockSpace(look: ResolvedLook): string[] {
    const sized = look.sizePt.source === 'set'
    return [
       ...(sized || look.spaceAbovePt.source === 'set' ? [`above: ${look.spaceAbovePt.value}pt`] : []),
@@ -269,11 +269,13 @@ export function styleRuleSource(styles: TypstStyles, styleId: 'body' | NamedStyl
 }
 
 /** What the nodes of the flow read of the styles, for the emit cache: a change to anything else leaves every node's
- *  source as it was. The colors' theme is the caller's to add. */
-export function flowStyleKey(styles: TypstStyles, colors: DocumintColors): string {
+ *  source as it was. A paragraph writes its style's function name, and the space it sets when a block goes around it.
+ *  The colors' theme is the caller's to add. */
+export function flowStyleKey(styles: TypstStyles, colors: DocumintColors, functions: ReadonlyMap<string, string>): string {
    const spaces = ['h2', 'h3', 'h4', 'quote', 'p'] as const
    return JSON.stringify([
       titleWrapper(styles, colors, '').open, styles.text?.justify === true,
       ...spaces.map(type => [styleSpaceOf(styles, type), keptSpaceOf(styles, type)]),
+      ...(styles.custom ?? []).map(({ id, look }) => [id, functions.get(id), look.spaceAbovePt, look.spaceBelowPt]),
    ])
 }

@@ -9,10 +9,11 @@
 
 // -- Utils Imports --
 import { BODY_TEXT_SIZE_PT, resolveColors, type DocumintColors } from '../documintStyle'
+import { customStyleOf } from '../model/customStyles'
 import { FONT_FACES, lineSpacingMultiple, nearestWeight, type StyleFont, type StyleWeight } from './fontFaces'
 
 // -- Type Imports --
-import type { HeadingLook, HeadingStyleId, LeafAlign, LeafType, NamedStyleId, StyleColor, TitleNode, TypstDocument, TypstStyles } from '../model/types'
+import type { HeadingLook, HeadingStyleId, LeafAlign, LeafBlock, LeafType, NamedStyleId, StyleColor, TextLook, TitleNode, TypstDocument, TypstStyles } from '../model/types'
 
 // #########
 // # TYPES #
@@ -49,9 +50,13 @@ export interface ResolvedLook {
    capitals:     ResolvedField<boolean>
 }
 
-export type StyleCardId = 'body' | NamedStyleId
+/** A custom style among the styles, its id after the prefix. */
+export type CustomCardId = `custom:${string}`
 
-/** What a text block or a title prints with where it sets nothing of its own, and where that comes from. */
+export type StyleCardId = 'body' | NamedStyleId | CustomCardId
+
+/** What a text block or a title prints with where it sets nothing of its own, and where that comes from: a value
+ *  whose source is 'default' beside a style is the style's. */
 export interface ResolvedBlock {
    styleId:      StyleCardId
    color:        ResolvedField<StyleColor>
@@ -63,7 +68,7 @@ export interface ResolvedBlock {
 }
 
 /** The fields of a leaf or a title its own look is read from. */
-export type OwnLook = Pick<TitleNode, 'color' | 'align' | 'spaceAbovePt' | 'spaceBelowPt' | 'keepWithNext' | 'keepTogether'>
+export type OwnLook = Pick<TitleNode, 'color' | 'align' | 'spaceAbovePt' | 'spaceBelowPt' | 'keepWithNext' | 'keepTogether'> & Pick<LeafBlock, 'styleId'>
 
 /** A named style's look in one base: lengths in em of Body's size, an absent field following Body. */
 interface BaseLook {
@@ -71,9 +76,9 @@ interface BaseLook {
    weight?:    StyleWeight
    italic?:    boolean
    color?:     StyleColor
-   /** Absent = the space between paragraphs. */
+   /** Either absent = the space between paragraphs. */
    above?:     number
-   below:      number
+   below?:     number
    lineBelow?: boolean
    sideBar?:   boolean
    capitals?:  boolean
@@ -83,11 +88,16 @@ interface BaseLook {
 // # BASE LOOK #
 // #############
 
+const CUSTOM_PREFIX = 'custom:'
+
 /** The gap Typst leaves between paragraphs when a document sets none, in em. */
 const PARAGRAPH_SPACING_EM = 1.2
 
 /** The heading style of each leaf type that is a heading. */
 const HEADING_STYLE_OF: Readonly<Record<string, HeadingStyleId>> = { h2: 'h1', h3: 'h2', h4: 'h3' }
+
+/** A custom style's: nothing of its own, all of it Body's. */
+const PARAGRAPH_LOOK: BaseLook = { size: 1 }
 
 const PLAIN_LOOKS: Record<NamedStyleId, BaseLook> = {
    title: { size: 1.6, weight: 'bold', below: 0.8 },
@@ -113,6 +123,27 @@ function documintLooks(colors: DocumintColors): Record<NamedStyleId, BaseLook> {
 
 function rounded(points: number): number {
    return Math.round(points * 1000) / 1000
+}
+
+/** A look over its base in a document. */
+function resolvedLook(look: HeadingLook, base: BaseLook, body: ResolvedBody): ResolvedLook {
+   const size = body.sizePt.value
+   const font = field(look.font, body.font.value, 'body')
+   const weight = field(look.weight, base.weight ?? 'regular', base.weight === undefined ? 'body' : 'default')
+   const italic = field(look.italic, base.italic === true, base.italic === undefined ? 'body' : 'default')
+   const space = (em: number | undefined): number => (em === undefined ? body.paragraphSpacingPt.value : rounded(em * size))
+   return {
+      font,
+      sizePt:       field(look.sizePt, rounded(base.size * size), 'body'),
+      weight:       { ...weight, value: nearestWeight(font.value, weight.value) },
+      italic:       { ...italic, value: italic.value && FONT_FACES[font.value].hasItalic },
+      color:        field(look.color, base.color ?? body.color.value, base.color === undefined ? 'body' : 'default'),
+      spaceAbovePt: field(look.spaceAbovePt, space(base.above), 'body'),
+      spaceBelowPt: field(look.spaceBelowPt, space(base.below), 'body'),
+      lineBelow:    field(look.lineBelow, base.lineBelow === true, 'default'),
+      sideBar:      field<boolean>(look.sideBar, base.sideBar === true, 'default'),
+      capitals:     field<boolean>(look.capitals, base.capitals === true, 'default'),
+   }
 }
 
 function field<Value>(own: Value | undefined, inherited: Value, source: StyleSource): ResolvedField<Value> {
@@ -143,41 +174,43 @@ export function resolvedBody({ styles }: Pick<TypstDocument, 'styles'>, colors: 
 export function resolvedStyle({ styles }: Pick<TypstDocument, 'styles'>, styleId: NamedStyleId, colors: DocumintColors = resolveColors('light')): ResolvedLook {
    const body = resolvedBody({ styles }, colors)
    const base = styles.base === 'documint' ? documintLooks(colors)[styleId] : PLAIN_LOOKS[styleId]
-   const look: HeadingLook = styles.named?.[styleId] ?? {}
-   const size = body.sizePt.value
-   const font = field(look.font, body.font.value, 'body')
-   const weight = field(look.weight, base.weight ?? 'regular', base.weight === undefined ? 'body' : 'default')
-   const italic = field(look.italic, base.italic === true, base.italic === undefined ? 'body' : 'default')
-   return {
-      font,
-      sizePt:       field(look.sizePt, rounded(base.size * size), 'body'),
-      weight:       { ...weight, value: nearestWeight(font.value, weight.value) },
-      italic:       { ...italic, value: italic.value && FONT_FACES[font.value].hasItalic },
-      color:        field(look.color, base.color ?? body.color.value, base.color === undefined ? 'body' : 'default'),
-      spaceAbovePt: field(look.spaceAbovePt, base.above === undefined ? body.paragraphSpacingPt.value : rounded(base.above * size), 'body'),
-      spaceBelowPt: field(look.spaceBelowPt, rounded(base.below * size), 'body'),
-      lineBelow:    field(look.lineBelow, base.lineBelow === true, 'default'),
-      sideBar:      field<boolean>(look.sideBar, base.sideBar === true, 'default'),
-      capitals:     field<boolean>(look.capitals, base.capitals === true, 'default'),
-   }
+   return resolvedLook(styles.named?.[styleId] ?? {}, base, body)
+}
+
+/** A custom style's look as it prints, over Body. */
+export function resolvedCustomLook({ styles }: Pick<TypstDocument, 'styles'>, look: TextLook, colors: DocumintColors = resolveColors('light')): ResolvedLook {
+   return resolvedLook(look, PARAGRAPH_LOOK, resolvedBody({ styles }, colors))
+}
+
+export function isCustomCard(cardId: StyleCardId | 'accent'): cardId is CustomCardId {
+   return cardId.startsWith(CUSTOM_PREFIX)
+}
+
+export function customStyleIdOf(cardId: CustomCardId): string {
+   return cardId.slice(CUSTOM_PREFIX.length)
+}
+
+export function customCardId(styleId: string): CustomCardId {
+   return `${CUSTOM_PREFIX}${styleId}`
 }
 
 /** The style a leaf or a title takes its look from. */
-export function styleIdOf(type: LeafType | 'title'): StyleCardId {
+function styleIdOf(type: LeafType | 'title'): 'body' | NamedStyleId {
    if (type === 'title' || type === 'quote') return type
    return HEADING_STYLE_OF[type] ?? 'body'
 }
 
 /** The space a block written around a leaf to keep it on a page has to repeat, or the block's own default spacing
- *  replaces it: a heading's and a quote's resolved space, else the space between paragraphs where Body sets it. */
-export function keptSpaceOf(styles: TypstStyles | undefined, type: LeafType | 'title'): Pick<HeadingLook, 'spaceAbovePt' | 'spaceBelowPt'> {
+ *  replaces it: a heading's and a quote's resolved space, else what the paragraph's style (`custom`) sets, or the
+ *  space between paragraphs where Body sets it. */
+export function keptSpaceOf(styles: TypstStyles | undefined, type: LeafType | 'title', custom?: TextLook): Pick<HeadingLook, 'spaceAbovePt' | 'spaceBelowPt'> {
    const styleId = styleIdOf(type)
    if (styleId !== 'body') {
       const look = resolvedStyle({ styles: styles ?? { base: 'plain' } }, styleId)
       return { spaceAbovePt: look.spaceAbovePt.value, spaceBelowPt: look.spaceBelowPt.value }
    }
    const spacing = styles?.text?.paragraphSpacingPt
-   return { spaceAbovePt: spacing, spaceBelowPt: spacing }
+   return { spaceAbovePt: custom?.spaceAbovePt ?? spacing, spaceBelowPt: custom?.spaceBelowPt ?? spacing }
 }
 
 /** A text block or a title as it prints, its own fields over its style's. The containers' rules and the data are not
@@ -185,9 +218,11 @@ export function keptSpaceOf(styles: TypstStyles | undefined, type: LeafType | 't
 export function resolvedBlock(
    { styles }: Pick<TypstDocument, 'styles'>, type: LeafType | 'title', own: OwnLook, colors: DocumintColors = resolveColors('light'),
 ): ResolvedBlock {
-   const styleId = styleIdOf(type)
+   const named = styleIdOf(type)
+   const custom = type === 'p' ? customStyleOf(styles, own.styleId) : undefined
+   const styleId = custom === undefined ? named : customCardId(custom.id)
    const body = resolvedBody({ styles }, colors)
-   const look = styleId === 'body' ? null : resolvedStyle({ styles }, styleId, colors)
+   const look = custom !== undefined ? resolvedCustomLook({ styles }, custom.look, colors) : named === 'body' ? null : resolvedStyle({ styles }, named, colors)
    const source: StyleSource = styleId === 'body' ? 'body' : 'default'
    const isHeading = HEADING_STYLE_OF[type] !== undefined
    const isJustified = body.justify.value && !isHeading && type !== 'title'
@@ -204,8 +239,8 @@ export function resolvedBlock(
 
 /** The space a leaf's style sets around it, which a block written around the leaf has to repeat: only the leaf's own
  *  block reads the style. A side the style leaves unset takes the space between paragraphs there. */
-export function styleSpaceOf(styles: TypstStyles | undefined, leafType: string): Pick<HeadingLook, 'spaceAbovePt' | 'spaceBelowPt'> {
+export function styleSpaceOf(styles: TypstStyles | undefined, leafType: string, custom?: TextLook): Pick<HeadingLook, 'spaceAbovePt' | 'spaceBelowPt'> {
    const styleId: NamedStyleId | undefined = leafType === 'quote' ? 'quote' : HEADING_STYLE_OF[leafType]
-   const look = styleId === undefined ? undefined : styles?.named?.[styleId]
+   const look = styleId === undefined ? custom : styles?.named?.[styleId]
    return { spaceAbovePt: look?.spaceAbovePt, spaceBelowPt: look?.spaceBelowPt }
 }

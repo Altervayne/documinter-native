@@ -15,7 +15,7 @@ import type { PaneId } from '../types'
 import type { PanelId } from '../lib/dockLayout'
 import type { TypstDocumentMenuOptions } from '../lib/documentMenuEntries'
 import type { PageViewInput } from '../lib/typst/pageViewMenu'
-import type { StyleCardId } from '../lib/typst/styles/resolve'
+import type { CustomCardId, StyleCardId } from '../lib/typst/styles/resolve'
 
 /** View > Highlight data fields: whether the underlines show, and its toggle. */
 export interface HighlightDataFieldsToggle {
@@ -43,9 +43,19 @@ export interface TypstShell {
    takeCatalogSearch:      () => void
    /** Shows the Styles panel with one style's card, or the accent's, open. */
    requestStyleCard:       (cardId: StyleCardId | 'accent') => void
+   /** The same for a custom style just made, its name waiting to be typed. */
+   requestStyleName:       (cardId: CustomCardId) => void
    /** A card the Styles panel has not opened yet, as the search above. */
    styleCardRequest:       StyleCardId | 'accent' | null
+   /** The card asked for opens on its name. */
+   styleNameRequested:     boolean
    takeStyleCard:          () => void
+}
+
+/** The card open in the Styles panel, whose style the page outlines; null while none is, or the panel is away. */
+export interface TypstShownStyle {
+   shownStyle: StyleCardId | 'accent' | null
+   showStyle:  (cardId: StyleCardId | 'accent' | null) => void
 }
 
 export const TypstShellContext = createContext<TypstShell | null>(null)
@@ -54,6 +64,9 @@ export const TypstShellContext = createContext<TypstShell | null>(null)
 // renders only when they change.
 export const TypstShellMenusContext = createContext<TypstShellMenus | null>(null)
 
+// Apart too, with a state of its own: opening a card renders no reader of the requests, so no page.
+export const TypstShownStyleContext = createContext<TypstShownStyle | null>(null)
+
 export function useTypstShell(): TypstShell | null {
    return useContext(TypstShellContext)
 }
@@ -61,4 +74,8 @@ export function useTypstShell(): TypstShell | null {
 /** The header menus the page background repeats, null on a Documint document or with no shell around. */
 export function useTypstShellMenus(): TypstShellMenus | null {
    return useContext(TypstShellMenusContext)
+}
+
+export function useTypstShownStyle(): TypstShownStyle | null {
+   return useContext(TypstShownStyleContext)
 }

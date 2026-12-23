@@ -5,7 +5,7 @@
  */
 
 // -- Type Imports --
-import type { AssetHash, DataField, FlowNode, NodeId, RegionKind, TypstAsset } from './types'
+import type { AssetHash, CustomStyle, DataField, FlowNode, NodeId, RegionKind, TypstAsset } from './types'
 
 /** The `format` key of the envelope. */
 export const TYPST_NODES_FORMAT = 'documinter.typst-nodes'
@@ -35,6 +35,8 @@ export interface TypstNodesPayload {
    fields:  DataField[]
    /** The names of the page templates any copied page break switches to, by the id the break holds. */
    masters: Record<NodeId, string>
+   /** The custom styles the copied paragraphs print in, by the id they hold. */
+   styles:  CustomStyle[]
 }
 
 export type TypstNodesParseResult =

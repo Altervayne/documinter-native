@@ -143,6 +143,7 @@ import { TypstTreeChrome } from '../molecules/TypstTreeChrome'
 import { TypstRepeatArrayMenu } from './TypstRepeatArrayMenu'
 import { TypstCaret } from '../molecules/TypstCaret'
 import { TypstPendingChip } from '../molecules/TypstPendingChip'
+import { TypstStyleOutlines } from '../molecules/TypstStyleOutlines'
 import { TypstTextSelection } from '../molecules/TypstTextSelection'
 import { TypstTextInput } from '../molecules/TypstTextInput'
 import { TypstFormatBar } from '../molecules/TypstFormatBar'
@@ -874,6 +875,7 @@ export function TypstCanvasEditor({
                   {...picker.handlers}
                >
                   <TypstTextInput store={text.store} field={text.field} inputRef={text.inputRef} canvasRef={scrollRef} documentKey={documentKey} echo={echo} takeText={format.takeText} />
+                  {!isDesktopOnly && <TypstStyleOutlines document={typst} regions={lastGoodResult?.clickMap ?? NO_REGIONS} hosts={textHosts} isFlowVeiled={mode === 'template'} />}
                   {editedField !== null && !isDesktopOnly && (
                      <>
                         <TypstTextSelection store={text.store} field={editedField} hosts={textHosts} />

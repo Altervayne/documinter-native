@@ -49,14 +49,15 @@ describe('pendingSplice', () => {
    })
 })
 
-// The styled chapter as the native suite walks it (typing-geometry/captured/): Body is justified by a style.
-describe('typing in a document its styles look after', () => {
-   const { fields } = JSON.parse(readTestsFile('typing-geometry/captured/styled.json')) as { fields: FieldGeometry[] }
+// The styled chapter as the native suite walks it (typing-geometry/captured/): Body is justified by a style,
+// and in the second its paragraphs print in styles of their own.
+describe.each(['styled', 'styled-own'] as const)('typing in the %s chapter', name => {
+   const { fields } = JSON.parse(readTestsFile(`typing-geometry/captured/${name}.json`)) as { fields: FieldGeometry[] }
 
    function plannedIn(nodeId: string, lineIndex: number): EchoPlan {
       const printing = fields.filter(field => field.node === nodeId)
          .map(field => ({ ...field, lines: field.lines.map(line => ({ ...line, runs: [{ x: 0, width: 1000, font: 3, size: 10, fill: '#374151' }] })) }))
-      const node = typingFixture('styled').document.flow.find(entry => entry.kind === 'block' && entry.id === nodeId)
+      const node = typingFixture(name).document.flow.find(entry => entry.kind === 'block' && entry.id === nodeId)
       if (node?.kind !== 'block') throw new Error(nodeId)
       const text = (node.richText ?? []).map(run => run.text).join('')
       const line = printing[0].lines.at(lineIndex)

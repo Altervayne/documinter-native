@@ -105,9 +105,17 @@ mod typst_heading_tests;
 #[cfg(test)]
 mod typst_styles_tests;
 
+// Paragraphs in a custom style: each prints what the style resolver says, and typing in an empty one moves nothing.
+#[cfg(test)]
+mod typst_paragraph_styles_tests;
+
 // Text colors read from the data: each word prints in the color the panels name, in every exported form.
 #[cfg(test)]
 mod typst_text_colors_tests;
+
+// The colors a page template names: each header is a file of its own and finds the ones the template module binds.
+#[cfg(test)]
+mod typst_page_template_colors_tests;
 
 // Dividers: every form, width and alignment, read back from the shapes on the page.
 #[cfg(test)]

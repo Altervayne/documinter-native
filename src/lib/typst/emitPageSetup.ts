@@ -20,8 +20,11 @@ import type { FlowEmitContext } from './emitNode'
 import { bandFitOf } from './bandFit'
 import { BODY_TEXT_SIZE_PT, pageGeometryArguments } from './documintStyle'
 import { typstStringLiteral } from './inlineTypst'
+import { customStyleIdsIn } from './model/customStyles'
+import { walkNodes } from './model/nodeIndex'
 import { pathSegmentOf, usesShrinkFit, writeFlowSequence } from './emitNode'
 import { PRESS_IMPORT } from './pressEmit'
+import { namesLineColor } from './tableLinesEmit'
 import { ACCENT_BAR, FLOW_ITEMS_BEHIND, FLOW_ITEMS_FRONT, TEMPLATE_IMPORT } from './templateModule'
 
 // #############
@@ -73,11 +76,27 @@ function onLayer(items: readonly PlacedNode[] | undefined, background: boolean):
    return items?.filter(item => (item.layer === 'background') === background)
 }
 
-/** The imports opening a master side file: the template module when a placed item in it shrinks its text, the
- *  data helpers in a document with a Press. */
+/** Whether a color set anywhere in `value` is the accent: a block's, a word's, a row's, a divider's or a rule's. */
+function holdsAccent(value: unknown): boolean {
+   if (typeof value !== 'object' || value === null) return false
+   return Object.entries(value).some(([key, held]) => (key === 'color' && held === 'accent') || holdsAccent(held))
+}
+
+/** Whether a list prints in a color only the template module binds. */
+function namesTemplateColor(nodes: readonly FlowNode[]): boolean {
+   let drawsLines = false
+   walkNodes(nodes, { kind: 'flow' }, [], 'flow', ({ node }) => {
+      if (node.kind === 'block' && node.type === 'table' && namesLineColor(node)) drawsLines = true
+   })
+   return drawsLines || holdsAccent(nodes)
+}
+
+/** The imports opening a master side file: the template module when a placed item in it shrinks its text, a
+ *  paragraph prints in a style or a color is one of the module's, the data helpers in a document with a Press. */
 function sideFileImports(nodes: readonly FlowNode[], context: FlowEmitContext): string {
+   const isStyled = [...customStyleIdsIn(nodes)].some(styleId => context.paragraphStyles?.has(styleId) === true)
    const imports = [
-      ...(usesShrinkFit(nodes) ? [TEMPLATE_IMPORT] : []),
+      ...(isStyled || usesShrinkFit(nodes) || namesTemplateColor(nodes) ? [TEMPLATE_IMPORT] : []),
       ...(context.press === undefined ? [] : [PRESS_IMPORT]),
    ]
    return imports.map(line => `${line}\n`).join('')

@@ -29,6 +29,8 @@ export interface SelectMenuOption<Value extends string> {
    value:     Value
    label:     string
    icon?:     ReactNode
+   /** Drawn in the list in place of the label (a sample of a text style); the label stays the option's name. */
+   labelContent?: ReactNode
    /** Shown but unselectable; keyboard navigation and type-ahead skip it. */
    disabled?: boolean
    /** The option's tooltip, for a short label that needs its full name. */
@@ -49,6 +51,8 @@ interface SelectMenuProps<Value extends string> {
    /** The trigger's field look, owned by the host so it matches the inputs around it. */
    className?:   string
    disabled?:    boolean
+   /** A glyph on the trigger whatever is chosen, in place of the chosen option's icon. */
+   triggerIcon?: ReactNode
 }
 
 // #############
@@ -95,7 +99,7 @@ function typeAheadIndex<Value extends string>(options: SelectMenuOption<Value>[]
 // #############
 
 export function SelectMenu<Value extends string>({
-   options, value, onChange, ariaLabel, placeholder, className, disabled,
+   options, value, onChange, ariaLabel, placeholder, className, disabled, triggerIcon,
 }: SelectMenuProps<Value>) {
    const [anchorRect, setAnchorRect]   = useState<DOMRect | null>(null)
    const [activeIndex, setActiveIndex] = useState(-1)
@@ -217,7 +221,7 @@ export function SelectMenu<Value extends string>({
             onClick={() => { if (isOpen) close(); else open(initialIndex()) }}
             onKeyDown={handleKeyDown}
          >
-            {selected?.icon && <span className="inline-flex shrink-0" aria-hidden="true">{selected.icon}</span>}
+            {(triggerIcon ?? selected?.icon) && <span className="inline-flex shrink-0" aria-hidden="true">{triggerIcon ?? selected?.icon}</span>}
             <span className={clsx('min-w-0 flex-1 truncate', !selected && 'text-muted')}>
                {selected ? selected.label : placeholder}
             </span>
@@ -333,8 +337,10 @@ function SelectMenuList<Value extends string>({
                   aria-selected={isSelected}
                   aria-disabled={option.disabled || undefined}
                   title={option.title}
+                  aria-label={option.labelContent === undefined ? undefined : option.label}
                   className={clsx(
-                     'flex items-center gap-2 px-3 py-1.5 text-xs transition-colors',
+                     'flex items-center text-xs transition-colors',
+                     option.labelContent === undefined ? 'gap-2 px-3 py-1.5' : 'gap-1.5 py-[3px] pl-[3px] pr-1.5',
                      option.separatorBefore === true && 'mt-1 border-t border-border',
                      option.disabled ? 'cursor-default opacity-30' : 'cursor-pointer',
                      selectedOptionClassName(isSelected, isActive && !option.disabled),
@@ -343,7 +349,7 @@ function SelectMenuList<Value extends string>({
                   onClick={() => { if (!option.disabled) onChoose(index) }}
                >
                   {option.icon && <span className="inline-flex shrink-0" aria-hidden="true">{option.icon}</span>}
-                  <span className="min-w-0 flex-1 truncate">{option.label}</span>
+                  {option.labelContent ?? <span className="min-w-0 flex-1 truncate">{option.label}</span>}
                   {option.trailing !== undefined && <span className="inline-flex shrink-0 text-muted" aria-hidden="true">{option.trailing}</span>}
                   {isSelected && <Check size={13} className="shrink-0 text-accent-text" aria-hidden="true" />}
                </li>

@@ -67,6 +67,7 @@ async function testDocuments(): Promise<{ name: string; document: TypstDocument 
       { name: 'memoir 20', document: typingFixture('memoir-20').document },
       { name: 'styled', document: typingFixture('styled').document },
       { name: 'styled-data', document: typingFixture('styled-data').document },
+      { name: 'styled-own', document: typingFixture('styled-own').document },
    ]
 }
 

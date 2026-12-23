@@ -7,10 +7,10 @@ import { useState } from 'react'
 import type { ReactNode } from 'react'
 
 // -- Context Imports --
-import { TypstShellContext, TypstShellMenusContext } from './typstShell'
+import { TypstShellContext, TypstShellMenusContext, TypstShownStyleContext } from './typstShell'
 
 // -- Type Imports --
-import type { TypstShell, TypstShellMenus } from './typstShell'
+import type { TypstShell, TypstShellMenus, TypstShownStyle } from './typstShell'
 import type { PanelId } from '../lib/dockLayout'
 import type { StyleCardId } from '../lib/typst/styles/resolve'
 
@@ -25,9 +25,15 @@ interface TypstShellProviderProps {
    children:    ReactNode
 }
 
+function ShownStyleProvider({ children }: { children: ReactNode }) {
+   const [shownStyle, showStyle] = useState<TypstShownStyle['shownStyle']>(null)
+   return <TypstShownStyleContext.Provider value={{ shownStyle, showStyle }}>{children}</TypstShownStyleContext.Provider>
+}
+
 export function TypstShellProvider({ revealPanel, menus = null, children }: TypstShellProviderProps) {
    const [catalogSearchRequested, setCatalogSearchRequested] = useState(false)
    const [styleCardRequest, setStyleCardRequest] = useState<StyleCardId | 'accent' | null>(null)
+   const [styleNameRequested, setStyleNameRequested] = useState(false)
    const shell: TypstShell = {
       revealPanel,
       requestCatalogSearch: () => {
@@ -39,13 +45,20 @@ export function TypstShellProvider({ revealPanel, menus = null, children }: Typs
       requestStyleCard: styleId => {
          revealPanel('styles')
          setStyleCardRequest(styleId)
+         setStyleNameRequested(false)
+      },
+      requestStyleName: styleId => {
+         revealPanel('styles')
+         setStyleCardRequest(styleId)
+         setStyleNameRequested(true)
       },
       styleCardRequest,
+      styleNameRequested,
       takeStyleCard: () => setStyleCardRequest(null),
    }
    return (
       <TypstShellContext.Provider value={shell}>
-         <TypstShellMenusContext.Provider value={menus}>{children}</TypstShellMenusContext.Provider>
+         <TypstShellMenusContext.Provider value={menus}><ShownStyleProvider>{children}</ShownStyleProvider></TypstShellMenusContext.Provider>
       </TypstShellContext.Provider>
    )
 }

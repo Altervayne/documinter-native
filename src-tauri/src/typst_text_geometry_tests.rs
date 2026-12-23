@@ -218,11 +218,12 @@ fn round_trips_every_boundary_of_the_twenty_page_memoir() {
 #[test]
 fn round_trips_every_boundary_of_a_document_its_styles_look_after() {
   assert_round_trips("styled");
+  assert_round_trips("styled-own");
 }
 
 #[test]
 fn round_trips_every_boundary_once_edited() {
-  for name in ["letter-edited", "tree-edited", "memoir-20-edited", "styled-edited"] {
+  for name in ["letter-edited", "tree-edited", "memoir-20-edited", "styled-edited", "styled-own-edited"] {
     assert_round_trips(name);
   }
 }
@@ -726,11 +727,11 @@ fn measures_the_eager_walk() {
 // # CAPTURED GEOMETRY
 // ####################
 // What the walk gives the fixtures, rounded to a hundredth of a point, for the frontend's caret lookups to be held to
-// (caretGeometry.test.ts): the letter, the tree, the styled chapter and the blanks whole, the memoir's first chapter (its first four pages). Written
+// (caretGeometry.test.ts): the letter, the tree, the styled chapters and the blanks whole, the memoir's first chapter (its first four pages). Written
 // with UPDATE_PRESS_GATE=1, held to the walk otherwise.
 
-const CAPTURED: [(&str, usize); 8] =
-  [("styled", usize::MAX), ("letter", usize::MAX), ("letter-edited", usize::MAX), ("tree", usize::MAX), ("tree-edited", usize::MAX), ("memoir-20", 4), ("memoir-20-edited", 4), ("blanks", usize::MAX)];
+const CAPTURED: [(&str, usize); 9] =
+  [("styled", usize::MAX), ("styled-own", usize::MAX), ("letter", usize::MAX), ("letter-edited", usize::MAX), ("tree", usize::MAX), ("tree-edited", usize::MAX), ("memoir-20", 4), ("memoir-20-edited", 4), ("blanks", usize::MAX)];
 
 fn rounded(value: f64) -> serde_json::Value {
   serde_json::json!((value * 100.0).round() / 100.0)

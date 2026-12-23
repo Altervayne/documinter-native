@@ -17,10 +17,15 @@ export const NAMED_STYLE_IDS = ['title', 'h1', 'h2', 'h3', 'quote'] as const sat
 export const STYLE_FONTS:   ReadonlySet<string> = new Set(Object.keys(FONT_FACES))
 export const STYLE_WEIGHTS: ReadonlySet<string> = new Set(Object.keys(WEIGHT_VALUES))
 
+/** The most custom styles a stored document holds, and the longest name of one. */
+export const MAX_CUSTOM_STYLES = 200
+export const MAX_STYLE_NAME_LENGTH = 80
+
 /** Under about 0.6 the gap between lines turns negative and they overlap. */
 export const MIN_LINE_SPACING = 0.7
 
-const TEXT_LOOK_FIELDS = ['font', 'sizePt', 'weight', 'italic', 'color', 'spaceAbovePt', 'spaceBelowPt'] as const satisfies readonly (keyof TextLook)[]
+/** The fields a custom style sets, and the ones every named style has. */
+export const TEXT_LOOK_FIELDS = ['font', 'sizePt', 'weight', 'italic', 'color', 'spaceAbovePt', 'spaceBelowPt'] as const satisfies readonly (keyof TextLook)[]
 
 /** The fields a named style prints in `base`: a heading's line, and the side bar and the capitals only where the
  *  Documint look draws them. */

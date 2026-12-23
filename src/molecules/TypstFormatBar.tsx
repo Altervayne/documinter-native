@@ -27,7 +27,7 @@ import { richTextOf } from '../lib/typst/model/textEdits'
 import { findNode } from '../lib/typst/model/nodeIndex'
 import { colorThroughout, hasMarkThroughout, isLinkableRange, linkInRange, type TextMark } from '../lib/typst/model/textMarks'
 import { documentAccent, shownStyles, STYLE_SWATCHES, styleColorHex } from '../lib/typst/styles/accent'
-import { resolvedBlock, styleIdOf } from '../lib/typst/styles/resolve'
+import { resolvedBlock } from '../lib/typst/styles/resolve'
 import { styleName } from '../lib/typst/styles/styleName'
 import { boundTextColor } from '../lib/typst/press/boundValue'
 import { shortcutText } from '../lib/shortcuts/shortcutText'
@@ -74,7 +74,8 @@ function blockColorOf(document: TypstDocument, nodeId: string, copy: CopyTrail |
    const own = node?.kind === 'block' || node?.kind === 'title' ? node : null
    const type = own?.kind === 'title' ? 'title' : own?.type ?? 'p'
    const fromData = own === null ? null : boundTextColor(document, own, copy)
-   return { color: fromData ?? resolvedBlock(document, type, own ?? {}).color.value, style: styleName(t, styleIdOf(type)) }
+   const resolved = resolvedBlock(document, type, own ?? {})
+   return { color: fromData ?? resolved.color.value, style: styleName(t, resolved.styleId, document.styles) }
 }
 
 // #########

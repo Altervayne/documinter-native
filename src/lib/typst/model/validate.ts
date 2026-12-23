@@ -5,7 +5,7 @@
  * the emitter prints it as a missing image. Structural faults are the parser's to refuse. A page break opening
  * the main flow is dropped (page one would be blank). A placed node keeps only the fields its place allows: a
  * flow item loses its alignment, and a lock outside the page templates is dropped. A guide naming a guide category
- * the document does not hold moves to Uncategorized.
+ * the document does not hold moves to Uncategorized, and a paragraph naming a style it does not hold prints in Body.
  *
  * Repeats keep their placement (repeatPlacement.ts): a Repeat in page template content or inside another
  * template is unwrapped, its template taking its place; a table row range or a grid row inside a template stops
@@ -37,6 +37,7 @@ import { isChipPath } from './pressScope'
 import { canGridRepeat, canHoldRepeat, holdsTemplate, templateMayHold } from './repeatPlacement'
 import { referencedRanges } from './ruleSites'
 import { canonicalEdges, isEdgeOnTable } from './tableLines'
+import { mapEveryNode } from './treeUpdate'
 import { hasTreeKeys, isTreePath, withoutRepeat, withoutTree } from './treeBinding'
 
 // -- Type Imports --
@@ -50,6 +51,7 @@ import type {
 export type ValidationNotice =
    | { kind: 'duplicateIdReplaced'; id: NodeId; replacement: NodeId }
    | { kind: 'breakMasterCleared'; nodeId: NodeId; master: NodeId }
+   | { kind: 'paragraphStyleCleared'; nodeId: NodeId; styleId: string }
    | { kind: 'missingAsset'; nodeId: NodeId; asset: AssetHash }
    /** A sample image whose bytes the document does not hold: it is kept, and exports and prints nothing. */
    | { kind: 'missingSampleImage'; path: string; asset: AssetHash }
@@ -531,6 +533,20 @@ function repairGuideCategories(document: TypstDocument, notices: ValidationNotic
    return { ...document, masters }
 }
 
+// ####################
+// # PARAGRAPH STYLES #
+// ####################
+
+function repairParagraphStyles(document: TypstDocument, notices: ValidationNotice[]): TypstDocument {
+   const styleIds = new Set((document.styles.custom ?? []).map(style => style.id))
+   return mapEveryNode(document, node => {
+      if (node.kind !== 'block' || node.styleId === undefined || styleIds.has(node.styleId)) return node
+      notices.push({ kind: 'paragraphStyleCleared', nodeId: node.id, styleId: node.styleId })
+      const { styleId: _dangling, ...rest } = node
+      return rest
+   })
+}
+
 // ##########
 // # REPAIR #
 // ##########
@@ -539,6 +555,7 @@ export function validateTypstDocument(document: TypstDocument, newId: () => Node
    const notices: ValidationNotice[] = []
    let next = hasDuplicateIds(document) ? replaceDuplicateIds(document, newId, notices) : document
    next = repairGuideCategories(next, notices)
+   next = repairParagraphStyles(next, notices)
    if (next.density !== undefined && next.density !== 'focused' && next.density !== 'pro') {
       const { density: _unknown, ...withoutDensity } = next
       next = withoutDensity

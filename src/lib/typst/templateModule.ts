@@ -1,5 +1,5 @@
 /*
- * The template module of a Typst document: the accent binding, the table line colors, and the helpers the page
+ * The template module of a Typst document: the accent binding, the table line colors, the paragraph styles, and the helpers the page
  * template and the flow call (the accent bar, the shrink-to-fit frame of a slot, the marker a flow item leaves at
  * its anchor and the page layer drawing it). The project layout writes it to its
  * own file, which the main source and every master side file import: an included file never sees the main source's
@@ -93,14 +93,16 @@ export interface TemplateUses {
    shrinkFit:  boolean
    flowItems:  boolean
    tableLines: { text: string; pageFill: string } | null
+   /** The functions of the paragraph styles in use (styles/paragraphStyles.ts). */
+   paragraphStyles: readonly string[]
 }
 
 // ##############
 // # PUBLIC API #
 // ##############
 
-/** The template module's lines: the binding of `accent` (a Typst color) first, the table line colors, then each helper
- *  the document uses. */
+/** The template module's lines: the binding of `accent` (a Typst color) first, the table line colors, the paragraph styles, then
+ *  each helper the document uses. */
 export function templateModuleLines(accent: string, uses: TemplateUses): string[] {
    const lines = uses.tableLines
    return [
@@ -109,6 +111,7 @@ export function templateModuleLines(accent: string, uses: TemplateUses): string[
          `#let ${TABLE_RULE} = color.mix((${styleColorSource(lines.text)}, 20%), (${typstRgb(lines.pageFill)}, 80%), space: rgb)`,
          `#let ${TABLE_INK} = ${styleColorSource(lines.text)}`,
       ]),
+      ...uses.paragraphStyles,
       ...(uses.accentBar ? [ACCENT_BAR_BINDING] : []),
       ...(uses.shrinkFit ? [SHRINK_FIT_BINDING] : []),
       ...(uses.flowItems ? [FLOW_ITEM_BINDINGS] : []),

@@ -9,6 +9,7 @@
 import type { RuleTarget } from './ruleSites'
 import type { TextFieldRef } from './textEdits'
 import type { NamedStyleField } from './styleFields'
+import type { CustomCardId } from '../styles/resolve'
 import type { BodyLook, DataPath, NamedStyleId, NodeId, SampleId } from './types'
 
 export const TYPST_STRUCTURE_UNDO_KIND = 'typst-structure'
@@ -22,13 +23,16 @@ export const TYPST_ACCENT_UNDO_KIND = 'typst-style:accent'
 /** Choosing which headings are numbered. */
 export const TYPST_HEADING_NUMBERING_UNDO_KIND = 'typst-style:numbering'
 
+/** Making, renaming or deleting a custom style, or putting a paragraph in one: never coalesced. */
+export const TYPST_CUSTOM_STYLES_UNDO_KIND = 'typst-custom-styles'
+
 /** One field of Body: a held control is one step, two fields are two. */
 export function typstBodyStyleUndoKind(field: keyof BodyLook): string {
    return `typst-style:body:${field}`
 }
 
-/** One field of a named style, as Body's. */
-export function typstNamedStyleUndoKind(styleId: NamedStyleId, field: NamedStyleField): string {
+/** One field of a named style or of a custom one, as Body's. */
+export function typstNamedStyleUndoKind(styleId: NamedStyleId | CustomCardId, field: NamedStyleField): string {
    return `typst-style:${styleId}:${field}`
 }
 

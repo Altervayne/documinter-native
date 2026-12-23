@@ -5,16 +5,19 @@
 
 // -- Context / Lib Imports --
 import { useLang } from '../../contexts/LangContext'
-import { useTypstDensity, useTypstEditingActions, useTypstShownStyles, useTypstStyles } from '../../contexts/TypstEditingContext'
+import { useTypstDensity, useTypstDocument, useTypstEditingActions, useTypstShownStyles, useTypstStyles } from '../../contexts/TypstEditingContext'
 import { resolveColors } from '../../lib/typst/documintStyle'
 import { TYPST_DOCUMENT_LOOK } from '../../lib/typst/emitDocument'
-import { namedStyleFields } from '../../lib/typst/model/styleFields'
+import { customStyleUses } from '../../lib/typst/model/customStyles'
+import { namedStyleFields, TEXT_LOOK_FIELDS } from '../../lib/typst/model/styleFields'
 import { setHeadingNumbering } from '../../lib/typst/model/styleOperations'
 import { TYPST_HEADING_NUMBERING_UNDO_KIND } from '../../lib/typst/model/undoKinds'
 import { styleRuleSource } from '../../lib/typst/styles/emitStyles'
+import { paragraphStyleSource } from '../../lib/typst/styles/paragraphStyles'
+import { customStyleIdOf, isCustomCard, type CustomCardId } from '../../lib/typst/styles/resolve'
 import { isNumbered } from '../../lib/typst/styles/styleEntries'
 import { bodyField, namedField, type EditedField } from './styleEdits'
-import { usesText, type StyleCardId } from './styleLabels'
+import { countText, usesText, type StyleCardId } from './styleLabels'
 
 // -- Component Imports --
 import { SegmentedIconToggle } from '../../atoms/SegmentedIconToggle'
@@ -22,6 +25,7 @@ import { ColorControl, FontControl, LineSpacingControl, PointsControl, WeightCon
 import { StyleCheckField, StyleField } from './StyleField'
 
 // -- Type Imports --
+import type { NamedStyleField } from '../../lib/typst/model/styleFields'
 import type { NamedStyleId, TypstStyles } from '../../lib/typst/model/types'
 
 type Numbering = NonNullable<TypstStyles['headingNumbering']>
@@ -90,13 +94,13 @@ function BodyFields() {
 // # NAMED STYLES #
 // ################
 
-function NamedFields({ styleId }: { styleId: NamedStyleId }) {
+function NamedFields({ styleId }: { styleId: NamedStyleId | CustomCardId }) {
    const { t } = useLang()
    const styles = useTypstStyles()
    const shown = useTypstShownStyles()
    const isFocused = useTypstDensity() === 'focused'
    const { commit } = useTypstEditingActions()
-   const printed = namedStyleFields(styleId, styles.base)
+   const printed: readonly NamedStyleField[] = isCustomCard(styleId) ? TEXT_LOOK_FIELDS : namedStyleFields(styleId, styles.base)
    const font = namedField(styles, commit, styleId, 'font')
    const color = <ColorControl field={namedField(styles, commit, styleId, 'color')} styles={shown} />
    return (
@@ -125,6 +129,12 @@ function NamedFields({ styleId }: { styleId: NamedStyleId }) {
    )
 }
 
+/** How many paragraphs print in a custom style. It alone reads the document, so the panel never renders for typing. */
+function CustomUses({ styleId }: { styleId: string }) {
+   const { t } = useLang()
+   return countText(t.typstStyleUsedByOne, t.typstStyleUsedBy, customStyleUses(useTypstDocument(), styleId))
+}
+
 // #############
 // # COMPONENT #
 // #############
@@ -133,10 +143,11 @@ export function StyleEditor({ styleId }: { styleId: StyleCardId }) {
    const { t } = useLang()
    const styles = useTypstStyles()
    const density = useTypstDensity()
-   const rule = density === 'pro' ? styleRuleSource(styles, styleId, resolveColors(TYPST_DOCUMENT_LOOK.docTheme)) : null
+   const colors = resolveColors(TYPST_DOCUMENT_LOOK.docTheme)
+   const rule = density !== 'pro' ? null : isCustomCard(styleId) ? paragraphStyleSource(styles, customStyleIdOf(styleId), colors) : styleRuleSource(styles, styleId, colors)
    return (
       <>
-         <span className="text-[11px] leading-[15px] text-muted">{usesText(t, styleId)}</span>
+         <span className="text-[11px] leading-[15px] text-muted">{isCustomCard(styleId) ? <CustomUses styleId={customStyleIdOf(styleId)} /> : usesText(t, styleId, styles)}</span>
          {styleId === 'body' ? <BodyFields /> : <NamedFields styleId={styleId} />}
          {rule !== null && (
             <div className="flex flex-col gap-1">

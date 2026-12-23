@@ -578,6 +578,22 @@ html[data-theme="light"] {
 }
 html[data-theme="light"] .typst-empty-placeholder { color: var(--color-accent-text); }
 
+/* What prints in the style whose card is open: an outline and the style's name beside it, darkened like the
+   placeholder in the dark theme. */
+.typst-style-outline, .typst-style-tag { position: absolute; z-index: 6; pointer-events: none; }
+.typst-style-outline { border: 1px dashed color-mix(in srgb, var(--color-accent-fill) 65%, #000000); border-radius: 3px; }
+.typst-style-tag {
+  padding: 0 6px;
+  border-radius: 4px;
+  background: color-mix(in srgb, var(--color-accent-fill) 12%, #ffffff);
+  color: color-mix(in srgb, var(--color-accent-fill) 50%, #000000);
+  font: 600 10px/16px var(--font-sans);
+  white-space: nowrap;
+  translate: 0 -50%;
+}
+html[data-theme="light"] .typst-style-outline { border-color: var(--color-accent-fill); }
+html[data-theme="light"] .typst-style-tag { color: var(--color-accent-text); }
+
 /* A Typst Block panel text field's placeholder, shown while it holds nothing; focused, the caret blinks at its start. */
 .typst-content-field [data-placeholder][contenteditable] { position: relative; }
 .typst-content-field [data-placeholder][contenteditable]:empty::before,

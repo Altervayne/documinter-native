@@ -1,0 +1,1 @@
+#text(fill: rgb("#1f5f4f"))[#text(fill: rgb("#b3261e"))[accent]]

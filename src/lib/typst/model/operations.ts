@@ -174,8 +174,8 @@ function moveGroupBefore(document: TypstDocument, id: NodeId, parent: ParentRef,
 
 /** The leaf without what its type does not take: a leaf that stops being a text leaf stops being a slot, and one
  *  that stops being a quote loses its source and its source placeholder. An empty source is removed, a leaf that
- *  stops being a text leaf loses its text color, only a divider keeps a divider look, and a leaf keeps only the
- *  properties its type reads from the data. */
+ *  stops being a text leaf loses its text color, one that stops being a paragraph its style, one that stops being a
+ *  divider its look, and a leaf keeps only the properties its type reads from the data. */
 function withTypeKeysOnly(leaf: BlockNode): BlockNode {
    const isQuote = leaf.type === 'quote'
    let next = leaf
@@ -192,6 +192,10 @@ function withTypeKeysOnly(leaf: BlockNode): BlockNode {
    }
    if (next.color !== undefined && !JUSTIFIABLE_LEAF_TYPES.has(next.type)) {
       const { color: _color, ...rest } = next
+      next = rest
+   }
+   if (next.styleId !== undefined && next.type !== 'p') {
+      const { styleId: _styleId, ...rest } = next
       next = rest
    }
    if (next.divider !== undefined && next.type !== 'hr') {

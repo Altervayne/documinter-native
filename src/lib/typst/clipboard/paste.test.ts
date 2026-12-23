@@ -5,11 +5,12 @@ import { buildRepeatFixture, buildTypstFixture, GIF_DATA_URL, PNG_DATA_URL, PNG_
 import { collectSubtreeIds, findNode, walkDocument } from '../model/nodeIndex'
 import { parseTypstDocument } from '../model/parse'
 import { serializeTypstDocument } from '../model/serialize'
+import { MAX_CUSTOM_STYLES } from '../model/styleFields'
 import { buildNodesPayload, parseNodesText, serializeNodesPayload, verifyPayloadAssets } from './payload'
 import { declareMissingFields, unknownFieldsIn } from './fields'
 import { pasteNodes, pasteRefusal, representativeKind } from './paste'
 import type { InsertionPlace } from '../catalogInsertion'
-import type { FlowNode, NodeId, PlacedNode, TypstDocument } from '../model/types'
+import type { CustomStyle, FlowNode, LeafBlock, NodeId, PlacedNode, TypstDocument } from '../model/types'
 import type { VerifiedNodesPayload } from './payload'
 
 // A payload landing in a document: through the clipboard's own text, so a paste sees what a real one would.
@@ -521,5 +522,43 @@ describe('representativeKind', () => {
       expect(representativeKind(await copy(document, 'papers'))).toBe('repeat')
       expect(representativeKind(await copy(document, 'paid'))).toBe('paragraph')
       expect(representativeKind(await copy(buildTypstFixture(), 'break'))).toBe('page-break')
+   })
+})
+
+// ####################
+// # PARAGRAPH STYLES #
+// ####################
+
+describe('a pasted paragraph in a style of its own', () => {
+   const LEGAL = { id: 'legal', name: 'Legal note', look: { sizePt: 8 } }
+   const source = flowDocument([leaf('source', 'p', { styleId: 'legal' }), leaf('bare', 'p')], {
+      styles: { base: 'plain', custom: [LEGAL, { id: 'unused', name: 'Unused', look: {} }] },
+   })
+   const pasteInto = async (custom: CustomStyle[] | undefined, nodeId = 'source') => {
+      const document = flowDocument(paragraphs('here'), { styles: { base: 'documint', ...(custom === undefined ? {} : { custom }) } })
+      const { document: next } = pasteNodes(document, await copy(source, nodeId), after('here'), sequentialIds('new'))
+      return { custom: next.styles.custom, styleId: (next.flow[1] as LeafBlock).styleId }
+   }
+
+   it('brings its style along, under a fresh id, and none it does not use', async () => {
+      const { custom, styleId } = await pasteInto(undefined)
+      expect(custom).toEqual([{ ...LEGAL, id: styleId }])
+      expect(styleId).toMatch(/^new-/)
+      expect(await pasteInto(undefined, 'bare')).toEqual({ custom: undefined, styleId: undefined })
+   })
+
+   it('joins the style of the same name, which keeps its look', async () => {
+      const own = [{ id: 'mine', name: 'LEGAL NOTE', look: { sizePt: 12 } }]
+      expect(await pasteInto(own)).toEqual({ custom: own, styleId: 'mine' })
+   })
+
+   it('joins its own style renamed since the copy', async () => {
+      const renamed = [{ ...LEGAL, name: 'Small print' }]
+      expect(await pasteInto(renamed)).toEqual({ custom: renamed, styleId: 'legal' })
+   })
+
+   it('lands in Body where the list of styles is full', async () => {
+      const full = Array.from({ length: MAX_CUSTOM_STYLES }, (_, index) => ({ id: `s${index}`, name: `Style ${index}`, look: {} }))
+      expect(await pasteInto(full)).toEqual({ custom: full, styleId: undefined })
    })
 })

@@ -1,0 +1,4208 @@
+[
+ {
+  "name": "plain",
+  "lines": [
+   {
+    "text": "First.",
+    "family": "Inter",
+    "sizePt": 11,
+    "weight": 400,
+    "italic": false,
+    "color": "#374151"
+   },
+   {
+    "text": "Mark0bare.",
+    "family": "JetBrains Mono",
+    "sizePt": 11,
+    "weight": 400,
+    "italic": false,
+    "color": "#374151"
+   },
+   {
+    "text": "After0x0.",
+    "family": "Inter",
+    "sizePt": 11,
+    "weight": 400,
+    "italic": false,
+    "color": "#374151"
+   },
+   {
+    "text": "Mark0kept.",
+    "family": "JetBrains Mono",
+    "sizePt": 11,
+    "weight": 400,
+    "italic": false,
+    "color": "#374151"
+   },
+   {
+    "text": "After0x1.",
+    "family": "Inter",
+    "sizePt": 11,
+    "weight": 400,
+    "italic": false,
+    "color": "#374151"
+   },
+   {
+    "text": "Mark0narrow.",
+    "family": "JetBrains Mono",
+    "sizePt": 11,
+    "weight": 400,
+    "italic": false,
+    "color": "#374151"
+   },
+   {
+    "text": "After0x2.",
+    "family": "Inter",
+    "sizePt": 11,
+    "weight": 400,
+    "italic": false,
+    "color": "#374151"
+   },
+   {
+    "text": "Mark0centered.",
+    "family": "JetBrains Mono",
+    "sizePt": 11,
+    "weight": 400,
+    "italic": false,
+    "color": "#374151"
+   },
+   {
+    "text": "After0x3.",
+    "family": "Inter",
+    "sizePt": 11,
+    "weight": 400,
+    "italic": false,
+    "color": "#374151"
+   },
+   {
+    "text": "Mark0own.",
+    "family": "JetBrains Mono",
+    "sizePt": 11,
+    "weight": 400,
+    "italic": false,
+    "color": "#0e7490"
+   },
+   {
+    "text": "After0x4.",
+    "family": "Inter",
+    "sizePt": 11,
+    "weight": 400,
+    "italic": false,
+    "color": "#374151"
+   },
+   {
+    "text": "Mark1bare.",
+    "family": "Inter",
+    "sizePt": 17,
+    "weight": 400,
+    "italic": false,
+    "color": "#374151"
+   },
+   {
+    "text": "After1x0.",
+    "family": "Inter",
+    "sizePt": 11,
+    "weight": 400,
+    "italic": false,
+    "color": "#374151"
+   },
+   {
+    "text": "Mark1kept.",
+    "family": "Inter",
+    "sizePt": 17,
+    "weight": 400,
+    "italic": false,
+    "color": "#374151"
+   },
+   {
+    "text": "After1x1.",
+    "family": "Inter",
+    "sizePt": 11,
+    "weight": 400,
+    "italic": false,
+    "color": "#374151"
+   },
+   {
+    "text": "Mark1narrow.",
+    "family": "Inter",
+    "sizePt": 17,
+    "weight": 400,
+    "italic": false,
+    "color": "#374151"
+   },
+   {
+    "text": "After1x2.",
+    "family": "Inter",
+    "sizePt": 11,
+    "weight": 400,
+    "italic": false,
+    "color": "#374151"
+   },
+   {
+    "text": "Mark1centered.",
+    "family": "Inter",
+    "sizePt": 17,
+    "weight": 400,
+    "italic": false,
+    "color": "#374151"
+   },
+   {
+    "text": "After1x3.",
+    "family": "Inter",
+    "sizePt": 11,
+    "weight": 400,
+    "italic": false,
+    "color": "#374151"
+   },
+   {
+    "text": "Mark1own.",
+    "family": "Inter",
+    "sizePt": 17,
+    "weight": 400,
+    "italic": false,
+    "color": "#0e7490"
+   },
+   {
+    "text": "After1x4.",
+    "family": "Inter",
+    "sizePt": 11,
+    "weight": 400,
+    "italic": false,
+    "color": "#374151"
+   },
+   {
+    "text": "Mark2bare.",
+    "family": "Inter",
+    "sizePt": 7.5,
+    "weight": 400,
+    "italic": false,
+    "color": "#374151"
+   },
+   {
+    "text": "After2x0.",
+    "family": "Inter",
+    "sizePt": 11,
+    "weight": 400,
+    "italic": false,
+    "color": "#374151"
+   },
+   {
+    "text": "Mark2kept.",
+    "family": "Inter",
+    "sizePt": 7.5,
+    "weight": 400,
+    "italic": false,
+    "color": "#374151"
+   },
+   {
+    "text": "After2x1.",
+    "family": "Inter",
+    "sizePt": 11,
+    "weight": 400,
+    "italic": false,
+    "color": "#374151"
+   },
+   {
+    "text": "Mark2narrow.",
+    "family": "Inter",
+    "sizePt": 7.5,
+    "weight": 400,
+    "italic": false,
+    "color": "#374151"
+   },
+   {
+    "text": "After2x2.",
+    "family": "Inter",
+    "sizePt": 11,
+    "weight": 400,
+    "italic": false,
+    "color": "#374151"
+   },
+   {
+    "text": "Mark2centered.",
+    "family": "Inter",
+    "sizePt": 7.5,
+    "weight": 400,
+    "italic": false,
+    "color": "#374151"
+   },
+   {
+    "text": "After2x3.",
+    "family": "Inter",
+    "sizePt": 11,
+    "weight": 400,
+    "italic": false,
+    "color": "#374151"
+   },
+   {
+    "text": "Mark2own.",
+    "family": "Inter",
+    "sizePt": 7.5,
+    "weight": 400,
+    "italic": false,
+    "color": "#0e7490"
+   },
+   {
+    "text": "After2x4.",
+    "family": "Inter",
+    "sizePt": 11,
+    "weight": 400,
+    "italic": false,
+    "color": "#374151"
+   },
+   {
+    "text": "Mark3bare.",
+    "family": "Inter",
+    "sizePt": 11,
+    "weight": 700,
+    "italic": false,
+    "color": "#374151"
+   },
+   {
+    "text": "After3x0.",
+    "family": "Inter",
+    "sizePt": 11,
+    "weight": 400,
+    "italic": false,
+    "color": "#374151"
+   },
+   {
+    "text": "Mark3kept.",
+    "family": "Inter",
+    "sizePt": 11,
+    "weight": 700,
+    "italic": false,
+    "color": "#374151"
+   },
+   {
+    "text": "After3x1.",
+    "family": "Inter",
+    "sizePt": 11,
+    "weight": 400,
+    "italic": false,
+    "color": "#374151"
+   },
+   {
+    "text": "Mark3narrow.",
+    "family": "Inter",
+    "sizePt": 11,
+    "weight": 700,
+    "italic": false,
+    "color": "#374151"
+   },
+   {
+    "text": "After3x2.",
+    "family": "Inter",
+    "sizePt": 11,
+    "weight": 400,
+    "italic": false,
+    "color": "#374151"
+   },
+   {
+    "text": "Mark3centered.",
+    "family": "Inter",
+    "sizePt": 11,
+    "weight": 700,
+    "italic": false,
+    "color": "#374151"
+   },
+   {
+    "text": "After3x3.",
+    "family": "Inter",
+    "sizePt": 11,
+    "weight": 400,
+    "italic": false,
+    "color": "#374151"
+   },
+   {
+    "text": "Mark3own.",
+    "family": "Inter",
+    "sizePt": 11,
+    "weight": 700,
+    "italic": false,
+    "color": "#0e7490"
+   },
+   {
+    "text": "After3x4.",
+    "family": "Inter",
+    "sizePt": 11,
+    "weight": 400,
+    "italic": false,
+    "color": "#374151"
+   },
+   {
+    "text": "Mark4bare.",
+    "family": "Libertinus Serif",
+    "sizePt": 11,
+    "weight": 400,
+    "italic": false,
+    "color": "#374151"
+   },
+   {
+    "text": "After4x0.",
+    "family": "Inter",
+    "sizePt": 11,
+    "weight": 400,
+    "italic": false,
+    "color": "#374151"
+   },
+   {
+    "text": "Mark4kept.",
+    "family": "Libertinus Serif",
+    "sizePt": 11,
+    "weight": 400,
+    "italic": false,
+    "color": "#374151"
+   },
+   {
+    "text": "After4x1.",
+    "family": "Inter",
+    "sizePt": 11,
+    "weight": 400,
+    "italic": false,
+    "color": "#374151"
+   },
+   {
+    "text": "Mark4narrow.",
+    "family": "Libertinus Serif",
+    "sizePt": 11,
+    "weight": 400,
+    "italic": false,
+    "color": "#374151"
+   },
+   {
+    "text": "After4x2.",
+    "family": "Inter",
+    "sizePt": 11,
+    "weight": 400,
+    "italic": false,
+    "color": "#374151"
+   },
+   {
+    "text": "Mark4centered.",
+    "family": "Libertinus Serif",
+    "sizePt": 11,
+    "weight": 400,
+    "italic": false,
+    "color": "#374151"
+   },
+   {
+    "text": "After4x3.",
+    "family": "Inter",
+    "sizePt": 11,
+    "weight": 400,
+    "italic": false,
+    "color": "#374151"
+   },
+   {
+    "text": "Mark4own.",
+    "family": "Libertinus Serif",
+    "sizePt": 11,
+    "weight": 400,
+    "italic": false,
+    "color": "#0e7490"
+   },
+   {
+    "text": "After4x4.",
+    "family": "Inter",
+    "sizePt": 11,
+    "weight": 400,
+    "italic": false,
+    "color": "#374151"
+   },
+   {
+    "text": "Mark5bare.",
+    "family": "Inter",
+    "sizePt": 11,
+    "weight": 400,
+    "italic": true,
+    "color": "#374151"
+   },
+   {
+    "text": "After5x0.",
+    "family": "Inter",
+    "sizePt": 11,
+    "weight": 400,
+    "italic": false,
+    "color": "#374151"
+   },
+   {
+    "text": "Mark5kept.",
+    "family": "Inter",
+    "sizePt": 11,
+    "weight": 400,
+    "italic": true,
+    "color": "#374151"
+   },
+   {
+    "text": "After5x1.",
+    "family": "Inter",
+    "sizePt": 11,
+    "weight": 400,
+    "italic": false,
+    "color": "#374151"
+   },
+   {
+    "text": "Mark5narrow.",
+    "family": "Inter",
+    "sizePt": 11,
+    "weight": 400,
+    "italic": true,
+    "color": "#374151"
+   },
+   {
+    "text": "After5x2.",
+    "family": "Inter",
+    "sizePt": 11,
+    "weight": 400,
+    "italic": false,
+    "color": "#374151"
+   },
+   {
+    "text": "Mark5centered.",
+    "family": "Inter",
+    "sizePt": 11,
+    "weight": 400,
+    "italic": true,
+    "color": "#374151"
+   },
+   {
+    "text": "After5x3.",
+    "family": "Inter",
+    "sizePt": 11,
+    "weight": 400,
+    "italic": false,
+    "color": "#374151"
+   },
+   {
+    "text": "Mark5own.",
+    "family": "Inter",
+    "sizePt": 11,
+    "weight": 400,
+    "italic": true,
+    "color": "#0e7490"
+   },
+   {
+    "text": "After5x4.",
+    "family": "Inter",
+    "sizePt": 11,
+    "weight": 400,
+    "italic": false,
+    "color": "#374151"
+   },
+   {
+    "text": "Mark6bare.",
+    "family": "Inter",
+    "sizePt": 11,
+    "weight": 400,
+    "italic": false,
+    "color": "#b91c1c"
+   },
+   {
+    "text": "After6x0.",
+    "family": "Inter",
+    "sizePt": 11,
+    "weight": 400,
+    "italic": false,
+    "color": "#374151"
+   },
+   {
+    "text": "Mark6kept.",
+    "family": "Inter",
+    "sizePt": 11,
+    "weight": 400,
+    "italic": false,
+    "color": "#b91c1c"
+   },
+   {
+    "text": "After6x1.",
+    "family": "Inter",
+    "sizePt": 11,
+    "weight": 400,
+    "italic": false,
+    "color": "#374151"
+   },
+   {
+    "text": "Mark6narrow.",
+    "family": "Inter",
+    "sizePt": 11,
+    "weight": 400,
+    "italic": false,
+    "color": "#b91c1c"
+   },
+   {
+    "text": "After6x2.",
+    "family": "Inter",
+    "sizePt": 11,
+    "weight": 400,
+    "italic": false,
+    "color": "#374151"
+   },
+   {
+    "text": "Mark6centered.",
+    "family": "Inter",
+    "sizePt": 11,
+    "weight": 400,
+    "italic": false,
+    "color": "#b91c1c"
+   },
+   {
+    "text": "After6x3.",
+    "family": "Inter",
+    "sizePt": 11,
+    "weight": 400,
+    "italic": false,
+    "color": "#374151"
+   },
+   {
+    "text": "Mark6own.",
+    "family": "Inter",
+    "sizePt": 11,
+    "weight": 400,
+    "italic": false,
+    "color": "#0e7490"
+   },
+   {
+    "text": "After6x4.",
+    "family": "Inter",
+    "sizePt": 11,
+    "weight": 400,
+    "italic": false,
+    "color": "#374151"
+   },
+   {
+    "text": "Mark7bare.",
+    "family": "Inter",
+    "sizePt": 11,
+    "weight": 400,
+    "italic": false,
+    "color": "#1f5f4f"
+   },
+   {
+    "text": "After7x0.",
+    "family": "Inter",
+    "sizePt": 11,
+    "weight": 400,
+    "italic": false,
+    "color": "#374151"
+   },
+   {
+    "text": "Mark7kept.",
+    "family": "Inter",
+    "sizePt": 11,
+    "weight": 400,
+    "italic": false,
+    "color": "#1f5f4f"
+   },
+   {
+    "text": "After7x1.",
+    "family": "Inter",
+    "sizePt": 11,
+    "weight": 400,
+    "italic": false,
+    "color": "#374151"
+   },
+   {
+    "text": "Mark7narrow.",
+    "family": "Inter",
+    "sizePt": 11,
+    "weight": 400,
+    "italic": false,
+    "color": "#1f5f4f"
+   },
+   {
+    "text": "After7x2.",
+    "family": "Inter",
+    "sizePt": 11,
+    "weight": 400,
+    "italic": false,
+    "color": "#374151"
+   },
+   {
+    "text": "Mark7centered.",
+    "family": "Inter",
+    "sizePt": 11,
+    "weight": 400,
+    "italic": false,
+    "color": "#1f5f4f"
+   },
+   {
+    "text": "After7x3.",
+    "family": "Inter",
+    "sizePt": 11,
+    "weight": 400,
+    "italic": false,
+    "color": "#374151"
+   },
+   {
+    "text": "Mark7own.",
+    "family": "Inter",
+    "sizePt": 11,
+    "weight": 400,
+    "italic": false,
+    "color": "#0e7490"
+   },
+   {
+    "text": "After7x4.",
+    "family": "Inter",
+    "sizePt": 11,
+    "weight": 400,
+    "italic": false,
+    "color": "#374151"
+   },
+   {
+    "text": "Mark8bare.",
+    "family": "Inter",
+    "sizePt": 11,
+    "weight": 400,
+    "italic": false,
+    "color": "#374151"
+   },
+   {
+    "text": "After8x0.",
+    "family": "Inter",
+    "sizePt": 11,
+    "weight": 400,
+    "italic": false,
+    "color": "#374151"
+   },
+   {
+    "text": "Mark8kept.",
+    "family": "Inter",
+    "sizePt": 11,
+    "weight": 400,
+    "italic": false,
+    "color": "#374151"
+   },
+   {
+    "text": "After8x1.",
+    "family": "Inter",
+    "sizePt": 11,
+    "weight": 400,
+    "italic": false,
+    "color": "#374151"
+   },
+   {
+    "text": "Mark8narrow.",
+    "family": "Inter",
+    "sizePt": 11,
+    "weight": 400,
+    "italic": false,
+    "color": "#374151"
+   },
+   {
+    "text": "After8x2.",
+    "family": "Inter",
+    "sizePt": 11,
+    "weight": 400,
+    "italic": false,
+    "color": "#374151"
+   },
+   {
+    "text": "Mark8centered.",
+    "family": "Inter",
+    "sizePt": 11,
+    "weight": 400,
+    "italic": false,
+    "color": "#374151"
+   },
+   {
+    "text": "After8x3.",
+    "family": "Inter",
+    "sizePt": 11,
+    "weight": 400,
+    "italic": false,
+    "color": "#374151"
+   },
+   {
+    "text": "Mark8own.",
+    "family": "Inter",
+    "sizePt": 11,
+    "weight": 400,
+    "italic": false,
+    "color": "#0e7490"
+   },
+   {
+    "text": "After8x4.",
+    "family": "Inter",
+    "sizePt": 11,
+    "weight": 400,
+    "italic": false,
+    "color": "#374151"
+   },
+   {
+    "text": "Mark9bare.",
+    "family": "Inter",
+    "sizePt": 11,
+    "weight": 400,
+    "italic": false,
+    "color": "#374151"
+   },
+   {
+    "text": "After9x0.",
+    "family": "Inter",
+    "sizePt": 11,
+    "weight": 400,
+    "italic": false,
+    "color": "#374151"
+   },
+   {
+    "text": "Mark9kept.",
+    "family": "Inter",
+    "sizePt": 11,
+    "weight": 400,
+    "italic": false,
+    "color": "#374151"
+   },
+   {
+    "text": "After9x1.",
+    "family": "Inter",
+    "sizePt": 11,
+    "weight": 400,
+    "italic": false,
+    "color": "#374151"
+   },
+   {
+    "text": "Mark9narrow.",
+    "family": "Inter",
+    "sizePt": 11,
+    "weight": 400,
+    "italic": false,
+    "color": "#374151"
+   },
+   {
+    "text": "After9x2.",
+    "family": "Inter",
+    "sizePt": 11,
+    "weight": 400,
+    "italic": false,
+    "color": "#374151"
+   },
+   {
+    "text": "Mark9centered.",
+    "family": "Inter",
+    "sizePt": 11,
+    "weight": 400,
+    "italic": false,
+    "color": "#374151"
+   },
+   {
+    "text": "After9x3.",
+    "family": "Inter",
+    "sizePt": 11,
+    "weight": 400,
+    "italic": false,
+    "color": "#374151"
+   },
+   {
+    "text": "Mark9own.",
+    "family": "Inter",
+    "sizePt": 11,
+    "weight": 400,
+    "italic": false,
+    "color": "#0e7490"
+   },
+   {
+    "text": "After9x4.",
+    "family": "Inter",
+    "sizePt": 11,
+    "weight": 400,
+    "italic": false,
+    "color": "#374151"
+   },
+   {
+    "text": "Mark10bare.",
+    "family": "Libertinus Serif",
+    "sizePt": 9,
+    "weight": 700,
+    "italic": true,
+    "color": "#1e3a8a"
+   },
+   {
+    "text": "After10x0.",
+    "family": "Inter",
+    "sizePt": 11,
+    "weight": 400,
+    "italic": false,
+    "color": "#374151"
+   },
+   {
+    "text": "Mark10kept.",
+    "family": "Libertinus Serif",
+    "sizePt": 9,
+    "weight": 700,
+    "italic": true,
+    "color": "#1e3a8a"
+   },
+   {
+    "text": "After10x1.",
+    "family": "Inter",
+    "sizePt": 11,
+    "weight": 400,
+    "italic": false,
+    "color": "#374151"
+   },
+   {
+    "text": "Mark10narrow.",
+    "family": "Libertinus Serif",
+    "sizePt": 9,
+    "weight": 700,
+    "italic": true,
+    "color": "#1e3a8a"
+   },
+   {
+    "text": "After10x2.",
+    "family": "Inter",
+    "sizePt": 11,
+    "weight": 400,
+    "italic": false,
+    "color": "#374151"
+   },
+   {
+    "text": "Mark10centered.",
+    "family": "Libertinus Serif",
+    "sizePt": 9,
+    "weight": 700,
+    "italic": true,
+    "color": "#1e3a8a"
+   },
+   {
+    "text": "After10x3.",
+    "family": "Inter",
+    "sizePt": 11,
+    "weight": 400,
+    "italic": false,
+    "color": "#374151"
+   },
+   {
+    "text": "Mark10own.",
+    "family": "Libertinus Serif",
+    "sizePt": 9,
+    "weight": 700,
+    "italic": true,
+    "color": "#0e7490"
+   },
+   {
+    "text": "After10x4.",
+    "family": "Inter",
+    "sizePt": 11,
+    "weight": 400,
+    "italic": false,
+    "color": "#374151"
+   },
+   {
+    "text": "Mark11bare.",
+    "family": "Inter",
+    "sizePt": 11,
+    "weight": 400,
+    "italic": false,
+    "color": "#374151"
+   },
+   {
+    "text": "After11x0.",
+    "family": "Inter",
+    "sizePt": 11,
+    "weight": 400,
+    "italic": false,
+    "color": "#374151"
+   },
+   {
+    "text": "Mark11kept.",
+    "family": "Inter",
+    "sizePt": 11,
+    "weight": 400,
+    "italic": false,
+    "color": "#374151"
+   },
+   {
+    "text": "After11x1.",
+    "family": "Inter",
+    "sizePt": 11,
+    "weight": 400,
+    "italic": false,
+    "color": "#374151"
+   },
+   {
+    "text": "Mark11narrow.",
+    "family": "Inter",
+    "sizePt": 11,
+    "weight": 400,
+    "italic": false,
+    "color": "#374151"
+   },
+   {
+    "text": "After11x2.",
+    "family": "Inter",
+    "sizePt": 11,
+    "weight": 400,
+    "italic": false,
+    "color": "#374151"
+   },
+   {
+    "text": "Mark11centered.",
+    "family": "Inter",
+    "sizePt": 11,
+    "weight": 400,
+    "italic": false,
+    "color": "#374151"
+   },
+   {
+    "text": "After11x3.",
+    "family": "Inter",
+    "sizePt": 11,
+    "weight": 400,
+    "italic": false,
+    "color": "#374151"
+   },
+   {
+    "text": "Mark11own.",
+    "family": "Inter",
+    "sizePt": 11,
+    "weight": 400,
+    "italic": false,
+    "color": "#0e7490"
+   },
+   {
+    "text": "After11x4.",
+    "family": "Inter",
+    "sizePt": 11,
+    "weight": 400,
+    "italic": false,
+    "color": "#374151"
+   },
+   {
+    "text": "Mark12bare.",
+    "family": "Inter",
+    "sizePt": 8,
+    "weight": 400,
+    "italic": false,
+    "color": "#374151"
+   },
+   {
+    "text": "After12x0.",
+    "family": "Inter",
+    "sizePt": 11,
+    "weight": 400,
+    "italic": false,
+    "color": "#374151"
+   },
+   {
+    "text": "Mark12kept.",
+    "family": "Inter",
+    "sizePt": 8,
+    "weight": 400,
+    "italic": false,
+    "color": "#374151"
+   },
+   {
+    "text": "After12x1.",
+    "family": "Inter",
+    "sizePt": 11,
+    "weight": 400,
+    "italic": false,
+    "color": "#374151"
+   },
+   {
+    "text": "Mark12narrow.",
+    "family": "Inter",
+    "sizePt": 8,
+    "weight": 400,
+    "italic": false,
+    "color": "#374151"
+   },
+   {
+    "text": "After12x2.",
+    "family": "Inter",
+    "sizePt": 11,
+    "weight": 400,
+    "italic": false,
+    "color": "#374151"
+   },
+   {
+    "text": "Mark12centered.",
+    "family": "Inter",
+    "sizePt": 8,
+    "weight": 400,
+    "italic": false,
+    "color": "#374151"
+   },
+   {
+    "text": "After12x3.",
+    "family": "Inter",
+    "sizePt": 11,
+    "weight": 400,
+    "italic": false,
+    "color": "#374151"
+   },
+   {
+    "text": "Mark12own.",
+    "family": "Inter",
+    "sizePt": 8,
+    "weight": 400,
+    "italic": false,
+    "color": "#0e7490"
+   },
+   {
+    "text": "After12x4.",
+    "family": "Inter",
+    "sizePt": 11,
+    "weight": 400,
+    "italic": false,
+    "color": "#374151"
+   },
+   {
+    "text": "Mark13bare.",
+    "family": "Inter",
+    "sizePt": 12,
+    "weight": 400,
+    "italic": false,
+    "color": "#374151"
+   },
+   {
+    "text": "After13x0.",
+    "family": "Inter",
+    "sizePt": 11,
+    "weight": 400,
+    "italic": false,
+    "color": "#374151"
+   },
+   {
+    "text": "Mark13kept.",
+    "family": "Inter",
+    "sizePt": 12,
+    "weight": 400,
+    "italic": false,
+    "color": "#374151"
+   },
+   {
+    "text": "After13x1.",
+    "family": "Inter",
+    "sizePt": 11,
+    "weight": 400,
+    "italic": false,
+    "color": "#374151"
+   },
+   {
+    "text": "Mark13narrow.",
+    "family": "Inter",
+    "sizePt": 12,
+    "weight": 400,
+    "italic": false,
+    "color": "#374151"
+   },
+   {
+    "text": "After13x2.",
+    "family": "Inter",
+    "sizePt": 11,
+    "weight": 400,
+    "italic": false,
+    "color": "#374151"
+   },
+   {
+    "text": "Mark13centered.",
+    "family": "Inter",
+    "sizePt": 12,
+    "weight": 400,
+    "italic": false,
+    "color": "#374151"
+   },
+   {
+    "text": "After13x3.",
+    "family": "Inter",
+    "sizePt": 11,
+    "weight": 400,
+    "italic": false,
+    "color": "#374151"
+   },
+   {
+    "text": "Mark13own.",
+    "family": "Inter",
+    "sizePt": 12,
+    "weight": 400,
+    "italic": false,
+    "color": "#0e7490"
+   },
+   {
+    "text": "After13x4.",
+    "family": "Inter",
+    "sizePt": 11,
+    "weight": 400,
+    "italic": false,
+    "color": "#374151"
+   },
+   {
+    "text": "Mark14bare.",
+    "family": "Inter",
+    "sizePt": 11,
+    "weight": 400,
+    "italic": false,
+    "color": "#14532d"
+   },
+   {
+    "text": "After14x0.",
+    "family": "Inter",
+    "sizePt": 11,
+    "weight": 400,
+    "italic": false,
+    "color": "#374151"
+   },
+   {
+    "text": "Mark14kept.",
+    "family": "Inter",
+    "sizePt": 11,
+    "weight": 400,
+    "italic": false,
+    "color": "#14532d"
+   },
+   {
+    "text": "After14x1.",
+    "family": "Inter",
+    "sizePt": 11,
+    "weight": 400,
+    "italic": false,
+    "color": "#374151"
+   },
+   {
+    "text": "Mark14narrow.",
+    "family": "Inter",
+    "sizePt": 11,
+    "weight": 400,
+    "italic": false,
+    "color": "#14532d"
+   },
+   {
+    "text": "After14x2.",
+    "family": "Inter",
+    "sizePt": 11,
+    "weight": 400,
+    "italic": false,
+    "color": "#374151"
+   },
+   {
+    "text": "Mark14centered.",
+    "family": "Inter",
+    "sizePt": 11,
+    "weight": 400,
+    "italic": false,
+    "color": "#14532d"
+   },
+   {
+    "text": "After14x3.",
+    "family": "Inter",
+    "sizePt": 11,
+    "weight": 400,
+    "italic": false,
+    "color": "#374151"
+   },
+   {
+    "text": "Mark14own.",
+    "family": "Inter",
+    "sizePt": 11,
+    "weight": 400,
+    "italic": false,
+    "color": "#0e7490"
+   },
+   {
+    "text": "After14x4.",
+    "family": "Inter",
+    "sizePt": 11,
+    "weight": 400,
+    "italic": false,
+    "color": "#374151"
+   },
+   {
+    "text": "Mark15bare.",
+    "family": "Inter",
+    "sizePt": 11,
+    "weight": 400,
+    "italic": false,
+    "color": "#7f1d1d"
+   },
+   {
+    "text": "After15x0.",
+    "family": "Inter",
+    "sizePt": 11,
+    "weight": 400,
+    "italic": false,
+    "color": "#374151"
+   },
+   {
+    "text": "Mark15kept.",
+    "family": "Inter",
+    "sizePt": 11,
+    "weight": 400,
+    "italic": false,
+    "color": "#7f1d1d"
+   },
+   {
+    "text": "After15x1.",
+    "family": "Inter",
+    "sizePt": 11,
+    "weight": 400,
+    "italic": false,
+    "color": "#374151"
+   },
+   {
+    "text": "Mark15narrow.",
+    "family": "Inter",
+    "sizePt": 11,
+    "weight": 400,
+    "italic": false,
+    "color": "#7f1d1d"
+   },
+   {
+    "text": "After15x2.",
+    "family": "Inter",
+    "sizePt": 11,
+    "weight": 400,
+    "italic": false,
+    "color": "#374151"
+   },
+   {
+    "text": "Mark15centered.",
+    "family": "Inter",
+    "sizePt": 11,
+    "weight": 400,
+    "italic": false,
+    "color": "#7f1d1d"
+   },
+   {
+    "text": "After15x3.",
+    "family": "Inter",
+    "sizePt": 11,
+    "weight": 400,
+    "italic": false,
+    "color": "#374151"
+   },
+   {
+    "text": "Mark15own.",
+    "family": "Inter",
+    "sizePt": 11,
+    "weight": 400,
+    "italic": false,
+    "color": "#0e7490"
+   },
+   {
+    "text": "After15x4.",
+    "family": "Inter",
+    "sizePt": 11,
+    "weight": 400,
+    "italic": false,
+    "color": "#374151"
+   },
+   {
+    "text": "Running.",
+    "family": "Inter",
+    "sizePt": 11,
+    "weight": 400,
+    "italic": false,
+    "color": "#b91c1c"
+   }
+  ],
+  "gaps": [
+   {
+    "from": "First.",
+    "to": "Mark0bare.",
+    "spacePt": 13.2
+   },
+   {
+    "from": "Mark0bare.",
+    "to": "After0x0.",
+    "spacePt": 13.2
+   },
+   {
+    "from": "After0x0.",
+    "to": "Mark0kept.",
+    "spacePt": 13.2
+   },
+   {
+    "from": "Mark0kept.",
+    "to": "After0x1.",
+    "spacePt": 13.2
+   },
+   {
+    "from": "After0x1.",
+    "to": "Mark0narrow.",
+    "spacePt": 13.2
+   },
+   {
+    "from": "Mark0narrow.",
+    "to": "After0x2.",
+    "spacePt": 13.2
+   },
+   {
+    "from": "After0x2.",
+    "to": "Mark0centered.",
+    "spacePt": 13.2
+   },
+   {
+    "from": "Mark0centered.",
+    "to": "After0x3.",
+    "spacePt": 13.2
+   },
+   {
+    "from": "After0x3.",
+    "to": "Mark0own.",
+    "spacePt": 5
+   },
+   {
+    "from": "Mark0own.",
+    "to": "After0x4.",
+    "spacePt": 13.2
+   },
+   {
+    "from": "After0x4.",
+    "to": "Mark1bare.",
+    "spacePt": 13.2
+   },
+   {
+    "from": "Mark1bare.",
+    "to": "After1x0.",
+    "spacePt": 13.2
+   },
+   {
+    "from": "After1x0.",
+    "to": "Mark1kept.",
+    "spacePt": 13.2
+   },
+   {
+    "from": "Mark1kept.",
+    "to": "After1x1.",
+    "spacePt": 13.2
+   },
+   {
+    "from": "After1x1.",
+    "to": "Mark1narrow.",
+    "spacePt": 13.2
+   },
+   {
+    "from": "Mark1narrow.",
+    "to": "After1x2.",
+    "spacePt": 13.2
+   },
+   {
+    "from": "After1x2.",
+    "to": "Mark1centered.",
+    "spacePt": 13.2
+   },
+   {
+    "from": "Mark1centered.",
+    "to": "After1x3.",
+    "spacePt": 13.2
+   },
+   {
+    "from": "After1x3.",
+    "to": "Mark1own.",
+    "spacePt": 5
+   },
+   {
+    "from": "Mark1own.",
+    "to": "After1x4.",
+    "spacePt": 13.2
+   },
+   {
+    "from": "After1x4.",
+    "to": "Mark2bare.",
+    "spacePt": 13.2
+   },
+   {
+    "from": "Mark2bare.",
+    "to": "After2x0.",
+    "spacePt": 13.2
+   },
+   {
+    "from": "After2x0.",
+    "to": "Mark2kept.",
+    "spacePt": 13.2
+   },
+   {
+    "from": "Mark2kept.",
+    "to": "After2x1.",
+    "spacePt": 13.2
+   },
+   {
+    "from": "After2x1.",
+    "to": "Mark2narrow.",
+    "spacePt": 13.2
+   },
+   {
+    "from": "Mark2narrow.",
+    "to": "After2x2.",
+    "spacePt": 13.2
+   },
+   {
+    "from": "After2x2.",
+    "to": "Mark2centered.",
+    "spacePt": 13.2
+   },
+   {
+    "from": "Mark2centered.",
+    "to": "After2x3.",
+    "spacePt": 13.2
+   },
+   {
+    "from": "After2x3.",
+    "to": "Mark2own.",
+    "spacePt": 5
+   },
+   {
+    "from": "Mark2own.",
+    "to": "After2x4.",
+    "spacePt": 13.2
+   },
+   {
+    "from": "After2x4.",
+    "to": "Mark3bare.",
+    "spacePt": 13.2
+   },
+   {
+    "from": "Mark3bare.",
+    "to": "After3x0.",
+    "spacePt": 13.2
+   },
+   {
+    "from": "After3x0.",
+    "to": "Mark3kept.",
+    "spacePt": 13.2
+   },
+   {
+    "from": "Mark3kept.",
+    "to": "After3x1.",
+    "spacePt": 13.2
+   },
+   {
+    "from": "After3x1.",
+    "to": "Mark3narrow.",
+    "spacePt": 13.2
+   },
+   {
+    "from": "Mark3narrow.",
+    "to": "After3x2.",
+    "spacePt": 13.2
+   },
+   {
+    "from": "After3x2.",
+    "to": "Mark3centered.",
+    "spacePt": 13.2
+   },
+   {
+    "from": "Mark3centered.",
+    "to": "After3x3.",
+    "spacePt": 13.2
+   },
+   {
+    "from": "After3x3.",
+    "to": "Mark3own.",
+    "spacePt": 5
+   },
+   {
+    "from": "Mark3own.",
+    "to": "After3x4.",
+    "spacePt": 13.2
+   },
+   {
+    "from": "After3x4.",
+    "to": "Mark4bare.",
+    "spacePt": 13.2
+   },
+   {
+    "from": "Mark4bare.",
+    "to": "After4x0.",
+    "spacePt": 13.2
+   },
+   {
+    "from": "After4x0.",
+    "to": "Mark4kept.",
+    "spacePt": 13.2
+   },
+   {
+    "from": "Mark4kept.",
+    "to": "After4x1.",
+    "spacePt": 13.2
+   },
+   {
+    "from": "After4x1.",
+    "to": "Mark4narrow.",
+    "spacePt": 13.2
+   },
+   {
+    "from": "Mark4narrow.",
+    "to": "After4x2.",
+    "spacePt": 13.2
+   },
+   {
+    "from": "After4x2.",
+    "to": "Mark4centered.",
+    "spacePt": 13.2
+   },
+   {
+    "from": "Mark4centered.",
+    "to": "After4x3.",
+    "spacePt": 13.2
+   },
+   {
+    "from": "After4x3.",
+    "to": "Mark4own.",
+    "spacePt": 5
+   },
+   {
+    "from": "Mark4own.",
+    "to": "After4x4.",
+    "spacePt": 13.2
+   },
+   {
+    "from": "After4x4.",
+    "to": "Mark5bare.",
+    "spacePt": 13.2
+   },
+   {
+    "from": "Mark5bare.",
+    "to": "After5x0.",
+    "spacePt": 13.2
+   },
+   {
+    "from": "After5x0.",
+    "to": "Mark5kept.",
+    "spacePt": 13.2
+   },
+   {
+    "from": "Mark5kept.",
+    "to": "After5x1.",
+    "spacePt": 13.2
+   },
+   {
+    "from": "After5x1.",
+    "to": "Mark5narrow.",
+    "spacePt": 13.2
+   },
+   {
+    "from": "Mark5narrow.",
+    "to": "After5x2.",
+    "spacePt": 13.2
+   },
+   {
+    "from": "After5x2.",
+    "to": "Mark5centered.",
+    "spacePt": 13.2
+   },
+   {
+    "from": "Mark5centered.",
+    "to": "After5x3.",
+    "spacePt": 13.2
+   },
+   {
+    "from": "After5x3.",
+    "to": "Mark5own.",
+    "spacePt": 5
+   },
+   {
+    "from": "Mark5own.",
+    "to": "After5x4.",
+    "spacePt": 13.2
+   },
+   {
+    "from": "After5x4.",
+    "to": "Mark6bare.",
+    "spacePt": 13.2
+   },
+   {
+    "from": "Mark6bare.",
+    "to": "After6x0.",
+    "spacePt": 13.2
+   },
+   {
+    "from": "After6x0.",
+    "to": "Mark6kept.",
+    "spacePt": 13.2
+   },
+   {
+    "from": "Mark6kept.",
+    "to": "After6x1.",
+    "spacePt": 13.2
+   },
+   {
+    "from": "After6x1.",
+    "to": "Mark6narrow.",
+    "spacePt": 13.2
+   },
+   {
+    "from": "Mark6narrow.",
+    "to": "After6x2.",
+    "spacePt": 13.2
+   },
+   {
+    "from": "After6x2.",
+    "to": "Mark6centered.",
+    "spacePt": 13.2
+   },
+   {
+    "from": "Mark6centered.",
+    "to": "After6x3.",
+    "spacePt": 13.2
+   },
+   {
+    "from": "After6x3.",
+    "to": "Mark6own.",
+    "spacePt": 5
+   },
+   {
+    "from": "Mark6own.",
+    "to": "After6x4.",
+    "spacePt": 13.2
+   },
+   {
+    "from": "After6x4.",
+    "to": "Mark7bare.",
+    "spacePt": 13.2
+   },
+   {
+    "from": "Mark7bare.",
+    "to": "After7x0.",
+    "spacePt": 13.2
+   },
+   {
+    "from": "After7x0.",
+    "to": "Mark7kept.",
+    "spacePt": 13.2
+   },
+   {
+    "from": "Mark7kept.",
+    "to": "After7x1.",
+    "spacePt": 13.2
+   },
+   {
+    "from": "After7x1.",
+    "to": "Mark7narrow.",
+    "spacePt": 13.2
+   },
+   {
+    "from": "Mark7narrow.",
+    "to": "After7x2.",
+    "spacePt": 13.2
+   },
+   {
+    "from": "After7x2.",
+    "to": "Mark7centered.",
+    "spacePt": 13.2
+   },
+   {
+    "from": "Mark7centered.",
+    "to": "After7x3.",
+    "spacePt": 13.2
+   },
+   {
+    "from": "After7x3.",
+    "to": "Mark7own.",
+    "spacePt": 5
+   },
+   {
+    "from": "Mark7own.",
+    "to": "After7x4.",
+    "spacePt": 13.2
+   },
+   {
+    "from": "After7x4.",
+    "to": "Mark8bare.",
+    "spacePt": 22
+   },
+   {
+    "from": "Mark8bare.",
+    "to": "After8x0.",
+    "spacePt": 13.2
+   },
+   {
+    "from": "After8x0.",
+    "to": "Mark8kept.",
+    "spacePt": 22
+   },
+   {
+    "from": "Mark8kept.",
+    "to": "After8x1.",
+    "spacePt": 13.2
+   },
+   {
+    "from": "After8x1.",
+    "to": "Mark8narrow.",
+    "spacePt": 22
+   },
+   {
+    "from": "Mark8narrow.",
+    "to": "After8x2.",
+    "spacePt": 13.2
+   },
+   {
+    "from": "After8x2.",
+    "to": "Mark8centered.",
+    "spacePt": 22
+   },
+   {
+    "from": "Mark8centered.",
+    "to": "After8x3.",
+    "spacePt": 13.2
+   },
+   {
+    "from": "After8x3.",
+    "to": "Mark8own.",
+    "spacePt": 5
+   },
+   {
+    "from": "Mark8own.",
+    "to": "After8x4.",
+    "spacePt": 13.2
+   },
+   {
+    "from": "After8x4.",
+    "to": "Mark9bare.",
+    "spacePt": 2
+   },
+   {
+    "from": "Mark9bare.",
+    "to": "After9x0.",
+    "spacePt": 3.5
+   },
+   {
+    "from": "After9x0.",
+    "to": "Mark9kept.",
+    "spacePt": 2
+   },
+   {
+    "from": "Mark9kept.",
+    "to": "After9x1.",
+    "spacePt": 3.5
+   },
+   {
+    "from": "After9x1.",
+    "to": "Mark9narrow.",
+    "spacePt": 2
+   },
+   {
+    "from": "Mark9narrow.",
+    "to": "After9x2.",
+    "spacePt": 3.5
+   },
+   {
+    "from": "After9x2.",
+    "to": "Mark9centered.",
+    "spacePt": 2
+   },
+   {
+    "from": "Mark9centered.",
+    "to": "After9x3.",
+    "spacePt": 3.5
+   },
+   {
+    "from": "After9x3.",
+    "to": "Mark9own.",
+    "spacePt": 5
+   },
+   {
+    "from": "Mark9own.",
+    "to": "After9x4.",
+    "spacePt": 3.5
+   },
+   {
+    "from": "After9x4.",
+    "to": "Mark10bare.",
+    "spacePt": 18
+   },
+   {
+    "from": "Mark10bare.",
+    "to": "After10x0.",
+    "spacePt": 26
+   },
+   {
+    "from": "After10x0.",
+    "to": "Mark10kept.",
+    "spacePt": 18
+   },
+   {
+    "from": "Mark10kept.",
+    "to": "After10x1.",
+    "spacePt": 26
+   },
+   {
+    "from": "After10x1.",
+    "to": "Mark10narrow.",
+    "spacePt": 18
+   },
+   {
+    "from": "Mark10narrow.",
+    "to": "After10x2.",
+    "spacePt": 26
+   },
+   {
+    "from": "After10x2.",
+    "to": "Mark10centered.",
+    "spacePt": 18
+   },
+   {
+    "from": "Mark10centered.",
+    "to": "After10x3.",
+    "spacePt": 26
+   },
+   {
+    "from": "After10x3.",
+    "to": "Mark10own.",
+    "spacePt": 5
+   },
+   {
+    "from": "Mark10own.",
+    "to": "After10x4.",
+    "spacePt": 26
+   },
+   {
+    "from": "After10x4.",
+    "to": "Mark11bare.",
+    "spacePt": 13.2
+   },
+   {
+    "from": "Mark11bare.",
+    "to": "After11x0.",
+    "spacePt": 13.2
+   },
+   {
+    "from": "After11x0.",
+    "to": "Mark11kept.",
+    "spacePt": 13.2
+   },
+   {
+    "from": "Mark11kept.",
+    "to": "After11x1.",
+    "spacePt": 13.2
+   },
+   {
+    "from": "After11x1.",
+    "to": "Mark11narrow.",
+    "spacePt": 13.2
+   },
+   {
+    "from": "Mark11narrow.",
+    "to": "After11x2.",
+    "spacePt": 13.2
+   },
+   {
+    "from": "After11x2.",
+    "to": "Mark11centered.",
+    "spacePt": 13.2
+   },
+   {
+    "from": "Mark11centered.",
+    "to": "After11x3.",
+    "spacePt": 13.2
+   },
+   {
+    "from": "After11x3.",
+    "to": "Mark11own.",
+    "spacePt": 5
+   },
+   {
+    "from": "Mark11own.",
+    "to": "After11x4.",
+    "spacePt": 13.2
+   },
+   {
+    "from": "After11x4.",
+    "to": "Mark12bare.",
+    "spacePt": 13.2
+   },
+   {
+    "from": "Mark12bare.",
+    "to": "After12x0.",
+    "spacePt": 13.2
+   },
+   {
+    "from": "After12x0.",
+    "to": "Mark12kept.",
+    "spacePt": 13.2
+   },
+   {
+    "from": "Mark12kept.",
+    "to": "After12x1.",
+    "spacePt": 13.2
+   },
+   {
+    "from": "After12x1.",
+    "to": "Mark12narrow.",
+    "spacePt": 13.2
+   },
+   {
+    "from": "Mark12narrow.",
+    "to": "After12x2.",
+    "spacePt": 13.2
+   },
+   {
+    "from": "After12x2.",
+    "to": "Mark12centered.",
+    "spacePt": 13.2
+   },
+   {
+    "from": "Mark12centered.",
+    "to": "After12x3.",
+    "spacePt": 13.2
+   },
+   {
+    "from": "After12x3.",
+    "to": "Mark12own.",
+    "spacePt": 5
+   },
+   {
+    "from": "Mark12own.",
+    "to": "After12x4.",
+    "spacePt": 13.2
+   },
+   {
+    "from": "After12x4.",
+    "to": "Mark13bare.",
+    "spacePt": 13.2
+   },
+   {
+    "from": "Mark13bare.",
+    "to": "After13x0.",
+    "spacePt": 13.2
+   },
+   {
+    "from": "After13x0.",
+    "to": "Mark13kept.",
+    "spacePt": 13.2
+   },
+   {
+    "from": "Mark13kept.",
+    "to": "After13x1.",
+    "spacePt": 13.2
+   },
+   {
+    "from": "After13x1.",
+    "to": "Mark13narrow.",
+    "spacePt": 13.2
+   },
+   {
+    "from": "Mark13narrow.",
+    "to": "After13x2.",
+    "spacePt": 13.2
+   },
+   {
+    "from": "After13x2.",
+    "to": "Mark13centered.",
+    "spacePt": 13.2
+   },
+   {
+    "from": "Mark13centered.",
+    "to": "After13x3.",
+    "spacePt": 13.2
+   },
+   {
+    "from": "After13x3.",
+    "to": "Mark13own.",
+    "spacePt": 5
+   },
+   {
+    "from": "Mark13own.",
+    "to": "After13x4.",
+    "spacePt": 13.2
+   },
+   {
+    "from": "After13x4.",
+    "to": "Mark14bare.",
+    "spacePt": 13.2
+   },
+   {
+    "from": "Mark14bare.",
+    "to": "After14x0.",
+    "spacePt": 13.2
+   },
+   {
+    "from": "After14x0.",
+    "to": "Mark14kept.",
+    "spacePt": 13.2
+   },
+   {
+    "from": "Mark14kept.",
+    "to": "After14x1.",
+    "spacePt": 13.2
+   },
+   {
+    "from": "After14x1.",
+    "to": "Mark14narrow.",
+    "spacePt": 13.2
+   },
+   {
+    "from": "Mark14narrow.",
+    "to": "After14x2.",
+    "spacePt": 13.2
+   },
+   {
+    "from": "After14x2.",
+    "to": "Mark14centered.",
+    "spacePt": 13.2
+   },
+   {
+    "from": "Mark14centered.",
+    "to": "After14x3.",
+    "spacePt": 13.2
+   },
+   {
+    "from": "After14x3.",
+    "to": "Mark14own.",
+    "spacePt": 5
+   },
+   {
+    "from": "Mark14own.",
+    "to": "After14x4.",
+    "spacePt": 13.2
+   },
+   {
+    "from": "After14x4.",
+    "to": "Mark15bare.",
+    "spacePt": 13.2
+   },
+   {
+    "from": "Mark15bare.",
+    "to": "After15x0.",
+    "spacePt": 13.2
+   },
+   {
+    "from": "After15x0.",
+    "to": "Mark15kept.",
+    "spacePt": 13.2
+   },
+   {
+    "from": "Mark15kept.",
+    "to": "After15x1.",
+    "spacePt": 13.2
+   },
+   {
+    "from": "After15x1.",
+    "to": "Mark15narrow.",
+    "spacePt": 13.2
+   },
+   {
+    "from": "Mark15narrow.",
+    "to": "After15x2.",
+    "spacePt": 13.2
+   },
+   {
+    "from": "After15x2.",
+    "to": "Mark15centered.",
+    "spacePt": 13.2
+   },
+   {
+    "from": "Mark15centered.",
+    "to": "After15x3.",
+    "spacePt": 13.2
+   },
+   {
+    "from": "After15x3.",
+    "to": "Mark15own.",
+    "spacePt": 5
+   },
+   {
+    "from": "Mark15own.",
+    "to": "After15x4.",
+    "spacePt": 13.2
+   }
+  ]
+ },
+ {
+  "name": "documint",
+  "lines": [
+   {
+    "text": "First.",
+    "family": "Libertinus Serif",
+    "sizePt": 10,
+    "weight": 400,
+    "italic": false,
+    "color": "#22303c"
+   },
+   {
+    "text": "Mark0bare.",
+    "family": "JetBrains Mono",
+    "sizePt": 10,
+    "weight": 400,
+    "italic": false,
+    "color": "#22303c"
+   },
+   {
+    "text": "After0x0.",
+    "family": "Libertinus Serif",
+    "sizePt": 10,
+    "weight": 400,
+    "italic": false,
+    "color": "#22303c"
+   },
+   {
+    "text": "Mark0kept.",
+    "family": "JetBrains Mono",
+    "sizePt": 10,
+    "weight": 400,
+    "italic": false,
+    "color": "#22303c"
+   },
+   {
+    "text": "After0x1.",
+    "family": "Libertinus Serif",
+    "sizePt": 10,
+    "weight": 400,
+    "italic": false,
+    "color": "#22303c"
+   },
+   {
+    "text": "Mark0narrow.",
+    "family": "JetBrains Mono",
+    "sizePt": 10,
+    "weight": 400,
+    "italic": false,
+    "color": "#22303c"
+   },
+   {
+    "text": "After0x2.",
+    "family": "Libertinus Serif",
+    "sizePt": 10,
+    "weight": 400,
+    "italic": false,
+    "color": "#22303c"
+   },
+   {
+    "text": "Mark0centered.",
+    "family": "JetBrains Mono",
+    "sizePt": 10,
+    "weight": 400,
+    "italic": false,
+    "color": "#22303c"
+   },
+   {
+    "text": "After0x3.",
+    "family": "Libertinus Serif",
+    "sizePt": 10,
+    "weight": 400,
+    "italic": false,
+    "color": "#22303c"
+   },
+   {
+    "text": "Mark0own.",
+    "family": "JetBrains Mono",
+    "sizePt": 10,
+    "weight": 400,
+    "italic": false,
+    "color": "#0e7490"
+   },
+   {
+    "text": "After0x4.",
+    "family": "Libertinus Serif",
+    "sizePt": 10,
+    "weight": 400,
+    "italic": false,
+    "color": "#22303c"
+   },
+   {
+    "text": "Mark1bare.",
+    "family": "Libertinus Serif",
+    "sizePt": 17,
+    "weight": 400,
+    "italic": false,
+    "color": "#22303c"
+   },
+   {
+    "text": "After1x0.",
+    "family": "Libertinus Serif",
+    "sizePt": 10,
+    "weight": 400,
+    "italic": false,
+    "color": "#22303c"
+   },
+   {
+    "text": "Mark1kept.",
+    "family": "Libertinus Serif",
+    "sizePt": 17,
+    "weight": 400,
+    "italic": false,
+    "color": "#22303c"
+   },
+   {
+    "text": "After1x1.",
+    "family": "Libertinus Serif",
+    "sizePt": 10,
+    "weight": 400,
+    "italic": false,
+    "color": "#22303c"
+   },
+   {
+    "text": "Mark1narrow.",
+    "family": "Libertinus Serif",
+    "sizePt": 17,
+    "weight": 400,
+    "italic": false,
+    "color": "#22303c"
+   },
+   {
+    "text": "After1x2.",
+    "family": "Libertinus Serif",
+    "sizePt": 10,
+    "weight": 400,
+    "italic": false,
+    "color": "#22303c"
+   },
+   {
+    "text": "Mark1centered.",
+    "family": "Libertinus Serif",
+    "sizePt": 17,
+    "weight": 400,
+    "italic": false,
+    "color": "#22303c"
+   },
+   {
+    "text": "After1x3.",
+    "family": "Libertinus Serif",
+    "sizePt": 10,
+    "weight": 400,
+    "italic": false,
+    "color": "#22303c"
+   },
+   {
+    "text": "Mark1own.",
+    "family": "Libertinus Serif",
+    "sizePt": 17,
+    "weight": 400,
+    "italic": false,
+    "color": "#0e7490"
+   },
+   {
+    "text": "After1x4.",
+    "family": "Libertinus Serif",
+    "sizePt": 10,
+    "weight": 400,
+    "italic": false,
+    "color": "#22303c"
+   },
+   {
+    "text": "Mark2bare.",
+    "family": "Libertinus Serif",
+    "sizePt": 7.5,
+    "weight": 400,
+    "italic": false,
+    "color": "#22303c"
+   },
+   {
+    "text": "After2x0.",
+    "family": "Libertinus Serif",
+    "sizePt": 10,
+    "weight": 400,
+    "italic": false,
+    "color": "#22303c"
+   },
+   {
+    "text": "Mark2kept.",
+    "family": "Libertinus Serif",
+    "sizePt": 7.5,
+    "weight": 400,
+    "italic": false,
+    "color": "#22303c"
+   },
+   {
+    "text": "After2x1.",
+    "family": "Libertinus Serif",
+    "sizePt": 10,
+    "weight": 400,
+    "italic": false,
+    "color": "#22303c"
+   },
+   {
+    "text": "Mark2narrow.",
+    "family": "Libertinus Serif",
+    "sizePt": 7.5,
+    "weight": 400,
+    "italic": false,
+    "color": "#22303c"
+   },
+   {
+    "text": "After2x2.",
+    "family": "Libertinus Serif",
+    "sizePt": 10,
+    "weight": 400,
+    "italic": false,
+    "color": "#22303c"
+   },
+   {
+    "text": "Mark2centered.",
+    "family": "Libertinus Serif",
+    "sizePt": 7.5,
+    "weight": 400,
+    "italic": false,
+    "color": "#22303c"
+   },
+   {
+    "text": "After2x3.",
+    "family": "Libertinus Serif",
+    "sizePt": 10,
+    "weight": 400,
+    "italic": false,
+    "color": "#22303c"
+   },
+   {
+    "text": "Mark2own.",
+    "family": "Libertinus Serif",
+    "sizePt": 7.5,
+    "weight": 400,
+    "italic": false,
+    "color": "#0e7490"
+   },
+   {
+    "text": "After2x4.",
+    "family": "Libertinus Serif",
+    "sizePt": 10,
+    "weight": 400,
+    "italic": false,
+    "color": "#22303c"
+   },
+   {
+    "text": "Mark3bare.",
+    "family": "Libertinus Serif",
+    "sizePt": 10,
+    "weight": 700,
+    "italic": false,
+    "color": "#22303c"
+   },
+   {
+    "text": "After3x0.",
+    "family": "Libertinus Serif",
+    "sizePt": 10,
+    "weight": 400,
+    "italic": false,
+    "color": "#22303c"
+   },
+   {
+    "text": "Mark3kept.",
+    "family": "Libertinus Serif",
+    "sizePt": 10,
+    "weight": 700,
+    "italic": false,
+    "color": "#22303c"
+   },
+   {
+    "text": "After3x1.",
+    "family": "Libertinus Serif",
+    "sizePt": 10,
+    "weight": 400,
+    "italic": false,
+    "color": "#22303c"
+   },
+   {
+    "text": "Mark3narrow.",
+    "family": "Libertinus Serif",
+    "sizePt": 10,
+    "weight": 700,
+    "italic": false,
+    "color": "#22303c"
+   },
+   {
+    "text": "After3x2.",
+    "family": "Libertinus Serif",
+    "sizePt": 10,
+    "weight": 400,
+    "italic": false,
+    "color": "#22303c"
+   },
+   {
+    "text": "Mark3centered.",
+    "family": "Libertinus Serif",
+    "sizePt": 10,
+    "weight": 700,
+    "italic": false,
+    "color": "#22303c"
+   },
+   {
+    "text": "After3x3.",
+    "family": "Libertinus Serif",
+    "sizePt": 10,
+    "weight": 400,
+    "italic": false,
+    "color": "#22303c"
+   },
+   {
+    "text": "Mark3own.",
+    "family": "Libertinus Serif",
+    "sizePt": 10,
+    "weight": 700,
+    "italic": false,
+    "color": "#0e7490"
+   },
+   {
+    "text": "After3x4.",
+    "family": "Libertinus Serif",
+    "sizePt": 10,
+    "weight": 400,
+    "italic": false,
+    "color": "#22303c"
+   },
+   {
+    "text": "Mark4bare.",
+    "family": "Libertinus Serif",
+    "sizePt": 10,
+    "weight": 400,
+    "italic": false,
+    "color": "#22303c"
+   },
+   {
+    "text": "After4x0.",
+    "family": "Libertinus Serif",
+    "sizePt": 10,
+    "weight": 400,
+    "italic": false,
+    "color": "#22303c"
+   },
+   {
+    "text": "Mark4kept.",
+    "family": "Libertinus Serif",
+    "sizePt": 10,
+    "weight": 400,
+    "italic": false,
+    "color": "#22303c"
+   },
+   {
+    "text": "After4x1.",
+    "family": "Libertinus Serif",
+    "sizePt": 10,
+    "weight": 400,
+    "italic": false,
+    "color": "#22303c"
+   },
+   {
+    "text": "Mark4narrow.",
+    "family": "Libertinus Serif",
+    "sizePt": 10,
+    "weight": 400,
+    "italic": false,
+    "color": "#22303c"
+   },
+   {
+    "text": "After4x2.",
+    "family": "Libertinus Serif",
+    "sizePt": 10,
+    "weight": 400,
+    "italic": false,
+    "color": "#22303c"
+   },
+   {
+    "text": "Mark4centered.",
+    "family": "Libertinus Serif",
+    "sizePt": 10,
+    "weight": 400,
+    "italic": false,
+    "color": "#22303c"
+   },
+   {
+    "text": "After4x3.",
+    "family": "Libertinus Serif",
+    "sizePt": 10,
+    "weight": 400,
+    "italic": false,
+    "color": "#22303c"
+   },
+   {
+    "text": "Mark4own.",
+    "family": "Libertinus Serif",
+    "sizePt": 10,
+    "weight": 400,
+    "italic": false,
+    "color": "#0e7490"
+   },
+   {
+    "text": "After4x4.",
+    "family": "Libertinus Serif",
+    "sizePt": 10,
+    "weight": 400,
+    "italic": false,
+    "color": "#22303c"
+   },
+   {
+    "text": "Mark5bare.",
+    "family": "Libertinus Serif",
+    "sizePt": 10,
+    "weight": 400,
+    "italic": true,
+    "color": "#22303c"
+   },
+   {
+    "text": "After5x0.",
+    "family": "Libertinus Serif",
+    "sizePt": 10,
+    "weight": 400,
+    "italic": false,
+    "color": "#22303c"
+   },
+   {
+    "text": "Mark5kept.",
+    "family": "Libertinus Serif",
+    "sizePt": 10,
+    "weight": 400,
+    "italic": true,
+    "color": "#22303c"
+   },
+   {
+    "text": "After5x1.",
+    "family": "Libertinus Serif",
+    "sizePt": 10,
+    "weight": 400,
+    "italic": false,
+    "color": "#22303c"
+   },
+   {
+    "text": "Mark5narrow.",
+    "family": "Libertinus Serif",
+    "sizePt": 10,
+    "weight": 400,
+    "italic": true,
+    "color": "#22303c"
+   },
+   {
+    "text": "After5x2.",
+    "family": "Libertinus Serif",
+    "sizePt": 10,
+    "weight": 400,
+    "italic": false,
+    "color": "#22303c"
+   },
+   {
+    "text": "Mark5centered.",
+    "family": "Libertinus Serif",
+    "sizePt": 10,
+    "weight": 400,
+    "italic": true,
+    "color": "#22303c"
+   },
+   {
+    "text": "After5x3.",
+    "family": "Libertinus Serif",
+    "sizePt": 10,
+    "weight": 400,
+    "italic": false,
+    "color": "#22303c"
+   },
+   {
+    "text": "Mark5own.",
+    "family": "Libertinus Serif",
+    "sizePt": 10,
+    "weight": 400,
+    "italic": true,
+    "color": "#0e7490"
+   },
+   {
+    "text": "After5x4.",
+    "family": "Libertinus Serif",
+    "sizePt": 10,
+    "weight": 400,
+    "italic": false,
+    "color": "#22303c"
+   },
+   {
+    "text": "Mark6bare.",
+    "family": "Libertinus Serif",
+    "sizePt": 10,
+    "weight": 400,
+    "italic": false,
+    "color": "#b91c1c"
+   },
+   {
+    "text": "After6x0.",
+    "family": "Libertinus Serif",
+    "sizePt": 10,
+    "weight": 400,
+    "italic": false,
+    "color": "#22303c"
+   },
+   {
+    "text": "Mark6kept.",
+    "family": "Libertinus Serif",
+    "sizePt": 10,
+    "weight": 400,
+    "italic": false,
+    "color": "#b91c1c"
+   },
+   {
+    "text": "After6x1.",
+    "family": "Libertinus Serif",
+    "sizePt": 10,
+    "weight": 400,
+    "italic": false,
+    "color": "#22303c"
+   },
+   {
+    "text": "Mark6narrow.",
+    "family": "Libertinus Serif",
+    "sizePt": 10,
+    "weight": 400,
+    "italic": false,
+    "color": "#b91c1c"
+   },
+   {
+    "text": "After6x2.",
+    "family": "Libertinus Serif",
+    "sizePt": 10,
+    "weight": 400,
+    "italic": false,
+    "color": "#22303c"
+   },
+   {
+    "text": "Mark6centered.",
+    "family": "Libertinus Serif",
+    "sizePt": 10,
+    "weight": 400,
+    "italic": false,
+    "color": "#b91c1c"
+   },
+   {
+    "text": "After6x3.",
+    "family": "Libertinus Serif",
+    "sizePt": 10,
+    "weight": 400,
+    "italic": false,
+    "color": "#22303c"
+   },
+   {
+    "text": "Mark6own.",
+    "family": "Libertinus Serif",
+    "sizePt": 10,
+    "weight": 400,
+    "italic": false,
+    "color": "#0e7490"
+   },
+   {
+    "text": "After6x4.",
+    "family": "Libertinus Serif",
+    "sizePt": 10,
+    "weight": 400,
+    "italic": false,
+    "color": "#22303c"
+   },
+   {
+    "text": "Mark7bare.",
+    "family": "Libertinus Serif",
+    "sizePt": 10,
+    "weight": 400,
+    "italic": false,
+    "color": "#8a1c5b"
+   },
+   {
+    "text": "After7x0.",
+    "family": "Libertinus Serif",
+    "sizePt": 10,
+    "weight": 400,
+    "italic": false,
+    "color": "#22303c"
+   },
+   {
+    "text": "Mark7kept.",
+    "family": "Libertinus Serif",
+    "sizePt": 10,
+    "weight": 400,
+    "italic": false,
+    "color": "#8a1c5b"
+   },
+   {
+    "text": "After7x1.",
+    "family": "Libertinus Serif",
+    "sizePt": 10,
+    "weight": 400,
+    "italic": false,
+    "color": "#22303c"
+   },
+   {
+    "text": "Mark7narrow.",
+    "family": "Libertinus Serif",
+    "sizePt": 10,
+    "weight": 400,
+    "italic": false,
+    "color": "#8a1c5b"
+   },
+   {
+    "text": "After7x2.",
+    "family": "Libertinus Serif",
+    "sizePt": 10,
+    "weight": 400,
+    "italic": false,
+    "color": "#22303c"
+   },
+   {
+    "text": "Mark7centered.",
+    "family": "Libertinus Serif",
+    "sizePt": 10,
+    "weight": 400,
+    "italic": false,
+    "color": "#8a1c5b"
+   },
+   {
+    "text": "After7x3.",
+    "family": "Libertinus Serif",
+    "sizePt": 10,
+    "weight": 400,
+    "italic": false,
+    "color": "#22303c"
+   },
+   {
+    "text": "Mark7own.",
+    "family": "Libertinus Serif",
+    "sizePt": 10,
+    "weight": 400,
+    "italic": false,
+    "color": "#0e7490"
+   },
+   {
+    "text": "After7x4.",
+    "family": "Libertinus Serif",
+    "sizePt": 10,
+    "weight": 400,
+    "italic": false,
+    "color": "#22303c"
+   },
+   {
+    "text": "Mark8bare.",
+    "family": "Libertinus Serif",
+    "sizePt": 10,
+    "weight": 400,
+    "italic": false,
+    "color": "#22303c"
+   },
+   {
+    "text": "After8x0.",
+    "family": "Libertinus Serif",
+    "sizePt": 10,
+    "weight": 400,
+    "italic": false,
+    "color": "#22303c"
+   },
+   {
+    "text": "Mark8kept.",
+    "family": "Libertinus Serif",
+    "sizePt": 10,
+    "weight": 400,
+    "italic": false,
+    "color": "#22303c"
+   },
+   {
+    "text": "After8x1.",
+    "family": "Libertinus Serif",
+    "sizePt": 10,
+    "weight": 400,
+    "italic": false,
+    "color": "#22303c"
+   },
+   {
+    "text": "Mark8narrow.",
+    "family": "Libertinus Serif",
+    "sizePt": 10,
+    "weight": 400,
+    "italic": false,
+    "color": "#22303c"
+   },
+   {
+    "text": "After8x2.",
+    "family": "Libertinus Serif",
+    "sizePt": 10,
+    "weight": 400,
+    "italic": false,
+    "color": "#22303c"
+   },
+   {
+    "text": "Mark8centered.",
+    "family": "Libertinus Serif",
+    "sizePt": 10,
+    "weight": 400,
+    "italic": false,
+    "color": "#22303c"
+   },
+   {
+    "text": "After8x3.",
+    "family": "Libertinus Serif",
+    "sizePt": 10,
+    "weight": 400,
+    "italic": false,
+    "color": "#22303c"
+   },
+   {
+    "text": "Mark8own.",
+    "family": "Libertinus Serif",
+    "sizePt": 10,
+    "weight": 400,
+    "italic": false,
+    "color": "#0e7490"
+   },
+   {
+    "text": "After8x4.",
+    "family": "Libertinus Serif",
+    "sizePt": 10,
+    "weight": 400,
+    "italic": false,
+    "color": "#22303c"
+   },
+   {
+    "text": "Mark9bare.",
+    "family": "Libertinus Serif",
+    "sizePt": 10,
+    "weight": 400,
+    "italic": false,
+    "color": "#22303c"
+   },
+   {
+    "text": "After9x0.",
+    "family": "Libertinus Serif",
+    "sizePt": 10,
+    "weight": 400,
+    "italic": false,
+    "color": "#22303c"
+   },
+   {
+    "text": "Mark9kept.",
+    "family": "Libertinus Serif",
+    "sizePt": 10,
+    "weight": 400,
+    "italic": false,
+    "color": "#22303c"
+   },
+   {
+    "text": "After9x1.",
+    "family": "Libertinus Serif",
+    "sizePt": 10,
+    "weight": 400,
+    "italic": false,
+    "color": "#22303c"
+   },
+   {
+    "text": "Mark9narrow.",
+    "family": "Libertinus Serif",
+    "sizePt": 10,
+    "weight": 400,
+    "italic": false,
+    "color": "#22303c"
+   },
+   {
+    "text": "After9x2.",
+    "family": "Libertinus Serif",
+    "sizePt": 10,
+    "weight": 400,
+    "italic": false,
+    "color": "#22303c"
+   },
+   {
+    "text": "Mark9centered.",
+    "family": "Libertinus Serif",
+    "sizePt": 10,
+    "weight": 400,
+    "italic": false,
+    "color": "#22303c"
+   },
+   {
+    "text": "After9x3.",
+    "family": "Libertinus Serif",
+    "sizePt": 10,
+    "weight": 400,
+    "italic": false,
+    "color": "#22303c"
+   },
+   {
+    "text": "Mark9own.",
+    "family": "Libertinus Serif",
+    "sizePt": 10,
+    "weight": 400,
+    "italic": false,
+    "color": "#0e7490"
+   },
+   {
+    "text": "After9x4.",
+    "family": "Libertinus Serif",
+    "sizePt": 10,
+    "weight": 400,
+    "italic": false,
+    "color": "#22303c"
+   },
+   {
+    "text": "Mark10bare.",
+    "family": "Libertinus Serif",
+    "sizePt": 9,
+    "weight": 700,
+    "italic": true,
+    "color": "#1e3a8a"
+   },
+   {
+    "text": "After10x0.",
+    "family": "Libertinus Serif",
+    "sizePt": 10,
+    "weight": 400,
+    "italic": false,
+    "color": "#22303c"
+   },
+   {
+    "text": "Mark10kept.",
+    "family": "Libertinus Serif",
+    "sizePt": 9,
+    "weight": 700,
+    "italic": true,
+    "color": "#1e3a8a"
+   },
+   {
+    "text": "After10x1.",
+    "family": "Libertinus Serif",
+    "sizePt": 10,
+    "weight": 400,
+    "italic": false,
+    "color": "#22303c"
+   },
+   {
+    "text": "Mark10narrow.",
+    "family": "Libertinus Serif",
+    "sizePt": 9,
+    "weight": 700,
+    "italic": true,
+    "color": "#1e3a8a"
+   },
+   {
+    "text": "After10x2.",
+    "family": "Libertinus Serif",
+    "sizePt": 10,
+    "weight": 400,
+    "italic": false,
+    "color": "#22303c"
+   },
+   {
+    "text": "Mark10centered.",
+    "family": "Libertinus Serif",
+    "sizePt": 9,
+    "weight": 700,
+    "italic": true,
+    "color": "#1e3a8a"
+   },
+   {
+    "text": "After10x3.",
+    "family": "Libertinus Serif",
+    "sizePt": 10,
+    "weight": 400,
+    "italic": false,
+    "color": "#22303c"
+   },
+   {
+    "text": "Mark10own.",
+    "family": "Libertinus Serif",
+    "sizePt": 9,
+    "weight": 700,
+    "italic": true,
+    "color": "#0e7490"
+   },
+   {
+    "text": "After10x4.",
+    "family": "Libertinus Serif",
+    "sizePt": 10,
+    "weight": 400,
+    "italic": false,
+    "color": "#22303c"
+   },
+   {
+    "text": "Mark11bare.",
+    "family": "Libertinus Serif",
+    "sizePt": 10,
+    "weight": 400,
+    "italic": false,
+    "color": "#22303c"
+   },
+   {
+    "text": "After11x0.",
+    "family": "Libertinus Serif",
+    "sizePt": 10,
+    "weight": 400,
+    "italic": false,
+    "color": "#22303c"
+   },
+   {
+    "text": "Mark11kept.",
+    "family": "Libertinus Serif",
+    "sizePt": 10,
+    "weight": 400,
+    "italic": false,
+    "color": "#22303c"
+   },
+   {
+    "text": "After11x1.",
+    "family": "Libertinus Serif",
+    "sizePt": 10,
+    "weight": 400,
+    "italic": false,
+    "color": "#22303c"
+   },
+   {
+    "text": "Mark11narrow.",
+    "family": "Libertinus Serif",
+    "sizePt": 10,
+    "weight": 400,
+    "italic": false,
+    "color": "#22303c"
+   },
+   {
+    "text": "After11x2.",
+    "family": "Libertinus Serif",
+    "sizePt": 10,
+    "weight": 400,
+    "italic": false,
+    "color": "#22303c"
+   },
+   {
+    "text": "Mark11centered.",
+    "family": "Libertinus Serif",
+    "sizePt": 10,
+    "weight": 400,
+    "italic": false,
+    "color": "#22303c"
+   },
+   {
+    "text": "After11x3.",
+    "family": "Libertinus Serif",
+    "sizePt": 10,
+    "weight": 400,
+    "italic": false,
+    "color": "#22303c"
+   },
+   {
+    "text": "Mark11own.",
+    "family": "Libertinus Serif",
+    "sizePt": 10,
+    "weight": 400,
+    "italic": false,
+    "color": "#0e7490"
+   },
+   {
+    "text": "After11x4.",
+    "family": "Libertinus Serif",
+    "sizePt": 10,
+    "weight": 400,
+    "italic": false,
+    "color": "#22303c"
+   },
+   {
+    "text": "Mark12bare.",
+    "family": "Libertinus Serif",
+    "sizePt": 8,
+    "weight": 400,
+    "italic": false,
+    "color": "#22303c"
+   },
+   {
+    "text": "After12x0.",
+    "family": "Libertinus Serif",
+    "sizePt": 10,
+    "weight": 400,
+    "italic": false,
+    "color": "#22303c"
+   },
+   {
+    "text": "Mark12kept.",
+    "family": "Libertinus Serif",
+    "sizePt": 8,
+    "weight": 400,
+    "italic": false,
+    "color": "#22303c"
+   },
+   {
+    "text": "After12x1.",
+    "family": "Libertinus Serif",
+    "sizePt": 10,
+    "weight": 400,
+    "italic": false,
+    "color": "#22303c"
+   },
+   {
+    "text": "Mark12narrow.",
+    "family": "Libertinus Serif",
+    "sizePt": 8,
+    "weight": 400,
+    "italic": false,
+    "color": "#22303c"
+   },
+   {
+    "text": "After12x2.",
+    "family": "Libertinus Serif",
+    "sizePt": 10,
+    "weight": 400,
+    "italic": false,
+    "color": "#22303c"
+   },
+   {
+    "text": "Mark12centered.",
+    "family": "Libertinus Serif",
+    "sizePt": 8,
+    "weight": 400,
+    "italic": false,
+    "color": "#22303c"
+   },
+   {
+    "text": "After12x3.",
+    "family": "Libertinus Serif",
+    "sizePt": 10,
+    "weight": 400,
+    "italic": false,
+    "color": "#22303c"
+   },
+   {
+    "text": "Mark12own.",
+    "family": "Libertinus Serif",
+    "sizePt": 8,
+    "weight": 400,
+    "italic": false,
+    "color": "#0e7490"
+   },
+   {
+    "text": "After12x4.",
+    "family": "Libertinus Serif",
+    "sizePt": 10,
+    "weight": 400,
+    "italic": false,
+    "color": "#22303c"
+   },
+   {
+    "text": "Mark13bare.",
+    "family": "Libertinus Serif",
+    "sizePt": 12,
+    "weight": 400,
+    "italic": false,
+    "color": "#22303c"
+   },
+   {
+    "text": "After13x0.",
+    "family": "Libertinus Serif",
+    "sizePt": 10,
+    "weight": 400,
+    "italic": false,
+    "color": "#22303c"
+   },
+   {
+    "text": "Mark13kept.",
+    "family": "Libertinus Serif",
+    "sizePt": 12,
+    "weight": 400,
+    "italic": false,
+    "color": "#22303c"
+   },
+   {
+    "text": "After13x1.",
+    "family": "Libertinus Serif",
+    "sizePt": 10,
+    "weight": 400,
+    "italic": false,
+    "color": "#22303c"
+   },
+   {
+    "text": "Mark13narrow.",
+    "family": "Libertinus Serif",
+    "sizePt": 12,
+    "weight": 400,
+    "italic": false,
+    "color": "#22303c"
+   },
+   {
+    "text": "After13x2.",
+    "family": "Libertinus Serif",
+    "sizePt": 10,
+    "weight": 400,
+    "italic": false,
+    "color": "#22303c"
+   },
+   {
+    "text": "Mark13centered.",
+    "family": "Libertinus Serif",
+    "sizePt": 12,
+    "weight": 400,
+    "italic": false,
+    "color": "#22303c"
+   },
+   {
+    "text": "After13x3.",
+    "family": "Libertinus Serif",
+    "sizePt": 10,
+    "weight": 400,
+    "italic": false,
+    "color": "#22303c"
+   },
+   {
+    "text": "Mark13own.",
+    "family": "Libertinus Serif",
+    "sizePt": 12,
+    "weight": 400,
+    "italic": false,
+    "color": "#0e7490"
+   },
+   {
+    "text": "After13x4.",
+    "family": "Libertinus Serif",
+    "sizePt": 10,
+    "weight": 400,
+    "italic": false,
+    "color": "#22303c"
+   },
+   {
+    "text": "Mark14bare.",
+    "family": "Libertinus Serif",
+    "sizePt": 10,
+    "weight": 400,
+    "italic": false,
+    "color": "#14532d"
+   },
+   {
+    "text": "After14x0.",
+    "family": "Libertinus Serif",
+    "sizePt": 10,
+    "weight": 400,
+    "italic": false,
+    "color": "#22303c"
+   },
+   {
+    "text": "Mark14kept.",
+    "family": "Libertinus Serif",
+    "sizePt": 10,
+    "weight": 400,
+    "italic": false,
+    "color": "#14532d"
+   },
+   {
+    "text": "After14x1.",
+    "family": "Libertinus Serif",
+    "sizePt": 10,
+    "weight": 400,
+    "italic": false,
+    "color": "#22303c"
+   },
+   {
+    "text": "Mark14narrow.",
+    "family": "Libertinus Serif",
+    "sizePt": 10,
+    "weight": 400,
+    "italic": false,
+    "color": "#14532d"
+   },
+   {
+    "text": "After14x2.",
+    "family": "Libertinus Serif",
+    "sizePt": 10,
+    "weight": 400,
+    "italic": false,
+    "color": "#22303c"
+   },
+   {
+    "text": "Mark14centered.",
+    "family": "Libertinus Serif",
+    "sizePt": 10,
+    "weight": 400,
+    "italic": false,
+    "color": "#14532d"
+   },
+   {
+    "text": "After14x3.",
+    "family": "Libertinus Serif",
+    "sizePt": 10,
+    "weight": 400,
+    "italic": false,
+    "color": "#22303c"
+   },
+   {
+    "text": "Mark14own.",
+    "family": "Libertinus Serif",
+    "sizePt": 10,
+    "weight": 400,
+    "italic": false,
+    "color": "#0e7490"
+   },
+   {
+    "text": "After14x4.",
+    "family": "Libertinus Serif",
+    "sizePt": 10,
+    "weight": 400,
+    "italic": false,
+    "color": "#22303c"
+   },
+   {
+    "text": "Mark15bare.",
+    "family": "Libertinus Serif",
+    "sizePt": 10,
+    "weight": 400,
+    "italic": false,
+    "color": "#7f1d1d"
+   },
+   {
+    "text": "After15x0.",
+    "family": "Libertinus Serif",
+    "sizePt": 10,
+    "weight": 400,
+    "italic": false,
+    "color": "#22303c"
+   },
+   {
+    "text": "Mark15kept.",
+    "family": "Libertinus Serif",
+    "sizePt": 10,
+    "weight": 400,
+    "italic": false,
+    "color": "#7f1d1d"
+   },
+   {
+    "text": "After15x1.",
+    "family": "Libertinus Serif",
+    "sizePt": 10,
+    "weight": 400,
+    "italic": false,
+    "color": "#22303c"
+   },
+   {
+    "text": "Mark15narrow.",
+    "family": "Libertinus Serif",
+    "sizePt": 10,
+    "weight": 400,
+    "italic": false,
+    "color": "#7f1d1d"
+   },
+   {
+    "text": "After15x2.",
+    "family": "Libertinus Serif",
+    "sizePt": 10,
+    "weight": 400,
+    "italic": false,
+    "color": "#22303c"
+   },
+   {
+    "text": "Mark15centered.",
+    "family": "Libertinus Serif",
+    "sizePt": 10,
+    "weight": 400,
+    "italic": false,
+    "color": "#7f1d1d"
+   },
+   {
+    "text": "After15x3.",
+    "family": "Libertinus Serif",
+    "sizePt": 10,
+    "weight": 400,
+    "italic": false,
+    "color": "#22303c"
+   },
+   {
+    "text": "Mark15own.",
+    "family": "Libertinus Serif",
+    "sizePt": 10,
+    "weight": 400,
+    "italic": false,
+    "color": "#0e7490"
+   },
+   {
+    "text": "After15x4.",
+    "family": "Libertinus Serif",
+    "sizePt": 10,
+    "weight": 400,
+    "italic": false,
+    "color": "#22303c"
+   },
+   {
+    "text": "Running.",
+    "family": "Libertinus Serif",
+    "sizePt": 10,
+    "weight": 400,
+    "italic": false,
+    "color": "#b91c1c"
+   }
+  ],
+  "gaps": [
+   {
+    "from": "First.",
+    "to": "Mark0bare.",
+    "spacePt": 7
+   },
+   {
+    "from": "Mark0bare.",
+    "to": "After0x0.",
+    "spacePt": 7
+   },
+   {
+    "from": "After0x0.",
+    "to": "Mark0kept.",
+    "spacePt": 7
+   },
+   {
+    "from": "Mark0kept.",
+    "to": "After0x1.",
+    "spacePt": 7
+   },
+   {
+    "from": "After0x1.",
+    "to": "Mark0narrow.",
+    "spacePt": 7
+   },
+   {
+    "from": "Mark0narrow.",
+    "to": "After0x2.",
+    "spacePt": 7
+   },
+   {
+    "from": "After0x2.",
+    "to": "Mark0centered.",
+    "spacePt": 7
+   },
+   {
+    "from": "Mark0centered.",
+    "to": "After0x3.",
+    "spacePt": 7
+   },
+   {
+    "from": "After0x3.",
+    "to": "Mark0own.",
+    "spacePt": 5
+   },
+   {
+    "from": "Mark0own.",
+    "to": "After0x4.",
+    "spacePt": 7
+   },
+   {
+    "from": "After0x4.",
+    "to": "Mark1bare.",
+    "spacePt": 7
+   },
+   {
+    "from": "Mark1bare.",
+    "to": "After1x0.",
+    "spacePt": 7
+   },
+   {
+    "from": "After1x0.",
+    "to": "Mark1kept.",
+    "spacePt": 7
+   },
+   {
+    "from": "Mark1kept.",
+    "to": "After1x1.",
+    "spacePt": 7
+   },
+   {
+    "from": "After1x1.",
+    "to": "Mark1narrow.",
+    "spacePt": 7
+   },
+   {
+    "from": "Mark1narrow.",
+    "to": "After1x2.",
+    "spacePt": 7
+   },
+   {
+    "from": "After1x2.",
+    "to": "Mark1centered.",
+    "spacePt": 7
+   },
+   {
+    "from": "Mark1centered.",
+    "to": "After1x3.",
+    "spacePt": 7
+   },
+   {
+    "from": "After1x3.",
+    "to": "Mark1own.",
+    "spacePt": 5
+   },
+   {
+    "from": "Mark1own.",
+    "to": "After1x4.",
+    "spacePt": 7
+   },
+   {
+    "from": "After1x4.",
+    "to": "Mark2bare.",
+    "spacePt": 7
+   },
+   {
+    "from": "Mark2bare.",
+    "to": "After2x0.",
+    "spacePt": 7
+   },
+   {
+    "from": "After2x0.",
+    "to": "Mark2kept.",
+    "spacePt": 7
+   },
+   {
+    "from": "Mark2kept.",
+    "to": "After2x1.",
+    "spacePt": 7
+   },
+   {
+    "from": "After2x1.",
+    "to": "Mark2narrow.",
+    "spacePt": 7
+   },
+   {
+    "from": "Mark2narrow.",
+    "to": "After2x2.",
+    "spacePt": 7
+   },
+   {
+    "from": "After2x2.",
+    "to": "Mark2centered.",
+    "spacePt": 7
+   },
+   {
+    "from": "Mark2centered.",
+    "to": "After2x3.",
+    "spacePt": 7
+   },
+   {
+    "from": "After2x3.",
+    "to": "Mark2own.",
+    "spacePt": 5
+   },
+   {
+    "from": "Mark2own.",
+    "to": "After2x4.",
+    "spacePt": 7
+   },
+   {
+    "from": "After2x4.",
+    "to": "Mark3bare.",
+    "spacePt": 7
+   },
+   {
+    "from": "Mark3bare.",
+    "to": "After3x0.",
+    "spacePt": 7
+   },
+   {
+    "from": "After3x0.",
+    "to": "Mark3kept.",
+    "spacePt": 7
+   },
+   {
+    "from": "Mark3kept.",
+    "to": "After3x1.",
+    "spacePt": 7
+   },
+   {
+    "from": "After3x1.",
+    "to": "Mark3narrow.",
+    "spacePt": 7
+   },
+   {
+    "from": "Mark3narrow.",
+    "to": "After3x2.",
+    "spacePt": 7
+   },
+   {
+    "from": "After3x2.",
+    "to": "Mark3centered.",
+    "spacePt": 7
+   },
+   {
+    "from": "Mark3centered.",
+    "to": "After3x3.",
+    "spacePt": 7
+   },
+   {
+    "from": "After3x3.",
+    "to": "Mark3own.",
+    "spacePt": 5
+   },
+   {
+    "from": "Mark3own.",
+    "to": "After3x4.",
+    "spacePt": 7
+   },
+   {
+    "from": "After3x4.",
+    "to": "Mark4bare.",
+    "spacePt": 7
+   },
+   {
+    "from": "Mark4bare.",
+    "to": "After4x0.",
+    "spacePt": 7
+   },
+   {
+    "from": "After4x0.",
+    "to": "Mark4kept.",
+    "spacePt": 7
+   },
+   {
+    "from": "Mark4kept.",
+    "to": "After4x1.",
+    "spacePt": 7
+   },
+   {
+    "from": "After4x1.",
+    "to": "Mark4narrow.",
+    "spacePt": 7
+   },
+   {
+    "from": "Mark4narrow.",
+    "to": "After4x2.",
+    "spacePt": 7
+   },
+   {
+    "from": "After4x2.",
+    "to": "Mark4centered.",
+    "spacePt": 7
+   },
+   {
+    "from": "Mark4centered.",
+    "to": "After4x3.",
+    "spacePt": 7
+   },
+   {
+    "from": "After4x3.",
+    "to": "Mark4own.",
+    "spacePt": 5
+   },
+   {
+    "from": "Mark4own.",
+    "to": "After4x4.",
+    "spacePt": 7
+   },
+   {
+    "from": "After4x4.",
+    "to": "Mark5bare.",
+    "spacePt": 7
+   },
+   {
+    "from": "Mark5bare.",
+    "to": "After5x0.",
+    "spacePt": 7
+   },
+   {
+    "from": "After5x0.",
+    "to": "Mark5kept.",
+    "spacePt": 7
+   },
+   {
+    "from": "Mark5kept.",
+    "to": "After5x1.",
+    "spacePt": 7
+   },
+   {
+    "from": "After5x1.",
+    "to": "Mark5narrow.",
+    "spacePt": 7
+   },
+   {
+    "from": "Mark5narrow.",
+    "to": "After5x2.",
+    "spacePt": 7
+   },
+   {
+    "from": "After5x2.",
+    "to": "Mark5centered.",
+    "spacePt": 7
+   },
+   {
+    "from": "Mark5centered.",
+    "to": "After5x3.",
+    "spacePt": 7
+   },
+   {
+    "from": "After5x3.",
+    "to": "Mark5own.",
+    "spacePt": 5
+   },
+   {
+    "from": "Mark5own.",
+    "to": "After5x4.",
+    "spacePt": 7
+   },
+   {
+    "from": "After5x4.",
+    "to": "Mark6bare.",
+    "spacePt": 7
+   },
+   {
+    "from": "Mark6bare.",
+    "to": "After6x0.",
+    "spacePt": 7
+   },
+   {
+    "from": "After6x0.",
+    "to": "Mark6kept.",
+    "spacePt": 7
+   },
+   {
+    "from": "Mark6kept.",
+    "to": "After6x1.",
+    "spacePt": 7
+   },
+   {
+    "from": "After6x1.",
+    "to": "Mark6narrow.",
+    "spacePt": 7
+   },
+   {
+    "from": "Mark6narrow.",
+    "to": "After6x2.",
+    "spacePt": 7
+   },
+   {
+    "from": "After6x2.",
+    "to": "Mark6centered.",
+    "spacePt": 7
+   },
+   {
+    "from": "Mark6centered.",
+    "to": "After6x3.",
+    "spacePt": 7
+   },
+   {
+    "from": "After6x3.",
+    "to": "Mark6own.",
+    "spacePt": 5
+   },
+   {
+    "from": "Mark6own.",
+    "to": "After6x4.",
+    "spacePt": 7
+   },
+   {
+    "from": "After6x4.",
+    "to": "Mark7bare.",
+    "spacePt": 7
+   },
+   {
+    "from": "Mark7bare.",
+    "to": "After7x0.",
+    "spacePt": 7
+   },
+   {
+    "from": "After7x0.",
+    "to": "Mark7kept.",
+    "spacePt": 7
+   },
+   {
+    "from": "Mark7kept.",
+    "to": "After7x1.",
+    "spacePt": 7
+   },
+   {
+    "from": "After7x1.",
+    "to": "Mark7narrow.",
+    "spacePt": 7
+   },
+   {
+    "from": "Mark7narrow.",
+    "to": "After7x2.",
+    "spacePt": 7
+   },
+   {
+    "from": "After7x2.",
+    "to": "Mark7centered.",
+    "spacePt": 7
+   },
+   {
+    "from": "Mark7centered.",
+    "to": "After7x3.",
+    "spacePt": 7
+   },
+   {
+    "from": "After7x3.",
+    "to": "Mark7own.",
+    "spacePt": 5
+   },
+   {
+    "from": "Mark7own.",
+    "to": "After7x4.",
+    "spacePt": 7
+   },
+   {
+    "from": "After7x4.",
+    "to": "Mark8bare.",
+    "spacePt": 22
+   },
+   {
+    "from": "Mark8bare.",
+    "to": "After8x0.",
+    "spacePt": 7
+   },
+   {
+    "from": "After8x0.",
+    "to": "Mark8kept.",
+    "spacePt": 22
+   },
+   {
+    "from": "Mark8kept.",
+    "to": "After8x1.",
+    "spacePt": 7
+   },
+   {
+    "from": "After8x1.",
+    "to": "Mark8narrow.",
+    "spacePt": 22
+   },
+   {
+    "from": "Mark8narrow.",
+    "to": "After8x2.",
+    "spacePt": 7
+   },
+   {
+    "from": "After8x2.",
+    "to": "Mark8centered.",
+    "spacePt": 22
+   },
+   {
+    "from": "Mark8centered.",
+    "to": "After8x3.",
+    "spacePt": 7
+   },
+   {
+    "from": "After8x3.",
+    "to": "Mark8own.",
+    "spacePt": 5
+   },
+   {
+    "from": "Mark8own.",
+    "to": "After8x4.",
+    "spacePt": 7
+   },
+   {
+    "from": "After8x4.",
+    "to": "Mark9bare.",
+    "spacePt": 2
+   },
+   {
+    "from": "Mark9bare.",
+    "to": "After9x0.",
+    "spacePt": 3.5
+   },
+   {
+    "from": "After9x0.",
+    "to": "Mark9kept.",
+    "spacePt": 2
+   },
+   {
+    "from": "Mark9kept.",
+    "to": "After9x1.",
+    "spacePt": 3.5
+   },
+   {
+    "from": "After9x1.",
+    "to": "Mark9narrow.",
+    "spacePt": 2
+   },
+   {
+    "from": "Mark9narrow.",
+    "to": "After9x2.",
+    "spacePt": 3.5
+   },
+   {
+    "from": "After9x2.",
+    "to": "Mark9centered.",
+    "spacePt": 2
+   },
+   {
+    "from": "Mark9centered.",
+    "to": "After9x3.",
+    "spacePt": 3.5
+   },
+   {
+    "from": "After9x3.",
+    "to": "Mark9own.",
+    "spacePt": 5
+   },
+   {
+    "from": "Mark9own.",
+    "to": "After9x4.",
+    "spacePt": 3.5
+   },
+   {
+    "from": "After9x4.",
+    "to": "Mark10bare.",
+    "spacePt": 18
+   },
+   {
+    "from": "Mark10bare.",
+    "to": "After10x0.",
+    "spacePt": 26
+   },
+   {
+    "from": "After10x0.",
+    "to": "Mark10kept.",
+    "spacePt": 18
+   },
+   {
+    "from": "Mark10kept.",
+    "to": "After10x1.",
+    "spacePt": 26
+   },
+   {
+    "from": "After10x1.",
+    "to": "Mark10narrow.",
+    "spacePt": 18
+   },
+   {
+    "from": "Mark10narrow.",
+    "to": "After10x2.",
+    "spacePt": 26
+   },
+   {
+    "from": "After10x2.",
+    "to": "Mark10centered.",
+    "spacePt": 18
+   },
+   {
+    "from": "Mark10centered.",
+    "to": "After10x3.",
+    "spacePt": 26
+   },
+   {
+    "from": "After10x3.",
+    "to": "Mark10own.",
+    "spacePt": 5
+   },
+   {
+    "from": "Mark10own.",
+    "to": "After10x4.",
+    "spacePt": 26
+   },
+   {
+    "from": "After10x4.",
+    "to": "Mark11bare.",
+    "spacePt": 7
+   },
+   {
+    "from": "Mark11bare.",
+    "to": "After11x0.",
+    "spacePt": 7
+   },
+   {
+    "from": "After11x0.",
+    "to": "Mark11kept.",
+    "spacePt": 7
+   },
+   {
+    "from": "Mark11kept.",
+    "to": "After11x1.",
+    "spacePt": 7
+   },
+   {
+    "from": "After11x1.",
+    "to": "Mark11narrow.",
+    "spacePt": 7
+   },
+   {
+    "from": "Mark11narrow.",
+    "to": "After11x2.",
+    "spacePt": 7
+   },
+   {
+    "from": "After11x2.",
+    "to": "Mark11centered.",
+    "spacePt": 7
+   },
+   {
+    "from": "Mark11centered.",
+    "to": "After11x3.",
+    "spacePt": 7
+   },
+   {
+    "from": "After11x3.",
+    "to": "Mark11own.",
+    "spacePt": 5
+   },
+   {
+    "from": "Mark11own.",
+    "to": "After11x4.",
+    "spacePt": 7
+   },
+   {
+    "from": "After11x4.",
+    "to": "Mark12bare.",
+    "spacePt": 7
+   },
+   {
+    "from": "Mark12bare.",
+    "to": "After12x0.",
+    "spacePt": 7
+   },
+   {
+    "from": "After12x0.",
+    "to": "Mark12kept.",
+    "spacePt": 7
+   },
+   {
+    "from": "Mark12kept.",
+    "to": "After12x1.",
+    "spacePt": 7
+   },
+   {
+    "from": "After12x1.",
+    "to": "Mark12narrow.",
+    "spacePt": 7
+   },
+   {
+    "from": "Mark12narrow.",
+    "to": "After12x2.",
+    "spacePt": 7
+   },
+   {
+    "from": "After12x2.",
+    "to": "Mark12centered.",
+    "spacePt": 7
+   },
+   {
+    "from": "Mark12centered.",
+    "to": "After12x3.",
+    "spacePt": 7
+   },
+   {
+    "from": "After12x3.",
+    "to": "Mark12own.",
+    "spacePt": 5
+   },
+   {
+    "from": "Mark12own.",
+    "to": "After12x4.",
+    "spacePt": 7
+   },
+   {
+    "from": "After12x4.",
+    "to": "Mark13bare.",
+    "spacePt": 7
+   },
+   {
+    "from": "Mark13bare.",
+    "to": "After13x0.",
+    "spacePt": 7
+   },
+   {
+    "from": "After13x0.",
+    "to": "Mark13kept.",
+    "spacePt": 7
+   },
+   {
+    "from": "Mark13kept.",
+    "to": "After13x1.",
+    "spacePt": 7
+   },
+   {
+    "from": "After13x1.",
+    "to": "Mark13narrow.",
+    "spacePt": 7
+   },
+   {
+    "from": "Mark13narrow.",
+    "to": "After13x2.",
+    "spacePt": 7
+   },
+   {
+    "from": "After13x2.",
+    "to": "Mark13centered.",
+    "spacePt": 7
+   },
+   {
+    "from": "Mark13centered.",
+    "to": "After13x3.",
+    "spacePt": 7
+   },
+   {
+    "from": "After13x3.",
+    "to": "Mark13own.",
+    "spacePt": 5
+   },
+   {
+    "from": "Mark13own.",
+    "to": "After13x4.",
+    "spacePt": 7
+   },
+   {
+    "from": "After13x4.",
+    "to": "Mark14bare.",
+    "spacePt": 7
+   },
+   {
+    "from": "Mark14bare.",
+    "to": "After14x0.",
+    "spacePt": 7
+   },
+   {
+    "from": "After14x0.",
+    "to": "Mark14kept.",
+    "spacePt": 7
+   },
+   {
+    "from": "Mark14kept.",
+    "to": "After14x1.",
+    "spacePt": 7
+   },
+   {
+    "from": "After14x1.",
+    "to": "Mark14narrow.",
+    "spacePt": 7
+   },
+   {
+    "from": "Mark14narrow.",
+    "to": "After14x2.",
+    "spacePt": 7
+   },
+   {
+    "from": "After14x2.",
+    "to": "Mark14centered.",
+    "spacePt": 7
+   },
+   {
+    "from": "Mark14centered.",
+    "to": "After14x3.",
+    "spacePt": 7
+   },
+   {
+    "from": "After14x3.",
+    "to": "Mark14own.",
+    "spacePt": 5
+   },
+   {
+    "from": "Mark14own.",
+    "to": "After14x4.",
+    "spacePt": 7
+   },
+   {
+    "from": "After14x4.",
+    "to": "Mark15bare.",
+    "spacePt": 7
+   },
+   {
+    "from": "Mark15bare.",
+    "to": "After15x0.",
+    "spacePt": 7
+   },
+   {
+    "from": "After15x0.",
+    "to": "Mark15kept.",
+    "spacePt": 7
+   },
+   {
+    "from": "Mark15kept.",
+    "to": "After15x1.",
+    "spacePt": 7
+   },
+   {
+    "from": "After15x1.",
+    "to": "Mark15narrow.",
+    "spacePt": 7
+   },
+   {
+    "from": "Mark15narrow.",
+    "to": "After15x2.",
+    "spacePt": 7
+   },
+   {
+    "from": "After15x2.",
+    "to": "Mark15centered.",
+    "spacePt": 7
+   },
+   {
+    "from": "Mark15centered.",
+    "to": "After15x3.",
+    "spacePt": 7
+   },
+   {
+    "from": "After15x3.",
+    "to": "Mark15own.",
+    "spacePt": 5
+   },
+   {
+    "from": "Mark15own.",
+    "to": "After15x4.",
+    "spacePt": 7
+   }
+  ]
+ }
+]

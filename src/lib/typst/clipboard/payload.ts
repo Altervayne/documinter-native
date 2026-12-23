@@ -2,13 +2,14 @@
  * Copy: the payload a Typst node becomes on the clipboard, and its text form for reading and for other programs.
  * The payload holds the node with the placed items anchored to it (what Duplicate and Delete take), only the assets
  * its image leaves use, the declarations its data paths need and the names of the templates a copied page break
- * switches to. Paste reads it back through the same strict reader as a file (parseTypstNodes), then checks the
+ * switches to, and the custom styles its paragraphs print in. Paste reads it back through the same strict reader as a file (parseTypstNodes), then checks the
  * bytes of every image against the hash that names them: the clipboard is a channel any program can write to.
  */
 
 // -- Utils Imports --
 import { clipboardTextOf } from '../press/chipText'
 import { computeAssetKey } from '../model/assetKeys'
+import { customStyleIdsIn } from '../model/customStyles'
 import { findMaster, findNode, walkNodes } from '../model/nodeIndex'
 import { parseTypstNodes } from '../model/parse'
 import { anchoredRunOf } from '../model/placedAnchors'
@@ -58,12 +59,14 @@ export function buildNodesPayload(document: TypstDocument, nodeId: NodeId): Typs
          if (master !== null) masters[master.id] = master.name
       }
    })
+   const styleIds = customStyleIdsIn(nodes)
    return {
       source:  { kind: 'typst', region: location.region, pageItem: location.parent.kind === 'masterRegion' && location.parent.region === 'items' },
       nodes,
       assets,
       fields:  declarationsFor(nodes, document.press),
       masters,
+      styles:  (document.styles.custom ?? []).filter(style => styleIds.has(style.id)),
    }
 }
 
@@ -78,6 +81,7 @@ export function nodesEnvelope(payload: TypstNodesPayload): Record<string, unknow
       assets:         payload.assets,
       fields:         payload.fields,
       masters:        payload.masters,
+      ...(payload.styles.length === 0 ? {} : { styles: payload.styles }),
    }
 }
 

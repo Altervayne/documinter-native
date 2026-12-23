@@ -151,3 +151,16 @@ describe('SelectMenu', () => {
       expect(list()).toBeNull()
    })
 })
+
+describe('an option drawn as a sample', () => {
+   it('shows its content in the list, its label as its name and on the trigger beside the trigger\'s own icon', () => {
+      const options: SelectMenuOption<Fruit>[] = [{ value: 'apple', label: 'Apple', icon: 'x', labelContent: 'Sample' }, { value: 'cherry', label: 'Cherry' }]
+      act(() => root.render(createElement(SelectMenu<Fruit>, { options, value: 'apple', onChange: () => {}, ariaLabel: 'Fruit', triggerIcon: 'i' })))
+      const trigger = container.querySelector<HTMLElement>('[role="combobox"]')
+      expect(trigger?.textContent).toBe('iApple')
+      act(() => trigger?.click())
+      const drawn = Array.from(document.querySelectorAll('[role="option"]'))
+      expect(drawn.map(option => option.getAttribute('aria-label'))).toEqual(['Apple', null])
+      expect(drawn[0].textContent).toContain('Sample')
+   })
+})

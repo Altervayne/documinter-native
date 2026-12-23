@@ -6,6 +6,7 @@ import { styleName } from '../../lib/typst/styles/styleName'
 
 // -- Type Imports --
 import type { T } from '../../lib/i18n'
+import type { NamedStyleId, TypstStyles } from '../../lib/typst/model/types'
 import type { StyleCardId, StyleSource } from '../../lib/typst/styles/resolve'
 
 export { styleName }
@@ -13,10 +14,15 @@ export type { StyleCardId }
 
 const GENERIC_FAMILY: Record<StyleFont, string> = { serif: 'serif', sans: 'sans-serif', mono: 'monospace' }
 
-export function usesText(t: T, styleId: StyleCardId): string {
+export function usesText(t: T, styleId: 'body' | NamedStyleId, styles: TypstStyles): string {
    if (styleId === 'body') return t.typstStyleUsesBody
    if (styleId === 'title') return t.typstStyleUsesTitle
-   return t.typstStyleUsesNamed.replace('{style}', styleName(t, styleId))
+   return t.typstStyleUsesNamed.replace('{style}', styleName(t, styleId, styles))
+}
+
+/** A sentence naming a count: `one` for exactly one, else `many` with its {count}. */
+export function countText(one: string, many: string, count: number): string {
+   return count === 1 ? one : many.replace('{count}', String(count))
 }
 
 export function fontName(t: T, font: StyleFont): string {

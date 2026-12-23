@@ -19,11 +19,11 @@
 
 // -- Utils Imports --
 import { typstRgb } from './documintStyle'
-import { HEADER_RULE_STYLE, RULE_STYLE } from './model/tableLines'
+import { HEADER_RULE_STYLE, hasTableHeader, RULE_STYLE } from './model/tableLines'
 import { TABLE_INK, TABLE_RULE } from './templateModule'
 
 // -- Type Imports --
-import type { TableEdgeRow, TableLineEdge, TableLines, TableLineStyle, TableLineWeight, TableRowBoundary } from './model/types'
+import type { BlockNode, TableEdgeRow, TableLineEdge, TableLines, TableLineStyle, TableLineWeight, TableRowBoundary } from './model/types'
 
 // #########
 // # TYPES #
@@ -141,6 +141,16 @@ function hlines(edges: readonly TableLineEdge[], columnCount: number, recolor: R
 // ##############
 // # PUBLIC API #
 // ##############
+
+/** Whether a table's lines print in a color the template module binds: the line colors or the accent. */
+export function namesLineColor(table: BlockNode): boolean {
+   switch (table.lines) {
+      case 'none':   return false
+      case 'header': return hasTableHeader(table)
+      case 'custom': return (table.lineEdges ?? []).some(edge => edge.color !== 'custom')
+      default:       return true
+   }
+}
 
 /** How a table with `columnCount` columns writes its lines. `probes` adds the preview's transparent strokes;
  *  `paint` recolors the lines from the data where it can be read; `offset` is how many columns the table writes

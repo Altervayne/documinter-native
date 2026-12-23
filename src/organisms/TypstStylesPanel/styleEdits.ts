@@ -4,14 +4,15 @@
  */
 
 // -- Utils Imports --
-import { setBodyField, setNamedField } from '../../lib/typst/model/styleOperations'
+import { setBodyField, setCustomField, setNamedField } from '../../lib/typst/model/styleOperations'
 import { typstBodyStyleUndoKind, typstNamedStyleUndoKind } from '../../lib/typst/model/undoKinds'
+import { customStyleIdOf, isCustomCard } from '../../lib/typst/styles/resolve'
 import { bodyEntry, namedEntry, type StyleEntry } from '../../lib/typst/styles/styleEntries'
 
 // -- Type Imports --
 import type { TypstEditingActions } from '../../contexts/TypstEditingContext'
-import type { BodyLook, HeadingLook, NamedStyleId, TypstStyles } from '../../lib/typst/model/types'
-import type { ResolvedBody, ResolvedField, ResolvedLook } from '../../lib/typst/styles/resolve'
+import type { BodyLook, HeadingLook, NamedStyleId, TextLook, TypstStyles } from '../../lib/typst/model/types'
+import type { CustomCardId, ResolvedBody, ResolvedField, ResolvedLook } from '../../lib/typst/styles/resolve'
 
 export type StyleCommit = TypstEditingActions['commit']
 
@@ -37,10 +38,12 @@ export function bodyField<Field extends keyof ResolvedBody>(
 }
 
 export function namedField<Field extends keyof ResolvedLook>(
-   styles: TypstStyles, commit: StyleCommit, styleId: NamedStyleId, field: Field,
+   styles: TypstStyles, commit: StyleCommit, styleId: NamedStyleId | CustomCardId, field: Field,
 ): EditedField<ResolvedLook[Field]['value']> {
    const write = (value: ResolvedLook[Field]['value'] | undefined): void => {
-      commit(typstNamedStyleUndoKind(styleId, field), document => setNamedField(document, styleId, field, value as HeadingLook[Field] | undefined), { coalesce: isHeldField(value) })
+      commit(typstNamedStyleUndoKind(styleId, field), document => (isCustomCard(styleId)
+         ? setCustomField(document, customStyleIdOf(styleId), field as keyof TextLook, value as TextLook[keyof TextLook])
+         : setNamedField(document, styleId, field, value as HeadingLook[Field] | undefined)), { coalesce: isHeldField(value) })
    }
    return { ...namedEntry(styles, styleId, field), name: field, set: write, reset: () => write(undefined) }
 }

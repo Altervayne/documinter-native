@@ -32,7 +32,10 @@ import { PATH_GRID, PATH_NODES_MIN } from './pathModel'
 import { isDataKey, isDataPath, isRootRepeatPath } from './dataPath'
 import { isJsonObject, JSON_MAX_DEPTH, readJsonText } from './jsonText'
 import { DATA_LEAF_KEYS, JUSTIFIABLE_LEAF_TYPES } from './leafBlock'
-import { MAX_DIVIDER_WEIGHT_PT, MIN_DIVIDER_WEIGHT_PT, MIN_LINE_SPACING, NAMED_STYLE_IDS, namedStyleFields, STYLE_FONTS, STYLE_WEIGHTS } from './styleFields'
+import {
+   MAX_CUSTOM_STYLES, MAX_DIVIDER_WEIGHT_PT, MAX_STYLE_NAME_LENGTH, MIN_DIVIDER_WEIGHT_PT, MIN_LINE_SPACING, NAMED_STYLE_IDS, namedStyleFields,
+   STYLE_FONTS, STYLE_WEIGHTS, TEXT_LOOK_FIELDS,
+} from './styleFields'
 import { upgradeStoredPayload } from './storedPayloadUpgrade'
 import {
    CELL_PROPERTIES, LEAF_PROPERTIES, leafTakesProperty, PLACED_PROPERTIES, ROW_PROPERTIES, STYLES_PROPERTIES, TITLE_PROPERTIES,
@@ -53,7 +56,7 @@ import { repairRanges, repairTable, validateTypstDocument } from './validate'
 // -- Type Imports --
 import type { TypstNodesParseResult } from './nodesPayload'
 import type { ComparisonOperator } from './ruleTypes'
-import type { ArrayItemType, DataField, DataFieldType, FlowNode, LeafType, NamedStyleId, NodeId, PageMaster, RegionKind, TitleNode, TypstDocument, TypstStyles } from './types'
+import type { ArrayItemType, CustomStyle, DataField, DataFieldType, FlowNode, LeafType, NamedStyleId, NodeId, PageMaster, RegionKind, TitleNode, TypstDocument, TypstStyles } from './types'
 import type { ValidationNotice } from './validate'
 
 // #########
@@ -675,6 +678,9 @@ function checkLeaf(node: JsonObject, path: string, version: PayloadVersion): voi
    optional(node, 'spaceBelowPt', path, expectNumber)
    if ('color' in node && !JUSTIFIABLE_LEAF_TYPES.has(type as LeafType)) fail(`${path}.color`, 'a text leaf only')
    optional(node, 'color', path, checkStyleColor)
+   if ('styleId' in node && type !== 'p') fail(`${path}.styleId`, 'a paragraph only')
+   // A style the document does not hold is validate's to clear (validate.ts).
+   optional(node, 'styleId', path, expectId)
    if ('divider' in node && type !== 'hr') fail(`${path}.divider`, 'a divider only')
    optional(node, 'divider', path, checkDivider)
    if ('richAttribution' in node && type !== 'quote') fail(`${path}.richAttribution`, 'a quote only')
@@ -1073,6 +1079,15 @@ function checkNamedLook(value: unknown, path: string, styleId: NamedStyleId, bas
    const look = expectObject(value, path)
    expectKeys(look, path, namedStyleFields(styleId, base))
    if (Object.keys(look).length === 0) fail(path, 'expected at least one field')
+   checkTextLook(look, path)
+   optional(look, 'lineBelow', path, expectBoolean)
+   for (const key of ['sideBar', 'capitals']) {
+      optional(look, key, path, (flag, flagPath) => { if (flag !== false) fail(flagPath, 'expected false') })
+   }
+}
+
+/** The fields of a look every style has. */
+function checkTextLook(look: JsonObject, path: string): void {
    optional(look, 'font', path, (font, fontPath) => expectOneOf(font, fontPath, STYLE_FONTS))
    optional(look, 'sizePt', path, expectPositiveNumber)
    optional(look, 'weight', path, (weight, weightPath) => expectOneOf(weight, weightPath, STYLE_WEIGHTS))
@@ -1080,15 +1095,37 @@ function checkNamedLook(value: unknown, path: string, styleId: NamedStyleId, bas
    optional(look, 'color', path, checkStyleColor)
    optional(look, 'spaceAbovePt', path, expectSpace)
    optional(look, 'spaceBelowPt', path, expectSpace)
-   optional(look, 'lineBelow', path, expectBoolean)
-   for (const key of ['sideBar', 'capitals']) {
-      optional(look, key, path, (flag, flagPath) => { if (flag !== false) fail(flagPath, 'expected false') })
-   }
+}
+
+/** The author's paragraph styles: never empty, each with an id and a trimmed name unique in the list (accents and
+ *  letter case ignored for the name) and a look, which can set nothing yet. */
+function checkCustomStyles(value: unknown, path: string): void {
+   const styles = expectArray(value, path)
+   if (styles.length === 0) fail(path, 'expected at least one style')
+   if (styles.length > MAX_CUSTOM_STYLES) fail(path, `expected at most ${MAX_CUSTOM_STYLES} styles`)
+   const ids = new Set<string>()
+   const names = new Set<string>()
+   styles.forEach((entry, index) => {
+      const stylePath = `${path}[${index}]`
+      const style = expectObject(entry, stylePath)
+      expectKeys(style, stylePath, ['id', 'name', 'look'])
+      const id = expectId(style.id, `${stylePath}.id`)
+      if (ids.has(id)) fail(`${stylePath}.id`, 'a style id is used twice')
+      ids.add(id)
+      expectTrimmedName(style.name, `${stylePath}.name`)
+      const name = style.name as string
+      if (name.length > MAX_STYLE_NAME_LENGTH) fail(`${stylePath}.name`, `expected at most ${MAX_STYLE_NAME_LENGTH} characters`)
+      if (names.has(foldForSearch(name))) fail(`${stylePath}.name`, 'a style name is used twice')
+      names.add(foldForSearch(name))
+      const look = expectObject(style.look, `${stylePath}.look`)
+      expectKeys(look, `${stylePath}.look`, TEXT_LOOK_FIELDS)
+      checkTextLook(look, `${stylePath}.look`)
+   })
 }
 
 function checkStyles(value: unknown, path: string, version: PayloadVersion): void {
    const styles = expectObject(value, path)
-   expectKeys(styles, path, version === 2 ? ['base', 'accent', 'from', 'text', 'named', 'headingNumbering'] : ['base', 'accent', 'text', 'named', 'headingNumbering'])
+   expectKeys(styles, path, version === 2 ? ['base', 'accent', 'from', 'text', 'named', 'custom', 'headingNumbering'] : ['base', 'accent', 'text', 'named', 'custom', 'headingNumbering'])
    const base = expectOneOf(styles.base, `${path}.base`, STYLE_BASES) as TypstStyles['base']
    optional(styles, 'accent', path, checkColor)
    optional(styles, 'from', path, (from, fromPath) => checkFrom(from, fromPath, STYLES_PROPERTIES))
@@ -1099,6 +1136,7 @@ function checkStyles(value: unknown, path: string, version: PayloadVersion): voi
       if (Object.keys(named).length === 0) fail(namedPath, 'expected at least one style')
       for (const styleId of NAMED_STYLE_IDS) optional(named, styleId, namedPath, (look, lookPath) => checkNamedLook(look, lookPath, styleId, base))
    })
+   optional(styles, 'custom', path, checkCustomStyles)
    optional(styles, 'headingNumbering', path, (numbering, numberingPath) => expectOneOf(numbering, numberingPath, NUMBERINGS))
 }
 
@@ -1336,7 +1374,7 @@ export function parseTypstNodes(raw: unknown): TypstNodesParseResult {
          return { status: 'newer', version: payloadVersion }
       }
       if (payloadVersion !== 1 && payloadVersion !== 2) fail('clipboard.payloadVersion', 'unsupported version')
-      expectKeys(envelope, 'clipboard', ['format', 'version', 'payloadVersion', 'source', 'nodes', 'assets', 'fields', 'masters'])
+      expectKeys(envelope, 'clipboard', ['format', 'version', 'payloadVersion', 'source', 'nodes', 'assets', 'fields', 'masters', 'styles'])
       const source = checkNodesSource(envelope.source, 'clipboard.source')
       const nodes = expectArray(envelope.nodes, 'clipboard.nodes')
       if (nodes.length === 0) fail('clipboard.nodes', 'expected at least one node')
@@ -1345,6 +1383,7 @@ export function parseTypstNodes(raw: unknown): TypstNodesParseResult {
       checkAssets(envelope.assets, 'clipboard.assets')
       checkFields(envelope.fields, 'clipboard.fields')
       checkNodesMasters(envelope.masters, 'clipboard.masters')
+      optional(envelope, 'styles', 'clipboard', checkCustomStyles)
       const repaired = mapEveryNode(holderOf(nodes as FlowNode[]), node => {
          const read = titleFromStored(node)
          return repairRanges(read.kind === 'block' && read.type === 'table' ? repairTable(read, []) : read, [])
@@ -1357,6 +1396,7 @@ export function parseTypstNodes(raw: unknown): TypstNodesParseResult {
             assets:  envelope.assets as TypstDocument['assets'],
             fields:  envelope.fields as DataField[],
             masters: envelope.masters as Record<NodeId, string>,
+            styles:  (envelope.styles ?? []) as CustomStyle[],
          },
       }
    } catch (error) {

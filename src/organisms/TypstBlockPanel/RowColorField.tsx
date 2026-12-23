@@ -30,7 +30,7 @@ export function RowColorField({ table }: { table: BlockNode }) {
    const range = repeatedRangeOf(table)
    if (range === null) return null
    const resolved = resolvedBlock(editing.document, 'table', { color: range.color })
-   const name = styleName(t, resolved.styleId)
+   const name = styleName(t, resolved.styleId, editing.document.styles)
    const write = (color: StyleColor | undefined): void => {
       editing.commit(typstPropertyUndoKind(table.id, 'rowColor'), document => setRowColor(document, table.id, range.row, color), { coalesce: false })
    }

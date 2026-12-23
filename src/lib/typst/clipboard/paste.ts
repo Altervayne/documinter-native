@@ -5,6 +5,7 @@
  * chips and bindings the landing list cannot read, counts them, and refuses what does not fit), and the images the
  * nodes use join the document in the same result. A refused paste changes nothing. Data paths the document does not
  * declare are kept and counted for the author. A page break naming a template the document lacks loses the switch.
+ * A paragraph joins the document's style of the same name as its own, which is added when there is none.
  */
 
 // -- Utils Imports --
@@ -12,10 +13,12 @@ import { PLACED_DEFAULT_WIDTH, besidePlace } from '../catalogInsertion'
 import { masterOfList } from '../editPermissions'
 import { nodesInsertRefusal, someNode } from '../insertRefusal'
 import { cloneNodeWithFreshIds } from '../model/clone'
+import { customStyleIdsIn, customStyleNamed, customStyleOf } from '../model/customStyles'
 import { findMaster, findNode, masterRegionParent, walkNodes } from '../model/nodeIndex'
 import { addAsset, insertNodes, withPruned } from '../model/operations'
 import { anchorIndexIn, canAnchor } from '../model/placedAnchors'
 import { holdsTemplate } from '../model/repeatPlacement'
+import { MAX_CUSTOM_STYLES } from '../model/styleFields'
 import { mapEveryNode, resolveParent } from '../model/treeUpdate'
 import { unknownFieldsIn } from './fields'
 
@@ -25,7 +28,7 @@ import type { InsertionPlace } from '../catalogInsertion'
 import type { InsertionTarget } from '../editPermissions'
 import type { InsertRefusal } from '../insertRefusal'
 import type { ParentContext } from '../model/treeUpdate'
-import type { DataPath, FlowNode, NodeId, OperationResult, ParentRef, PlacedNode, RegionKind, TypstDocument } from '../model/types'
+import type { CustomStyle, DataPath, FlowNode, NodeId, OperationResult, ParentRef, PlacedNode, RegionKind, TypstDocument } from '../model/types'
 import type { VerifiedNodesPayload } from './payload'
 
 // #########
@@ -189,6 +192,36 @@ function attemptsFor(document: TypstDocument, payload: VerifiedNodesPayload, nod
    return attempts
 }
 
+// ##########
+// # STYLES #
+// ##########
+
+/** The document with the landed paragraphs in its own styles. A style of the payload is the document's of the same name,
+ *  else the one it was copied from, renamed since, else it is added; a paragraph whose style the payload does not
+ *  define, or the document has no room for, prints in Body. `newId` names an added style, after every node. */
+function withLandedStyles(document: TypstDocument, styles: readonly CustomStyle[], landed: readonly FlowNode[], newId: () => string): TypstDocument {
+   const used = customStyleIdsIn(landed)
+   if (used.size === 0) return document
+   const added: CustomStyle[] = []
+   const joined = new Map<string, string>()
+   for (const style of styles) {
+      if (!used.has(style.id)) continue
+      const own = customStyleNamed(document.styles, style.name) ?? customStyleOf(document.styles, style.id)
+      if (own === undefined && (document.styles.custom?.length ?? 0) + added.length === MAX_CUSTOM_STYLES) continue
+      const landedId = own?.id ?? newId()
+      if (own === undefined) added.push({ ...style, id: landedId })
+      joined.set(style.id, landedId)
+   }
+   const landedIds = new Set<NodeId>()
+   walkNodes(landed, { kind: 'flow' }, [], 'flow', ({ node }) => { landedIds.add(node.id) })
+   const next = mapEveryNode(document, node => {
+      if (node.kind !== 'block' || node.styleId === undefined || !landedIds.has(node.id)) return node
+      const styleId = joined.get(node.styleId)
+      return styleId === undefined ? withoutField(node, 'styleId') : styleId === node.styleId ? node : { ...node, styleId }
+   })
+   return added.length === 0 ? next : { ...next, styles: { ...next.styles, custom: [...next.styles.custom ?? [], ...added] } }
+}
+
 // ##############
 // # PUBLIC API #
 // ##############
@@ -198,7 +231,7 @@ function attemptsFor(document: TypstDocument, payload: VerifiedNodesPayload, nod
  * joins the start of the node's anchored run instead, and a flow item pasted on a flow item goes after the node it
  * is anchored to), at the end of the main flow, at an index of a list, before an anchor, or on the page of a template.
  * The result is the input document when nothing landed. `newId` is called once per node, grid cell and list item,
- * always in the same order, so the two runs of a commit mint the same ids from one per-commit list.
+ * then once per style it adds, always in the same order, so the two runs of a commit mint the same ids from one per-commit list.
  */
 export function pasteNodes(document: TypstDocument, payload: VerifiedNodesPayload, place: InsertionPlace, newId: () => NodeId, options: PasteOptions = {}): PasteResult {
    const target = options.target ?? { kind: 'flow' }
@@ -218,6 +251,7 @@ export function pasteNodes(document: TypstDocument, payload: VerifiedNodesPayloa
             next = addAsset(next, node.asset, payload.assets[node.asset]).document
          }
       })
+      next = withLandedStyles(next, payload.styles, landed, newId)
       const unknown = unknownFieldsIn(landed, next.press)
       const selected = landed.findLast(node => node.kind !== 'placed') ?? landed[landed.length - 1]
       const result = withPruned({ document: next, touched: inserted.touched }, { chips: inserted.pruned ?? 0, bindings: inserted.prunedBindings ?? 0 })

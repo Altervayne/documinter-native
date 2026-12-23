@@ -5,7 +5,7 @@
 
 /* ==== Cards ==== */
 
-.style-card { flex: none; overflow: hidden; border: 1px solid var(--color-border); border-radius: 8px; background: var(--color-panel); }
+.style-card { position: relative; flex: none; overflow: hidden; border: 1px solid var(--color-border); border-radius: 8px; background: var(--color-panel); }
 .style-card[data-open] { border-color: var(--color-accent-fill); }
 .style-row {
   display: flex; align-items: center; gap: 6px; width: 100%; padding: 4px 6px 4px 4px;
@@ -16,6 +16,12 @@
   flex: none; min-width: 44px; text-align: right; white-space: nowrap;
   font: 10.5px/1 var(--font-mono); font-variant-numeric: tabular-nums; color: var(--color-muted);
 }
+.style-row.has-menu .style-row-chevron { margin-left: 28px; }
+.style-row-menu {
+  position: absolute; top: 7px; right: 25px; display: flex; align-items: center; justify-content: center; width: 22px; height: 24px;
+  border: 0; border-radius: 5px; background: transparent; color: var(--color-faint); cursor: pointer;
+}
+.style-row-menu:hover, .style-row-menu[aria-expanded='true'] { background: var(--color-hover); color: var(--color-text); }
 .style-row-chevron { flex: none; color: var(--color-faint); }
 .style-row:hover .style-row-value, .style-row:hover .style-row-chevron { color: var(--color-text); }
 .style-card[data-open] .style-row-chevron { transform: rotate(180deg); color: var(--color-accent-text); }
@@ -23,6 +29,23 @@
   display: flex; flex: 1; align-items: center; min-width: 0; height: 30px; padding: 0 9px;
   border-radius: 5px; background: #ffffff; box-shadow: inset 0 0 0 1px #00000014;
 }
+
+.style-name {
+  flex: 1; min-width: 0; height: 30px; padding: 0 8px; box-sizing: border-box; outline: 0;
+  border: 1px solid var(--color-accent-fill); border-radius: 5px; background: var(--color-control);
+  color: var(--color-text); font: 500 12.5px/16px var(--font-sans);
+}
+.style-list-head {
+  display: flex; align-items: center; min-height: 22px; margin-top: 5px; padding: 0 2px 0 4px;
+  font: 600 10.5px/13px var(--font-sans); letter-spacing: 0.05em; text-transform: uppercase; color: var(--color-muted);
+}
+.style-new {
+  display: flex; flex: none; align-items: center; justify-content: center; gap: 6px; min-width: 0; height: 30px; padding: 0 8px;
+  border: 1px dashed var(--color-faint); border-radius: 8px; background: transparent; cursor: pointer;
+  color: var(--color-muted); font: 500 11.8px/1 var(--font-sans);
+}
+.style-new:hover { background: var(--color-hover); color: var(--color-text); }
+.style-new:focus-visible, .style-row-menu:focus-visible { outline: 2px solid var(--color-accent-fill); outline-offset: 1px; }
 
 /* ==== Fields ==== */
 

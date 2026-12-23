@@ -9,6 +9,7 @@
 // -- Utils Imports --
 import { slugify } from '../text'
 import { MONO_FONT } from './documintStyle'
+import { customStyleUses } from './model/customStyles'
 import { FONT_FACES } from './styles/fontFaces'
 
 // -- Type Imports --
@@ -18,9 +19,11 @@ import type { PressDataForm } from './pressEmit'
 // Typst's own default math face, which the stock compiler embeds.
 const MATH_FONT = 'New Computer Modern Math'
 
-/** The families the document's styles set its text in, Body's first. */
-function textFamilies({ styles }: TypstDocument): string[] {
-   const fonts = [styles.text?.font ?? 'sans', ...Object.values(styles.named ?? {}).flatMap(look => look.font ?? [])]
+/** The families the document's styles set its text in, Body's first; a custom style's only when a paragraph is in it. */
+function textFamilies(document: TypstDocument): string[] {
+   const { styles } = document
+   const custom = (styles.custom ?? []).filter(style => style.look.font !== undefined && customStyleUses(document, style.id) > 0)
+   const fonts = [styles.text?.font ?? 'sans', ...Object.values(styles.named ?? {}).flatMap(look => look.font ?? []), ...custom.flatMap(style => style.look.font ?? [])]
    return [...new Set(fonts)].map(font => FONT_FACES[font].family)
 }
 

@@ -24,7 +24,7 @@ import type { BlockNode, DataField, FlowNode, PlacedNode, TypstDocument } from '
 // # CONSTANTS #
 // #############
 
-export type TypingFixtureName = 'letter' | 'tree' | 'memoir-20' | 'memoir-100' | 'styled' | 'styled-data'
+export type TypingFixtureName = 'letter' | 'tree' | 'memoir-20' | 'memoir-100' | 'styled' | 'styled-data' | 'styled-own'
 
 export interface TypingFixture {
    document: TypstDocument
@@ -260,6 +260,24 @@ export function buildStyledDocument(): TypstDocument {
    }
 }
 
+/** The styled chapter with its paragraphs in two styles of its own, the first ragged beside its looks, and an empty one
+ *  in the second. */
+function buildOwnStylesDocument(): TypstDocument {
+   const styled = buildStyledDocument()
+   const styleIds: Record<string, string> = { 'styled-p1': 'memory', 'styled-p2': 'aside', 'styled-p3': 'memory' }
+   return {
+      ...styled,
+      styles: { ...styled.styles, custom: [
+         { id: 'memory', name: 'Souvenir', look: { font: 'sans', sizePt: 10, color: '#334155', spaceBelowPt: 14 } },
+         { id: 'aside', name: 'Aparté', look: { italic: true, weight: 'bold' } },
+      ] },
+      flow:   [
+         ...styled.flow.map((node): FlowNode => (node.kind === 'block' && styleIds[node.id] !== undefined ? { ...node, styleId: styleIds[node.id] } : node)),
+         paragraph('styled-blank', [], { styleId: 'aside' }),
+      ],
+   }
+}
+
 /** The styled chapter with its accent, its title, its first paragraph and an epigraph colored by the data, then its
  *  works, each a colored paragraph of a Repeat and a colored row of a table. */
 export function buildStyledDataDocument(): TypstDocument {
@@ -405,6 +423,8 @@ function frenchEnvelope(title: string): TypstEnvelope {
    return { title, docTheme: 'light', docAccent: '#2dcea8', pageWords: typstPageWords('fr', 'fr') }
 }
 
+const STYLED_DOCUMENTS = { 'styled': buildStyledDocument, 'styled-data': buildStyledDataDocument, 'styled-own': buildOwnStylesDocument }
+
 /** Every fixture, with its envelope and its recorded edit. */
 export function typingFixture(name: TypingFixtureName): TypingFixture {
    switch (name) {
@@ -422,8 +442,9 @@ export function typingFixture(name: TypingFixtureName): TypingFixture {
          }
       case 'styled':
       case 'styled-data':
+      case 'styled-own':
          return {
-            document: name === 'styled' ? buildStyledDocument() : buildStyledDataDocument(),
+            document: STYLED_DOCUMENTS[name](),
             envelope: frenchEnvelope('Mémoires d\'un relieur'),
             edit:     { nodeId: 'styled-p1', field: { kind: 'richText' }, splice: { offset: 'Je suis '.length, deleteLength: 'entré'.length, insert: 'arrivé' } },
          }

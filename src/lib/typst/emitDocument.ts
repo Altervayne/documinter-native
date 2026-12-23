@@ -24,6 +24,7 @@ import { writeCachedFlowSequence, type EmitCacheKey } from './emitCache'
 import { holdsFlowItem, usesShrinkFit, writeFlowSequence } from './emitNode'
 import { writePageSetup } from './emitPageSetup'
 import { typstExportHeader, typstExportSlug } from './exportHeader'
+import { customStyleIdsIn } from './model/customStyles'
 import { leafAsBlock } from './model/leafBlock'
 import { walkDocument, walkNodes } from './model/nodeIndex'
 import { activeSampleJson } from './model/pressData'
@@ -33,6 +34,7 @@ import { rawScopeBinding } from './rawPressScope'
 import { imageFilesBinding } from './sampleImageEmit'
 import { documentAccent } from './styles/accent'
 import { documentPreamble, flowStyleKey } from './styles/emitStyles'
+import { paragraphStyleBinding, paragraphStyleNames } from './styles/paragraphStyles'
 import { TEMPLATE_FILE, TEMPLATE_IMPORT, templateModuleLines, type TemplateUses } from './templateModule'
 
 export type { QuarantinedNode, QuarantineErrorPanel, TypstAssetMode, TypstSourceLayout } from './emitBlock'
@@ -119,13 +121,16 @@ function masterLists(master: PageMaster): (readonly FlowNode[])[] {
 /** The template helpers a document calls: the accent bar in the Documint look, the shrink helper when a placed
  *  item fits its text to its frame, the flow item helpers when `flowItems`, and the table line colors when the
  *  document holds a table. */
-function templateUses(document: TypstDocument, leaves: readonly BlockNode[], colors: DocumintColors, flowItems: boolean): TemplateUses {
+function templateUses(
+   document: TypstDocument, leaves: readonly BlockNode[], colors: DocumintColors, flowItems: boolean, paragraphStyles: readonly string[],
+): TemplateUses {
    const hasTable = leaves.some(leaf => leaf.type === 'table')
    return {
       accentBar:  document.styles.base === 'documint',
       shrinkFit:  [...document.masters.flatMap(masterLists), document.flow].some(usesShrinkFit),
       flowItems,
       tableLines: hasTable ? { text: document.styles.text?.color ?? colors.text, pageFill: colors.pageFill } : null,
+      paragraphStyles,
    }
 }
 
@@ -215,12 +220,13 @@ function emitCacheKey(
    options:   TypstEmitOptions,
    names:     string | null,
    flowItems: boolean,
+   functions: ReadonlyMap<string, string>,
 ): EmitCacheKey {
    const pageWords = envelope.pageWords ?? DEFAULT_PAGE_WORDS
    return [
       envelope.docTheme, pageWords.page, pageWords.of, envelope.missingImage ?? DEFAULT_MISSING_IMAGE,
       options.layout ?? 'standalone', options.assetMode, options.lineProbes, options.copyLabels, mayJustify(document),
-      flowStyleKey(document.styles, resolveColors(envelope.docTheme)), document.masters, document.assets, document.press, names, flowItems,
+      flowStyleKey(document.styles, resolveColors(envelope.docTheme), functions), document.masters, document.assets, document.press, names, flowItems,
    ]
 }
 
@@ -259,6 +265,13 @@ export function emitTypstDocumentWithFlow(
    const emission = document.press === undefined ? null : pressEmission(document, document.press, emittedRuleSites(document, options.quarantine), lastGoodNodes(options.quarantine))
    const press: PressEmitter | undefined = emission?.emitter
    const flowItems = drawsFlowItems(document, options.quarantine)
+   // A condition of the same name is imported after the template module, and would hide the style.
+   const paragraphStyles = paragraphStyleNames(document.styles, emission?.uses.conditions.map(condition => condition.name))
+   const stylesInUse = customStyleIdsIn([...leaves, ...lastGoodNodes(options.quarantine)])
+   const styleBindings = (document.styles.custom ?? []).flatMap(style => {
+      const name = paragraphStyles.get(style.id)
+      return name === undefined || !stylesInUse.has(style.id) ? [] : [paragraphStyleBinding(document.styles, style, name, colors)]
+   })
    const context: FlowEmitContext = {
       colors,
       docTheme:       envelope.docTheme,
@@ -274,6 +287,7 @@ export function emitTypstDocumentWithFlow(
       press,
       assets:         document.assets,
       styles:         document.styles,
+      paragraphStyles,
       masters:        document.masters,
       pageWords:      envelope.pageWords ?? DEFAULT_PAGE_WORDS,
       missingImage:   envelope.missingImage ?? DEFAULT_MISSING_IMAGE,
@@ -285,7 +299,7 @@ export function emitTypstDocumentWithFlow(
    const ownAccent = typstRgb(documentAccent(document.styles, envelope.docAccent))
    const accentPath = document.styles.from?.accent
    const boundAccent = accentPath === undefined ? null : press?.color(accentPath, null, ownAccent, 'accent') ?? null
-   const templateLines = templateModuleLines(boundAccent ?? ownAccent, templateUses(document, leaves, colors, flowItems))
+   const templateLines = templateModuleLines(boundAccent ?? ownAccent, templateUses(document, leaves, colors, flowItems, styleBindings))
    writer.owned('template', preamble => {
       const writePress = (): void => {
          if (document.press !== undefined && emission !== null) writePressPreamble(preamble, document, document.press, emission.uses, layout, options.pressData ?? 'embedded', holdsRaw, options.assetPathFor)
@@ -313,7 +327,7 @@ export function emitTypstDocumentWithFlow(
    let flow: FlowEmission | null = null
    if (options.cache === false) writeFlowSequence(writer, document.flow, mainFlow, '\n')
    else {
-      const parts = emitCacheKey(document, envelope, options, emission?.names ?? null, flowItems)
+      const parts = emitCacheKey(document, envelope, options, emission?.names ?? null, flowItems, paragraphStyles)
       writeCachedFlowSequence(writer, document.flow, mainFlow, parts, '\n')
       flow = { context: mainFlow, parts, hasGraph: leaves.some(leaf => leaf.type === 'graph') }
    }

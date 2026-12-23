@@ -1,7 +1,7 @@
 /*
- * The Text section of a text block or the title: the style it takes its look from, with a way to that style's card in
- * the Styles panel, and its own text color over the style's, which a document with data can read from it. A color choice
- * is one undo step.
+ * The Text section of a text block or the title: the style it takes its look from, which a paragraph chooses, with a
+ * way to that style's card in the Styles panel, and its own text color over the style's, which a document with data can
+ * read from it. A color choice is one undo step.
  */
 
 // -- Icon Imports --
@@ -22,6 +22,7 @@ import { Button } from '../../atoms/Button'
 import { TypstInspectorField } from '../../molecules/TypstInspectorField'
 import { ColorControl } from '../TypstStylesPanel/StyleControls'
 import { BlockBinding } from './BindableField'
+import { StylePicker } from './StylePicker'
 
 // -- Type Imports --
 import type { ReactNode } from 'react'
@@ -37,7 +38,7 @@ export function TextFields({ node }: { node: BlockNode | TitleNode }) {
    const shell = useTypstShell()
    const type = node.kind === 'title' ? 'title' : node.type
    const resolved = resolvedBlock(editing.document, type, node)
-   const name = styleName(t, resolved.styleId)
+   const name = styleName(t, resolved.styleId, editing.document.styles)
 
    const write = (color: StyleColor | undefined): void => {
       editing.commit(typstPropertyUndoKind(node.id, 'color'), document => (node.kind === 'title'
@@ -55,7 +56,7 @@ export function TextFields({ node }: { node: BlockNode | TitleNode }) {
          field={{
             name:         'color',
             shown:        resolved.color,
-            follows:      resolvedBlock(editing.document, type, {}).color,
+            follows:      resolvedBlock(editing.document, type, { styleId: node.kind === 'block' ? node.styleId : undefined }).color,
             followedName: name,
             set:          write,
             reset:        () => write(undefined),
@@ -68,10 +69,14 @@ export function TextFields({ node }: { node: BlockNode | TitleNode }) {
       <>
          <TypstInspectorField label={t.typstTextStyle}>
             <div className="flex items-center gap-2">
-               <span data-text-style="" className="flex h-7 min-w-0 flex-1 items-center gap-1.5 rounded-md border border-border bg-control px-2 text-xs text-text">
-                  <Palette size={13} className="shrink-0 text-muted" />
-                  <span className="min-w-0 truncate">{name}</span>
-               </span>
+               {type === 'p' ? (
+                  <span data-text-style="" className="min-w-0 flex-1"><StylePicker paragraphId={node.id} styleId={resolved.styleId} /></span>
+               ) : (
+                  <span data-text-style="" className="flex h-7 min-w-0 flex-1 items-center gap-1.5 rounded-md border border-border bg-control px-2 text-xs text-text">
+                     <Palette size={13} className="shrink-0 text-muted" />
+                     <span className="min-w-0 truncate">{name}</span>
+                  </span>
+               )}
                {shell !== null && (
                   <Button size="sm" data-text-style-edit="" title={t.typstTextStyleOpen.replace('{style}', name)} onClick={() => shell.requestStyleCard(resolved.styleId)}>
                      {t.typstTextStyleEdit}<ArrowRight size={12} />

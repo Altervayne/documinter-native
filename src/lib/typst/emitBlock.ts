@@ -49,6 +49,7 @@ import { inlineLeafRuns, typstStringLiteral } from './inlineTypst'
 import { FALLBACK_IMAGE_SIZE, imageDataUrlDimensions } from './imageDimensions'
 import { svgDrawingText } from '../imageData'
 import { styleColorSource, typstLength, typstRgb, typstTrackList } from './documintStyle'
+import { customStyleOf } from './model/customStyles'
 import { rowBindingAt, rowRepeatSource } from './model/pressScope'
 import { rangeNumbersItems } from './model/itemNumbering'
 import { DEFAULT_TREE_INDENT, holdsOnlyNumbering, TREE_INDENT_DEPTH_CAP, treeIndentColumn, treeKeepsOf } from './model/treeBinding'
@@ -233,6 +234,8 @@ export interface BlockEmitContext {
    justifiedAbove?: boolean
    /** The document's styles. Absent = none set. */
    styles?:       TypstStyles
+   /** The function each custom paragraph style is written as, by style id. */
+   paragraphStyles?: ReadonlyMap<string, string>
 }
 
 /** Sizing and placement for an embedded image: each size given is written, then the fit; `align` wraps the image
@@ -499,7 +502,8 @@ function layoutWrapper(
    const keptNext = keeps && block.keepWithNext === true
    const keptWhole = keeps && block.keepTogether === true
    const isKept = keptNext || keptWhole
-   const inherited = isKept ? keptSpaceOf(styles, block.type as LeafType) : isWrapped ? styleSpaceOf(styles, block.type) : {}
+   const custom = customStyleOf(styles, space.styleId)?.look
+   const inherited = isKept ? keptSpaceOf(styles, block.type as LeafType, custom) : isWrapped ? styleSpaceOf(styles, block.type, custom) : {}
    const above = space.spaceAbovePt ?? inherited.spaceAbovePt
    const below = space.spaceBelowPt ?? inherited.spaceBelowPt
    if (above !== undefined) spacing.push(`above: ${above}pt`)
@@ -1262,9 +1266,12 @@ export function writeBlockNode(
    const anchor = isEmpty ? blankAnchor(context, block.id) : null
    // A table printing a tree is marked in the node table as a Repeat is: its lines carry copy labels in the preview.
    const repeats = !isEmpty && context.press !== undefined && emitted.block.type === 'table' && printsTree(emitted.bindings)
+   // The style goes inside the layout and outside the text looks: a container's rule and the paragraph's own color win
+   // over it, and an empty paragraph holds its line at the style's size.
+   const styled = emitted.bindings.styleId === undefined ? undefined : context.paragraphStyles?.get(emitted.bindings.styleId)
    return writer.node(block.id, emitted.block.type, node => {
       writeConditioned(node, visibilityTest(context.press, rules, where), conditioned => {
-         conditioned.wrapped(open, close, core => {
+         conditioned.wrapped(styled === undefined ? open : `${open}#${styled}[`, styled === undefined ? close : `]${close}`, core => {
             if (isEmpty) writeEmptyCore(core, emitted.block, inner, anchor)
             else writeCore(core, emitted.block, inner, emitted.bindings)
          })

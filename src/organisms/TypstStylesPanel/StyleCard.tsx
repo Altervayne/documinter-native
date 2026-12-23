@@ -4,7 +4,7 @@
  */
 
 // -- React Imports --
-import type { CSSProperties, ReactNode } from 'react'
+import type { ReactNode } from 'react'
 
 // -- Icon Imports --
 import { ChevronDown, Database } from 'lucide-react'
@@ -12,52 +12,13 @@ import { ChevronDown, Database } from 'lucide-react'
 // -- Context / Lib Imports --
 import { useLang } from '../../contexts/LangContext'
 import { useTypstShownStyles, useTypstStyles } from '../../contexts/TypstEditingContext'
-import { documentAccent, styleColorHex } from '../../lib/typst/styles/accent'
-import { WEIGHT_VALUES } from '../../lib/typst/styles/fontFaces'
-import { resolvedBody, resolvedStyle } from '../../lib/typst/styles/resolve'
-import { isStyleChanged } from '../../lib/typst/styles/styleEntries'
-import { cssFamily, followedPoints, styleName, type StyleCardId } from './styleLabels'
+import { isStyleChanged, namedEntry } from '../../lib/typst/styles/styleEntries'
+import { followedPoints, styleName, type StyleCardId } from './styleLabels'
 
 // -- Component Imports --
 import { SetDot } from '../../atoms/SetDot'
 import { StyleEditor } from './StyleEditor'
-
-// -- Type Imports --
-import type { TypstStyles } from '../../lib/typst/model/types'
-
-// #############
-// # CONSTANTS #
-// #############
-
-/** A sample is drawn a little over its point size, inside what a row holds; a long name smaller before it is cut. */
-const SAMPLE_SCALE = 1.25
-const SAMPLE_MIN_PX = 10.5
-const SAMPLE_MAX_PX = 18
-const LONG_SAMPLE_MAX_PX = 12
-const LONG_NAME = 14
-
-// ##########
-// # SAMPLE #
-// ##########
-
-function sampleLook(styles: TypstStyles, styleId: StyleCardId, name: string): CSSProperties {
-   const maxPx = name.length > LONG_NAME ? LONG_SAMPLE_MAX_PX : SAMPLE_MAX_PX
-   const sizePx = (points: number): number => Math.max(SAMPLE_MIN_PX, Math.min(maxPx, points * SAMPLE_SCALE))
-   if (styleId === 'body') {
-      const body = resolvedBody({ styles })
-      return { fontFamily: cssFamily(body.font.value), fontSize: sizePx(body.sizePt.value), color: styleColorHex(styles, body.color.value) }
-   }
-   const look = resolvedStyle({ styles }, styleId)
-   return {
-      fontFamily: cssFamily(look.font.value),
-      fontSize:   sizePx(look.sizePt.value),
-      fontWeight: WEIGHT_VALUES[look.weight.value],
-      fontStyle:  look.italic.value ? 'italic' : 'normal',
-      color:      styleColorHex(styles, look.color.value),
-      ...(look.capitals.value ? { textTransform: 'uppercase', letterSpacing: '0.08em' } : {}),
-      ...(look.sideBar.value ? { borderLeft: `3px solid ${documentAccent(styles)}`, paddingLeft: 6 } : {}),
-   }
-}
+import { StyleSample } from './StyleSample'
 
 // ##############
 // # COMPONENTS #
@@ -75,40 +36,56 @@ interface CardShellProps {
    /** The size or the hex at the end of the row. */
    value:     string
    onToggle:  () => void
+   /** A button before the arrow of an open card. */
+   menu?:     ReactNode
+   /** A field the name is typed in, in place of the row's sample. */
+   nameField?: ReactNode
    children:  ReactNode
 }
 
-export function CardShell({ cardId, isOpen, isChanged, isFromData, name, sample, value, onToggle, children }: CardShellProps) {
+export function CardShell({ cardId, isOpen, isChanged, isFromData, name, sample, value, onToggle, menu, nameField, children }: CardShellProps) {
+   const row = isOpen && menu !== undefined ? 'style-row has-menu' : 'style-row'
+   const end = (
+      <>
+         {isFromData === true
+            ? <Database size={12} data-style-bound="" className="shrink-0 text-data" />
+            : <span className="flex w-1.5 shrink-0">{isChanged && <SetDot />}</span>}
+         <span className="style-row-value">{value}</span>
+         <ChevronDown size={13} className="style-row-chevron" />
+      </>
+   )
    return (
       <div className="style-card" data-style-card={cardId} data-open={isOpen ? '' : undefined}>
-         <button type="button" className="style-row" aria-expanded={isOpen} aria-label={`${name}, ${value}`} title={name} onClick={onToggle}>
-            {sample}
-            {isFromData === true
-               ? <Database size={12} data-style-bound="" className="shrink-0 text-data" />
-               : <span className="flex w-1.5 shrink-0">{isChanged && <SetDot />}</span>}
-            <span className="style-row-value">{value}</span>
-            <ChevronDown size={13} className="style-row-chevron" />
-         </button>
+         {nameField === undefined
+            ? <button type="button" className={row} aria-expanded={isOpen} aria-label={`${name}, ${value}`} title={name} onClick={onToggle}>{sample}{end}</button>
+            : <div className={row}>{nameField}{end}</div>}
+         {isOpen && menu}
          {isOpen && <div role="group" aria-label={name} className="flex flex-col gap-3 px-2.5 pt-[5px] pb-3">{children}</div>}
       </div>
    )
 }
 
-export function StyleCard({ styleId, isOpen, onToggle }: { styleId: StyleCardId; isOpen: boolean; onToggle: () => void }) {
+interface StyleCardProps extends Pick<CardShellProps, 'isOpen' | 'onToggle' | 'menu' | 'nameField'> {
+   styleId: StyleCardId
+}
+
+export function StyleCard({ styleId, isOpen, onToggle, menu, nameField }: StyleCardProps) {
    const { t } = useLang()
    const styles = useTypstStyles()
    const shown = useTypstShownStyles()
-   const name = styleName(t, styleId)
-   const size = styleId === 'body' ? resolvedBody({ styles }).sizePt.value : resolvedStyle({ styles }, styleId).sizePt.value
+   const name = styleName(t, styleId, styles)
+   const size = namedEntry(styles, styleId, 'sizePt').shown.value
    return (
       <CardShell
          cardId={styleId}
          isOpen={isOpen}
          isChanged={isStyleChanged(styles, styleId)}
          name={name}
-         sample={<span className="style-paper"><span className="min-w-0 truncate leading-[1.35]" style={sampleLook(shown, styleId, name)}>{name}</span></span>}
+         sample={<StyleSample styles={shown} styleId={styleId} />}
          value={`${followedPoints(size)} pt`}
          onToggle={onToggle}
+         menu={menu}
+         nameField={nameField}
       >
          <StyleEditor styleId={styleId} />
       </CardShell>

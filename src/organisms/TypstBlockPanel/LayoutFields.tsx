@@ -78,6 +78,7 @@ export function LayoutFields({ node }: { node: BlockNode | TitleNode }) {
       else operations.patchLeaf(change, property)
    }
    const resolved = resolvedBlock(editing.document, type, node)
+   const unset = resolvedBlock(editing.document, type, { styleId: leaf?.styleId })
    const cellHome = leaf !== null && isSlotEligible(leaf) ? cellOfNode(editing.document, leaf.id) : null
    const frameAround = leaf !== null && isSlotEligible(leaf) ? aligningFrameOf(editing.document, leaf.id) : null
    const alignCell = cellHome !== null && (cellHome.cell.align !== undefined || frameAround === null) ? cellHome : null
@@ -86,20 +87,20 @@ export function LayoutFields({ node }: { node: BlockNode | TitleNode }) {
    const followsCell = alignCell !== null && node.align === undefined
    const followed = alignCell !== null ? cellAlignOf(alignCell.cell, alignCell.grid).horizontal : alignFrame !== null ? contentAlignOf(alignFrame).horizontal : 'left'
    const isText = leaf === null || JUSTIFIABLE_LEAF_TYPES.has(leaf.type)
-   const isJustified = followed === 'left' && resolvedBlock(editing.document, type, {}).align.value === 'justify'
+   const isJustified = followed === 'left' && unset.align.value === 'justify'
    const defaultAlign: LeafAlign = type === 'image' || leaf?.divider !== undefined ? 'center' : isJustified ? 'justify' : followed
    const align = (isText ? node.align : sideOfAlign(node.align)) ?? defaultAlign
    const alignLabels: Record<LeafAlign, string> = { left: t.typstCanvasAlignLeft, center: t.typstCanvasAlignCenter, right: t.typstCanvasAlignRight, justify: t.typstCanvasAlignJustify }
    const isFollowing = alignCell !== null || alignFrame !== null
    const auto = t.typstCanvasImageHeightAuto
-   const followedName = isText ? styleName(t, resolved.styleId) : t.typstStyleDefault
+   const followedName = isText ? styleName(t, resolved.styleId, editing.document.styles) : t.typstStyleDefault
    const spaceField = (label: string, key: 'spaceAbovePt' | 'spaceBelowPt') => (
       <PointsControl
          label={label}
          field={{
             name:    key,
             shown:   resolved[key],
-            follows: resolvedBlock(editing.document, type, {})[key],
+            follows: unset[key],
             followedName,
             set:     points => patch({ [key]: points }, key),
             reset:   () => patch({ [key]: undefined }, key),
@@ -114,7 +115,7 @@ export function LayoutFields({ node }: { node: BlockNode | TitleNode }) {
             ? updateNode(document, node.id, 'title', change)
             : updateLeaf(document, node.id, change)), { coalesce: false })
       }
-      const follows: ResolvedBlock[typeof key] = resolvedBlock(editing.document, type, {})[key]
+      const follows: ResolvedBlock[typeof key] = unset[key]
       const isAlways = key === 'keepWithNext' && follows.value
       return (
          <StyleCheckField

@@ -632,6 +632,32 @@ describe('a block\'s own look', () => {
       expect(commits).toHaveLength(2)
    })
 
+   const own: TypstDocument['styles'] = { base: 'plain', custom: [{ id: 'legal', name: 'Legal note', look: { color: '#44506b', spaceAbovePt: 18 } }] }
+   const openPicker = (): HTMLElement[] => {
+      click(section('text').querySelector('[data-text-style] [role="combobox"]') ?? undefined)
+      return Array.from(document.querySelectorAll<HTMLElement>('[role="option"]'))
+   }
+
+   it('puts a paragraph in a style of the document\'s own and back, each choice one step, its values named by it', () => {
+      show(flowDocument([paragraph()], { styles: own }), 'text')
+      expect(openPicker().map(option => option.textContent)).toEqual(['Body11 pt', 'Legal note11 pt', 'New style from this paragraph...'])
+      click(document.querySelectorAll('[role="option"]')[1])
+      expect(text().styleId).toBe('legal')
+      expect(section('text').querySelector('[data-text-style]')?.textContent).toBe('Legal note')
+      expect([sourceOf('color'), sourceOf('spaceAbovePt'), sourceOf('spaceBelowPt')]).toEqual(['Legal note', 'Legal note', 'Legal note'])
+      click(openPicker()[0])
+      expect(text().styleId).toBeUndefined()
+      expect(commitOptions).toEqual([{ coalesce: false }, { coalesce: false }])
+   })
+
+   it('makes a style from the paragraph in one step, which takes its color', () => {
+      show(flowDocument([paragraph({ color: '#0e7490' })]), 'text')
+      click(openPicker().at(-1))
+      expect(scene.document.styles.custom).toEqual([{ id: text().styleId, name: 'New style', look: { color: '#0e7490' } }])
+      expect(text().color).toBeUndefined()
+      expect(commits).toHaveLength(1)
+   })
+
    it('shows the inherited space as its number, from the style or the default', () => {
       show(flowDocument([paragraph()], { styles: justified }), 'text')
       expect([inputOf('spaceAbovePt').value, sourceOf('spaceAbovePt')]).toEqual(['8', 'Body'])

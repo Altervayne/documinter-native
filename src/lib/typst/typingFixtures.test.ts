@@ -34,8 +34,8 @@ function bundleJson(document: TypstDocument, envelope: TypstEnvelope, withModelT
    })}\n`
 }
 
-const FIXTURES: TypingFixtureName[] = ['letter', 'tree', 'memoir-20', 'memoir-100', 'styled']
-const EDITED: TypingFixtureName[] = ['letter', 'tree', 'memoir-20', 'styled']
+const FIXTURES: TypingFixtureName[] = ['letter', 'tree', 'memoir-20', 'memoir-100', 'styled', 'styled-own']
+const EDITED: TypingFixtureName[] = ['letter', 'tree', 'memoir-20', 'styled', 'styled-own']
 
 describe('the typing fixtures', () => {
    it('give the memoir its chapters of nine French paragraphs, one per four pages', () => {
