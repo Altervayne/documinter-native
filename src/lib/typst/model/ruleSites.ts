@@ -111,7 +111,7 @@ export function itemRepeatOf(node: FlowNode): Partial<ItemRepeat> | null {
  *  one's filter first), its cells, then its chips and text ranges in text order. `enclosing` is the array the templates around the node repeat over
  *  (null outside every template, pressScope.ts enclosingArray). */
 export function nodeRuleSites(node: FlowNode, enclosing: DataPath | null = null): RuleSite[] {
-   if (node.kind === 'break' || node.kind === 'pageNumber') return []
+   if (node.kind === 'break' || node.kind === 'contents' || node.kind === 'pageNumber') return []
    const sites: RuleSite[] = []
    const add = (target: RuleTarget, rules: TargetRules, scope: RuleScope, visibilityScope: RuleScope = scope): void => {
       sites.push({ target, rules, scope, visibilityScope })

@@ -12,6 +12,7 @@
 // -- Utils Imports --
 import { BODY_FONT, MONO_FONT, styleColorSource, typstRgb, type DocumintColors } from '../documintStyle'
 import { typstStringLiteral } from '../inlineTypst'
+import { CONTENTS_LIST } from '../templateModule'
 import { FONT_FACES, lineGapEm, WEIGHT_VALUES } from './fontFaces'
 import { keptSpaceOf, resolvedBody, resolvedStyle, styleSpaceOf, type ResolvedLook } from './resolve'
 
@@ -85,14 +86,20 @@ const DOCUMINT_HEADINGS: Record<HeadingStyleId, { above: string; below: string; 
    h3: { above: '1.25em', below: '0.4em', size: '0.72em' },
 }
 
+function documintHeadingText(look: ResolvedLook, styleId: HeadingStyleId, colors: DocumintColors): string[] {
+   return [
+      ...setTextArguments(look, { size: DOCUMINT_HEADINGS[styleId].size, weight: '600', fill: typstRgb(styleId === 'h3' ? colors.textMuted : colors.heading) }),
+      ...(look.capitals.value ? ['tracking: 0.08em'] : []),
+   ]
+}
+
 /** One level of the Documint heading identity, mirroring the HTML export's h2 / h3 / h4: a level-1 heading gets an
  *  accent left bar, a bottom rule and its number when numbering is on; a level-2 heading is a medium heading; a
  *  level-3 heading a small uppercase muted label. */
 function documintHeadingRule(styles: TypstStyles, styleId: HeadingStyleId, level: number, colors: DocumintColors): string {
    const look = resolvedStyle({ styles }, styleId, colors)
    const base = DOCUMINT_HEADINGS[styleId]
-   const text = setTextArguments(look, { size: base.size, weight: '600', fill: typstRgb(styleId === 'h3' ? colors.textMuted : colors.heading) })
-   if (look.capitals.value) text.push('tracking: 0.08em')
+   const text = documintHeadingText(look, styleId, colors)
    const bar = look.sideBar.value
    const line = look.lineBelow.value
    const block = [
@@ -241,6 +248,36 @@ export function titleWrapper(styles: TypstStyles, colors: DocumintColors, frame:
    ].join('')
    const depth = 2 + [side !== undefined, isNarrow, frame !== ''].filter(Boolean).length
    return { open, close: ']'.repeat(depth) }
+}
+
+// ############
+// # CONTENTS #
+// ############
+
+const CONTENTS_LEADER = '(paint: rgb("#9aa1a9"), thickness: 1pt, dash: (0pt, 3pt), cap: "round")'
+
+/** The function a table of contents is written through: its title in the text look of a level-1 heading, without the
+ *  bar, the line or the number, then an entry per heading. An entry carries its heading's own text and its links the
+ *  accent, so its color is set again to Body's, inside the link and on the text itself. A numbering
+ *  that gives a level no number leaves no gap for one. With no title and no entry one hidden line keeps the block in place. */
+export function contentsBinding(styles: TypstStyles, colors: DocumintColors): string {
+   const look = resolvedStyle({ styles }, 'h1', colors)
+   const body = look.capitals.value ? '#upper(it.body)' : '#it.body'
+   // Stock headings take their look from set rules, which reach this one too.
+   const title = styles.base === 'documint' ? `text(${documintHeadingText(look, 'h1', colors).join(', ')})[${body}]` : 'it.body'
+   return `#let ${CONTENTS_LIST}(title, depth) = {
+  show heading: it => block(below: 6pt, sticky: true, ${title})
+  set outline.entry(fill: line(length: 100%, stroke: ${CONTENTS_LEADER}))
+  show outline.entry: it => {
+    set align(left)
+    let ink = ${styleColorSource(styles.text?.color ?? colors.text)}
+    show text: set text(fill: ink)
+    let prefix = it.prefix()
+    link(it.element.location(), text(fill: ink, it.indented(if measure([#prefix]).width > 0pt { prefix }, it.inner())))
+  }
+  outline(title: title, depth: depth, indent: 1.2em)
+  if title == none { context if query(heading.where(outlined: true)).all(it => it.level > depth) { hide[X] } }
+}`
 }
 
 // ##############

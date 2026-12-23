@@ -31,6 +31,7 @@ import { PANEL_INPUT_CLASS, PANEL_TEXT_CLASS } from '../../molecules/typstPanelC
 import { TypstContentField } from '../TypstContentField'
 import { CalloutColorField } from './CalloutColorField'
 import { CaptionFields } from './CaptionFields'
+import { ContentsFields } from './ContentsFields'
 import { ImagePictureField } from './ImagePictureField'
 import { QuoteContentFields } from './QuoteContentFields'
 
@@ -105,6 +106,7 @@ export function ContentFields({ node, leaf, onOpenEditor }: ContentFieldsProps) 
       )
    }
    if (node.kind === 'pageNumber') return <PageNumberStyleField node={node} onChange={style => operations.patchNode('pageNumber', { style }, 'style')} />
+   if (node.kind === 'contents') return <ContentsFields node={node} />
    if (node.kind === 'placed' && isImageFrame(node) && node.body[0].kind === 'block') {
       return (
          <>

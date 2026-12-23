@@ -29,9 +29,14 @@ export function canHoldRepeat(region: RegionKind, isInTemplate: boolean): boolea
    return region === 'flow' && !isInTemplate
 }
 
+/** Whether a node sits at the top level of the main flow only: a page break or a table of contents. */
+export function isTopLevelOnly(node: FlowNode): boolean {
+   return node.kind === 'break' || node.kind === 'contents'
+}
+
 /** Whether a template may hold a node (the node itself, not what it holds). */
 export function templateMayHold(node: FlowNode): boolean {
-   return node.kind !== 'title' && node.kind !== 'pageNumber' && node.kind !== 'break' && !isRepeating(node)
+   return node.kind !== 'title' && node.kind !== 'pageNumber' && !isTopLevelOnly(node) && !isRepeating(node)
 }
 
 /** Whether a grid can repeat its row: one row of cells, none spanning. */

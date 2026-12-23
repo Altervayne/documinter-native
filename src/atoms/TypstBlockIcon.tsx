@@ -5,7 +5,7 @@ import { createElement } from 'react'
 import {
    Braces, ChartLine, Circle, Code, Columns2, Columns3, FileDigit, Frame, Heading, Hexagon, Image as ImageIcon, List,
    ListChecks, MessageSquareWarning, Minus, Move, Pilcrow, Repeat, SeparatorHorizontal, Sigma, Slash, Spline, Square, Star, Table,
-   Shapes, TextCursorInput, TextQuote, Type, Workflow,
+   Shapes, TableOfContents, TextCursorInput, TextQuote, Type, Workflow,
    type LucideIcon,
 } from 'lucide-react'
 
@@ -21,6 +21,7 @@ const BLOCK_KIND_ICONS: Record<TypstBlockKind, LucideIcon> = {
    'callout':     MessageSquareWarning,
    'list':        List,
    'checklist':   ListChecks,
+   'contents':    TableOfContents,
    'grid-row':    Columns2,
    'columns':     Columns3,
    'placed':      Move,

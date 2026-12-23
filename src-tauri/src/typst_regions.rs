@@ -241,6 +241,12 @@ impl NodeTable {
     self.innermost_node(file, byte).map(|node| self.node_ids[node].as_str())
   }
 
+  /// The table of contents whose own block a label is on. Its entries carry the source spans of the headings they
+  /// list, so everything the block draws belongs to it and to no other node.
+  pub(crate) fn contents_of_label(&self, label: Label) -> Option<usize> {
+    self.anchors.get(&label).copied().filter(|_| label.resolve().as_str().starts_with(CONTENTS_LABEL_PREFIX))
+  }
+
   pub fn is_empty(&self) -> bool {
     self.entries.is_empty() && self.atoms.is_empty()
   }
@@ -264,6 +270,9 @@ impl NodeTable {
 }
 
 const COPY_LABEL_PREFIX: &str = "rep-";
+
+/// The prefix of the label on a table of contents' own block (emitNode.ts `contentsLabel`).
+const CONTENTS_LABEL_PREFIX: &str = "toc-";
 
 // ####################
 // # REGIONS
@@ -944,6 +953,12 @@ impl Walk<'_> {
       match item {
         FrameItem::Group(group) => {
           let group_ts = item_ts.pre_concat(group.transform);
+          if let Some(node) = group.label.and_then(|label| self.table.contents_of_label(label)) {
+            let size = group.frame.size();
+            self.grow(boxes, node, Bounds::of(group_ts, Point::zero(), Point::new(size.x, size.y)));
+            touched.insert(node);
+            continue;
+          }
           let outer_clip = self.clip;
           // The copy opens before its frame is walked and closes after the hard-frame rule below, so the copy's
           // own block grows the boxes of that copy.

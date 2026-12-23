@@ -119,6 +119,7 @@ export function newCatalogNode(kind: CatalogBlockKind | ShapeCardKind, t: T, new
          }
       }
       case 'page-break': return { kind: 'break', id: newId(), break: 'page' }
+      case 'contents':   return { kind: 'contents', id: newId() }
       case 'slot':       return { ...emptyTextLeaf('p', t, newId), slot: { label: t.typstNodeSlot, placeholder: '' } }
       case 'raw':        return { kind: 'raw', id: newId(), source: '' }
       case 'page-number': return { kind: 'pageNumber', id: newId(), style: NEW_PAGE_NUMBER_STYLE }
@@ -139,10 +140,11 @@ export function opensEditorOnInsert(node: FlowNode): boolean {
 
 /** The item of a page template a card makes: its body, its frame size, and the id it goes by. The Placed item card
  *  is the item itself; a slot's frame gets a height, and its overflow starts at Warn, which never changes what
- *  prints. A page break has no place in a template. */
+ *  prints. A page break or a table of contents has no place in a template. */
 function pageItemOf(node: FlowNode, itemId: NodeId): { id: NodeId; body: FlowNode[]; width: Length; height?: Length } | null {
    switch (node.kind) {
-      case 'break':  return null
+      case 'break':
+      case 'contents': return null
       case 'placed': return { id: node.id, body: node.body, width: node.width ?? PLACED_DEFAULT_WIDTH }
       case 'block':
          if (node.slot === undefined) break

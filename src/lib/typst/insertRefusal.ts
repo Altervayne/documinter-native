@@ -9,7 +9,7 @@
 import { newCatalogNode } from './catalogInsertion'
 import { insertNodes } from './model/operations'
 import { walkNodes } from './model/nodeIndex'
-import { isInTemplate, templateMayHold } from './model/repeatPlacement'
+import { isInTemplate, isTopLevelOnly, templateMayHold } from './model/repeatPlacement'
 import { resolveParent } from './model/treeUpdate'
 
 // -- Type Imports --
@@ -34,7 +34,7 @@ export function nodesInsertRefusal(document: TypstDocument, nodes: readonly Flow
    if (insertNodes(document, parent, index, nodes).touched.length > 0) return null
    const context = resolveParent(document, parent)
    if (context === null) return 'other'
-   if (parent.kind !== 'flow' && someNode(nodes, node => node.kind === 'break')) return 'topLevelOnly'
+   if (parent.kind !== 'flow' && someNode(nodes, isTopLevelOnly)) return 'topLevelOnly'
    if (isInTemplate(document, context.ancestors) && someNode(nodes, node => !templateMayHold(node))) return 'insideRepeat'
    return 'other'
 }

@@ -1,6 +1,6 @@
 /*
- * The Layout section of a leaf or the title: its width, its alignment, the space above and below it, an image's
- * height, and keeping it with the next block or on one page. A width, alignment or space it does not set is drawn
+ * The Layout section of a leaf, the title or a table of contents: its width, its alignment, the space above and
+ * below it, an image's height, and keeping it with the next block or on one page. A width, alignment or space it does not set is drawn
  * dashed and names where it comes from; a text block under a justified Body shows Justify as inherited. An image keeps
  * a plain alignment. A text block in a grid cell or a placed frame with no alignment of its own follows the cell's or
  * the frame's Align content (a cell with no side of its own passes the frame's on): the toggle shows the side its
@@ -12,7 +12,7 @@
 import { AlignCenter, AlignJustify, AlignLeft, AlignRight, Frame, Grid2x2 } from 'lucide-react'
 
 // -- Type Imports --
-import type { BlockNode, LeafAlign, NodeId, PlacedNode, TitleNode, TypstDocument } from '../../lib/typst/model/types'
+import type { BlockNode, ContentsNode, LeafAlign, NodeId, PlacedNode, TitleNode, TypstDocument } from '../../lib/typst/model/types'
 import type { ResolvedBlock, ResolvedField } from '../../lib/typst/styles/resolve'
 
 // -- Lib / Context / Hook Imports --
@@ -26,7 +26,7 @@ import { findNode } from '../../lib/typst/model/nodeIndex'
 import { contentAlignOf, contentAlignReach } from '../../lib/typst/model/placedContentAlign'
 import { isSlotEligible } from '../../lib/typst/model/slotSetting'
 import { typstPropertyUndoKind } from '../../lib/typst/model/undoKinds'
-import { updateLeaf, updateNode } from '../../lib/typst/model/operations'
+import { updateLeaf, updateNode, type NodePatch } from '../../lib/typst/model/operations'
 import { resolvedBlock } from '../../lib/typst/styles/resolve'
 import { storedWidthPercent } from '../../lib/typst/widthResize'
 import { styleName } from '../../lib/typst/styles/styleName'
@@ -66,15 +66,17 @@ function aligningFrameOf(document: TypstDocument, nodeId: NodeId): PlacedNode | 
 // # COMPONENT #
 // #############
 
-export function LayoutFields({ node }: { node: BlockNode | TitleNode }) {
+export function LayoutFields({ node }: { node: BlockNode | TitleNode | ContentsNode }) {
    const { t } = useLang()
    const editing = useTypstEditing()
    const operations = useTypstNodeOperations(node.id)
    if (operations === null) return null
    const leaf = node.kind === 'block' ? node : null
-   const type = node.kind === 'title' ? 'title' : node.type
+   const type = node.kind === 'block' ? node.type : node.kind
    const patch = (change: LayoutPatch, property: LayoutKey): void => {
       if (node.kind === 'title') operations.patchNode('title', change, property)
+      // A table of contents offers no keep and no justify.
+      else if (node.kind === 'contents') operations.patchNode('contents', change as NodePatch<'contents'>, property)
       else operations.patchLeaf(change, property)
    }
    const resolved = resolvedBlock(editing.document, type, node)
@@ -86,7 +88,7 @@ export function LayoutFields({ node }: { node: BlockNode | TitleNode }) {
    const followsFrame = alignFrame !== null && node.align === undefined
    const followsCell = alignCell !== null && node.align === undefined
    const followed = alignCell !== null ? cellAlignOf(alignCell.cell, alignCell.grid).horizontal : alignFrame !== null ? contentAlignOf(alignFrame).horizontal : 'left'
-   const isText = leaf === null || JUSTIFIABLE_LEAF_TYPES.has(leaf.type)
+   const isText = leaf === null ? type === 'title' : JUSTIFIABLE_LEAF_TYPES.has(leaf.type)
    const isJustified = followed === 'left' && unset.align.value === 'justify'
    const defaultAlign: LeafAlign = type === 'image' || leaf?.divider !== undefined ? 'center' : isJustified ? 'justify' : followed
    const align = (isText ? node.align : sideOfAlign(node.align)) ?? defaultAlign
@@ -235,7 +237,7 @@ export function LayoutFields({ node }: { node: BlockNode | TitleNode }) {
                />
             </TypstInspectorField>
          )}
-         {type !== 'hr' && (
+         {type !== 'hr' && type !== 'contents' && (
             <div className="flex flex-col gap-1.5 pl-[9px]">
                {keepField(t.typstKeepWithNext, 'keepWithNext')}
                {keepField(t.typstKeepTogether, 'keepTogether')}

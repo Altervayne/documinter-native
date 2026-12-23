@@ -39,9 +39,9 @@ describe('the block catalog', () => {
          .toEqual(['paragraph', 'heading', 'quote', 'callout', 'list', 'checklist', 'image', 'table'])
    })
 
-   it('offers 8 blocks at the Focused density, 28 at the Standard and 29 in Pro', () => {
+   it('offers 8 blocks at the Focused density, 29 at the Standard and 30 in Pro', () => {
       const count = (density: 'focused' | 'standard' | 'pro') => filterCatalog({ density, category: 'all', query: '' }, en).length
-      expect([count('focused'), count('standard'), count('pro')]).toEqual([8, 28, 29])
+      expect([count('focused'), count('standard'), count('pro')]).toEqual([8, 29, 30])
    })
 
    it('finds the quote by its name and its description, in both languages', () => {
@@ -51,7 +51,7 @@ describe('the block catalog', () => {
 
    it('keeps one category, in catalog order', () => {
       expect(kinds(filterCatalog({ density: 'standard', category: 'layout', query: '' }, en)))
-         .toEqual(['grid-row', 'columns', 'repeat', 'placed', 'page-break', 'divider', 'page-number'])
+         .toEqual(['contents', 'grid-row', 'columns', 'repeat', 'placed', 'page-break', 'divider', 'page-number'])
       expect(kinds(filterCatalog({ density: 'standard', category: 'text', query: '' }, en)))
          .toEqual(['paragraph', 'heading', 'quote', 'callout', 'list', 'checklist', 'slot'])
       expect(kinds(filterCatalog({ density: 'standard', category: 'shapes', query: '' }, en)))

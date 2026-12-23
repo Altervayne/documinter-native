@@ -48,7 +48,7 @@ function scopeAt(array: DataPath | null, numbered = true): RuleScope {
 }
 
 function withNodeRules(node: FlowNode, rules: TargetRules | undefined): FlowNode {
-   if (node.kind === 'break' || node.kind === 'pageNumber') return node
+   if (node.kind === 'break' || node.kind === 'contents' || node.kind === 'pageNumber') return node
    const { rules: _previous, ...rest } = node
    return (rules === undefined ? rest : { ...rest, rules }) as FlowNode
 }
@@ -129,7 +129,7 @@ function isTableBodyCell(table: BlockNode, row: number, column: number): boolean
 
 function resolveTarget(document: TypstDocument, target: RuleTarget): ResolvedTarget | null {
    const node = findNode(document, target.nodeId)?.node
-   if (node === undefined || node.kind === 'break' || node.kind === 'pageNumber') return null
+   if (node === undefined || node.kind === 'break' || node.kind === 'contents' || node.kind === 'pageNumber') return null
    const enclosing = enclosingArray(document, node.id)
    switch (target.kind) {
       case 'node':

@@ -569,6 +569,8 @@ impl<'a> GeometryWalk<'a> {
     for (position, item) in frame.items() {
       let item_ts = ts.pre_concat(Transform::translate(position.x, position.y));
       match item {
+        // An entry of a table of contents carries its heading's spans, and is no line of that heading.
+        FrameItem::Group(group) if group.label.is_some_and(|label| self.nodes.contents_of_label(label).is_some()) => {}
         FrameItem::Group(group) => {
           let copy = group.label.and_then(|label| self.copy_of(label));
           if let Some(copy) = copy {

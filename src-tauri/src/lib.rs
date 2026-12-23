@@ -120,6 +120,8 @@ mod typst_page_template_colors_tests;
 // Dividers: every form, width and alignment, read back from the shapes on the page.
 #[cfg(test)]
 mod typst_dividers_tests;
+#[cfg(test)]
+mod typst_contents_tests;
 
 // Captions of images and tables: long tables breaking under one, every container, each field of the caption style.
 #[cfg(test)]

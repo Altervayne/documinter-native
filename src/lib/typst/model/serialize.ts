@@ -153,9 +153,9 @@ function storedTreeBinding(binding: TableRowBinding): TableRowBinding {
 
 /** A node with its rules in canonical form and its unnamed text ranges left out. */
 function storedRules(node: FlowNode): FlowNode {
-   if (node.kind === 'break' || node.kind === 'pageNumber') return node
+   if (node.kind === 'break' || node.kind === 'contents' || node.kind === 'pageNumber') return node
    let next = mapInlineContents(node, storedRuns)
-   if (next.kind === 'break' || next.kind === 'pageNumber') return next
+   if (next.kind === 'break' || next.kind === 'contents' || next.kind === 'pageNumber') return next
    if (next.rules !== undefined) next = { ...next, rules: canonicalTargetRules(next.rules) }
    if (next.kind === 'block') {
       if (next.rowBindings !== undefined) next = { ...next, rowBindings: next.rowBindings.map(storedBinding) }
@@ -196,7 +196,7 @@ function storedFrom(node: FlowNode): FlowNode {
 function usesData(document: TypstDocument): boolean {
    let found = document.styles.from !== undefined
    walkDocument(document, ({ node }) => {
-      if (found || node.kind === 'break' || node.kind === 'pageNumber') return
+      if (found || node.kind === 'break' || node.kind === 'contents' || node.kind === 'pageNumber') return
       if (node.rules !== undefined || nodeBindings(node).length > 0) found = true
       else if (node.kind === 'repeat' && (node.array !== undefined || node.itemRules !== undefined)) found = true
       else if (node.kind === 'grid' && node.repeat !== undefined) found = true

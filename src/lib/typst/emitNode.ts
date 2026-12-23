@@ -18,7 +18,7 @@
 import type { SourceWriter } from './sourceWriter'
 import type { BlockEmitContext, ImageFrameContext, QuarantinedNode } from './emitBlock'
 import type {
-   AssetHash, BlockNode, BreakNode, DataPath, FlowNode, GridCell, GridNode, Length, NodeId, PageMaster, PlaceAlign,
+   AssetHash, BlockNode, BreakNode, ContentsNode, DataPath, FlowNode, GridCell, GridNode, Length, NodeId, PageMaster, PlaceAlign,
    PlacedNode, PlacedStroke, RepeatNode, SlotOverflow, TitleNode, TrackSize, TypstAsset, TypstStyles,
 } from './model/types'
 import type { ShapePaint } from './shapeEmit'
@@ -51,7 +51,7 @@ import { PROBE_STROKE } from './tableLinesEmit'
 import { frameOpening } from './ruleEmit'
 import { paintSource, scaledAlpha, shapeSource, strokeArgument, transparentized } from './shapeEmit'
 import { titleWrapper } from './styles/emitStyles'
-import { FLOW_ITEM_MARKER, SHRINK_FIT } from './templateModule'
+import { CONTENTS_LIST, FLOW_ITEM_MARKER, SHRINK_FIT } from './templateModule'
 
 // #############
 // # CONSTANTS #
@@ -116,6 +116,8 @@ export interface FlowEmitContext extends BlockEmitContext {
    flowItemMarkers?: boolean
    /** Every page rule draws the flow items of its page: the document holds one that leaves a marker. */
    pageFlowItems?:  boolean
+   /** The document holds a table of contents, which lists the headings of the text alone. */
+   listsHeadings?:  boolean
    /** The label of the copy being written, as an expression, while a repeat's template is written for the preview.
     *  A flow item's body is drawn by its page's layer, outside the copy, so its body carries the label too. */
    copyLabel?:      string
@@ -140,6 +142,12 @@ export function rawFilePath(nodeId: NodeId): string {
 /** The label on a placed item's outer box: the box the click map and the lift find the item by. */
 export function placedLabel(nodeId: NodeId): string {
    return `place-${nodeId}`
+}
+
+/** The label on a table of contents' own block. Its entries are written from the headings and carry their source
+ *  spans: what the group of this label holds belongs to the table of contents alone (typst_regions.rs). */
+function contentsLabel(nodeId: NodeId): string {
+   return `toc-${nodeId}`
 }
 
 /** The overflow rule of the first slot block whose nearest placed ancestor is the item holding `body`, or
@@ -667,6 +675,22 @@ function writeBreak(writer: SourceWriter, node: BreakNode, context: FlowEmitCont
    writer.syntax(node.break === 'page' ? '#pagebreak()' : '#colbreak()')
 }
 
+/** A table of contents: its own block, at its width and on its side, calling the list the template module binds. The
+ *  title follows that side too; the entries fill the width. */
+function writeContents(writer: SourceWriter, node: ContentsNode, anchor: string | null): void {
+   const isNarrow = node.blockWidth !== undefined && node.blockWidth < 100
+   const title = node.title === undefined ? 'auto' : node.title.trim() === '' ? 'none' : typstStringLiteral(node.title)
+   const list = `#${CONTENTS_LIST}(${title}, ${node.levels ?? 3})`
+   const label = anchor === null ? '' : ` <${anchor}>`
+   const block = [
+      'width: 100%',
+      ...(node.spaceAbovePt === undefined ? [] : [`above: ${node.spaceAbovePt}pt`]),
+      ...(node.spaceBelowPt === undefined ? [] : [`below: ${node.spaceBelowPt}pt`]),
+   ]
+   const sized = isNarrow ? `#block(width: ${node.blockWidth}%)[${list}]${label}` : list
+   writer.syntax(`#block(${block.join(', ')})[${node.align === undefined ? sized : `#align(${node.align})[${sized}]`}]${isNarrow ? '' : label}`)
+}
+
 /** A raw node's source, inside the text looks its rules give it: it holds no leaf to wrap. With no source it
  *  keeps a blank box. A quarantine `stub` replaces the source in the side file only, anchored there, so the main
  *  source reads the same whether the node compiled or not. With a Press the source reads its names, and inside a
@@ -746,7 +770,7 @@ export function writeFlowNode(writer: SourceWriter, node: FlowNode, context: Flo
       return writeStandIn(writer, node.id, node.kind, quarantined, context.colors, leading)
    }
    const emitted = quarantined?.kind === 'lastGood' && quarantined.node.kind === node.kind ? quarantined.node : node
-   const rules = emitted.kind === 'break' || emitted.kind === 'pageNumber' ? undefined : emitted.rules
+   const rules = emitted.kind === 'break' || emitted.kind === 'contents' || emitted.kind === 'pageNumber' ? undefined : emitted.rules
    const ranges = emitted.kind === 'title' ? emitted.ranges : undefined
    // A figure inside a container of a band no longer spans the band's width.
    const color = emitted.kind === 'title' ? emitted.color : undefined
@@ -756,6 +780,7 @@ export function writeFlowNode(writer: SourceWriter, node: FlowNode, context: Flo
    const fills = fillSpreads(context.press, rules?.styles, where)
    const anchor = emitted.kind === 'placed'
       ? (context.layout === 'project' ? placedLabel(node.id) : null)
+      : emitted.kind === 'contents' ? (context.layout === 'project' ? contentsLabel(node.id) : null)
       : writesBlank(emitted) ? blankAnchor(context, node.id) : null
    const measuresOverflow = emitted.kind === 'placed' && emitted.shape === undefined && anchor !== null && emitted.height !== undefined
    // A Repeat with no array yet prints nothing; the canvas shows its hairline.
@@ -777,6 +802,7 @@ export function writeFlowNode(writer: SourceWriter, node: FlowNode, context: Flo
             return
          case 'placed':     writePlaced(conditioned, emitted, inner, fills, side, anchor); return
          case 'break':      writeBreak(conditioned, emitted, context); return
+         case 'contents':   writeContents(conditioned, emitted, anchor); return
          case 'raw':        framed(conditioned, fills, () => writeRaw(conditioned, emitted.id, emitted.source, inner, anchor, rawStub)); return
          case 'pageNumber': conditioned.syntax(`#context { ${pageNumberExpression(emitted.style, context.pageWords)} }`); return
          case 'title':      writeTitle(conditioned, emitted, inner, fills, anchor); return

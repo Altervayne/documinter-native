@@ -19,7 +19,7 @@ import { findNode, isIdInUse } from './nodeIndex'
 import { withPruned } from './operations'
 import { pressOf, unchanged } from './pressLayer'
 import { innermostArray, outOfScopeCountsIn, pruneNodesForScope, pruneOutOfScope, repeatSourcesAround } from './pressScope'
-import { canGridRepeat, isInTemplate, templateMayHold } from './repeatPlacement'
+import { canGridRepeat, isInTemplate, isTopLevelOnly, templateMayHold } from './repeatPlacement'
 import { flowOpensWithBreak, nodesFitParent, resolveParent, updateNodeById, updateParentList } from './treeUpdate'
 
 // -- Type Imports --
@@ -107,9 +107,9 @@ export function wrapRefusal(document: TypstDocument, nodeId: NodeId): RepeatRefu
 }
 
 /** Whether a node is of a kind a Repeat can ever hold: not a placed item (it moves with its anchor, which a wrap
- *  carries), a title, a page number or a page break. */
+ *  carries), a title, a page number, a page break or a table of contents. */
 export function canEverWrap(node: FlowNode): boolean {
-   return node.kind !== 'placed' && node.kind !== 'title' && node.kind !== 'pageNumber' && node.kind !== 'break'
+   return node.kind !== 'placed' && node.kind !== 'title' && node.kind !== 'pageNumber' && !isTopLevelOnly(node)
 }
 
 /** Why a grid cannot repeat its row where it stands, null when it can (or already does). */

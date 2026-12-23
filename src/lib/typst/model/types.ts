@@ -801,6 +801,20 @@ export interface BreakNode {
    master?: NodeId
 }
 
+/** A table of contents: the document's headings and their pages. Top level of the main flow only. */
+export interface ContentsNode {
+   kind:          'contents'
+   id:            NodeId
+   /** Absent = the document language's word for it; empty = no title prints. */
+   title?:        string
+   /** The deepest heading level listed; absent = all three. */
+   levels?:       1 | 2
+   align?:        'left' | 'center' | 'right'
+   blockWidth?:   number
+   spaceAbovePt?: number
+   spaceBelowPt?: number
+}
+
 export interface RawNode extends Ruled {
    kind:   'raw'
    id:     NodeId
@@ -834,7 +848,7 @@ export interface TitleNode extends Ruled, Ranged {
 }
 
 export type FlowNode =
-   | BlockNode | GridNode | ColumnsNode | RepeatNode | PlacedNode | BreakNode
+   | BlockNode | GridNode | ColumnsNode | RepeatNode | PlacedNode | BreakNode | ContentsNode
    | RawNode | PageNumberNode | TitleNode
 
 export type FlowNodeKind = FlowNode['kind']

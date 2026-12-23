@@ -6,8 +6,8 @@
  * annexe with a typed web address and a list. Those take justification and hyphenation from the preamble; the styled
  * chapter, a short document in the Documint look, takes them and every named look from its styles. The styled data
  * chapter reads its accent and its text colors from the data too, in blocks, in a Repeat and in table rows. The
- * captioned one holds an image and two tables under numbered captions. Each fixture has one
- * recorded text edit, replayed to rebase a position taken before it.
+ * captioned one holds an image and two tables under numbered captions, and the listed one opens on a table of contents,
+ * its edit typed in a heading. Each fixture has one recorded text edit, replayed to rebase a position taken before it.
  */
 
 // -- Utils Imports --
@@ -25,7 +25,7 @@ import type { BlockNode, DataField, FlowNode, PlacedNode, TypstDocument } from '
 // # CONSTANTS #
 // #############
 
-export type TypingFixtureName = 'letter' | 'tree' | 'memoir-20' | 'memoir-100' | 'styled' | 'styled-data' | 'styled-own' | 'styled-captions'
+export type TypingFixtureName = 'letter' | 'tree' | 'memoir-20' | 'memoir-100' | 'styled' | 'styled-data' | 'styled-own' | 'styled-captions' | 'contents'
 
 export interface TypingFixture {
    document: TypstDocument
@@ -301,6 +301,23 @@ function buildCaptionsDocument(): TypstDocument {
    }
 }
 
+/** The styled chapter under a table of contents that lists its headings and those of a second page. */
+function buildContentsDocument(): TypstDocument {
+   const styled = buildStyledDocument()
+   const [title, ...chapter] = styled.flow
+   return {
+      ...styled,
+      flow: [
+         title,
+         { kind: 'contents', id: 'contents' },
+         ...chapter,
+         { kind: 'break', id: 'works-break', break: 'page' },
+         { kind: 'block', id: 'works', type: 'h2', richText: [{ text: 'Les ' }, { text: 'commandes', italic: true }, { text: ' et l\'œil du relieur' }] },
+         paragraph('works-p1', memoirParagraphRuns(3)),
+      ],
+   }
+}
+
 /** The styled chapter with its accent, its title, its first paragraph and an epigraph colored by the data, then its
  *  works, each a colored paragraph of a Repeat and a colored row of a table. */
 export function buildStyledDataDocument(): TypstDocument {
@@ -471,6 +488,12 @@ export function typingFixture(name: TypingFixtureName): TypingFixture {
             document: STYLED_DOCUMENTS[name](),
             envelope: frenchEnvelope('Mémoires d\'un relieur'),
             edit:     { nodeId: 'styled-p1', field: { kind: 'richText' }, splice: { offset: 'Je suis '.length, deleteLength: 'entré'.length, insert: 'arrivé' } },
+         }
+      case 'contents':
+         return {
+            document: buildContentsDocument(),
+            envelope: frenchEnvelope('Mémoires d\'un relieur'),
+            edit:     { nodeId: 'works', field: { kind: 'richText' }, splice: { offset: 'Les commandes'.length, deleteLength: 0, insert: ' reçues' } },
          }
       case 'memoir-20':
       case 'memoir-100':

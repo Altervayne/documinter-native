@@ -26,6 +26,11 @@ function fieldOf(lines: GeometryLine[], page = 0): FieldGeometry {
    return { page, node: 'p1', field: 'body', lines }
 }
 
+/** A captured field with a run along each line: the capture leaves them out. */
+function withRuns(field: FieldGeometry): FieldGeometry {
+   return { ...field, lines: field.lines.map(line => ({ ...line, runs: [{ x: 0, width: 1000, font: 3, size: 10, fill: '#374151' }] })) }
+}
+
 // "aaaaaaaaaa" over "aaaa": ten units on a line from x 10, four on the last.
 const SHOWN = 'a'.repeat(14)
 const TWO_LINES = [fieldOf([lineOf(0, 10, 10, 20), lineOf(10, 4, 10, 32)])]
@@ -50,13 +55,12 @@ describe('pendingSplice', () => {
 })
 
 // The styled chapter as the native suite walks it (typing-geometry/captured/): Body is justified by a style,
-// in the second its paragraphs print in styles of their own, and the third holds captions.
-describe.each(['styled', 'styled-own', 'styled-captions'] as const)('typing in the %s chapter', name => {
+// in the second its paragraphs print in styles of their own, the third holds captions, and the fourth opens on a table of contents.
+describe.each(['styled', 'styled-own', 'styled-captions', 'contents'] as const)('typing in the %s chapter', name => {
    const { fields } = JSON.parse(readTestsFile(`typing-geometry/captured/${name}.json`)) as { fields: FieldGeometry[] }
 
    function plannedIn(nodeId: string, lineIndex: number): EchoPlan {
-      const printing = fields.filter(field => field.node === nodeId)
-         .map(field => ({ ...field, lines: field.lines.map(line => ({ ...line, runs: [{ x: 0, width: 1000, font: 3, size: 10, fill: '#374151' }] })) }))
+      const printing = fields.filter(field => field.node === nodeId).map(withRuns)
       const node = typingFixture(name).document.flow.find(entry => entry.kind === 'block' && entry.id === nodeId)
       if (node?.kind !== 'block') throw new Error(nodeId)
       const text = (node.richText ?? []).map(run => run.text).join('')
@@ -73,6 +77,22 @@ describe.each(['styled', 'styled-own', 'styled-captions'] as const)('typing in t
       expect(plan.isJustified).toBe(true)
       expect(echoGate(plan, ADVANCE, undefined, null)).toEqual({ shows: false, reason: 'justified line' })
       expect(echoGate(plannedIn('styled-p1', -1), ADVANCE, undefined, null)).toMatchObject({ shows: true })
+   })
+})
+
+describe('typing in a heading a table of contents lists', () => {
+   const { fields } = JSON.parse(readTestsFile('typing-geometry/captured/contents.json')) as { fields: FieldGeometry[] }
+   const { edit } = typingFixture('contents')
+   const heading = 'Les commandes et l\'œil du relieur'
+
+   it('shows its echo at the heading, the entry counting for no second printing', () => {
+      const printing = fields.filter(field => field.node === edit.nodeId).map(withRuns)
+      const { offset, insert } = edit.splice
+      const plan = planEcho(printing, 1, heading, `${heading.slice(0, offset)}${insert}${heading.slice(offset)}`)
+      expect(plan).toMatchObject({ printings: 1, lineIndex: 0 })
+      if (typeof plan === 'string') throw new Error(plan)
+      // A line alone tells nothing of its alignment nor of the measure: an earlier compile and the block's box do.
+      expect(echoGate(plan, insert.length * ADVANCE, 'start', 500)).toMatchObject({ shows: true })
    })
 })
 

@@ -185,9 +185,14 @@ function areaOf(box: ScreenBox): number {
 // # PUBLIC API #
 // ##############
 
+/** Whether a card's block sits at the top level of the main flow only. */
+export function isTopLevelCard(kind: CatalogBlockKind): boolean {
+   return kind === 'page-break' || kind === 'contents'
+}
+
 /** Whether a card's block may land inside a cell or a body. */
 export function cardEntersBodies(kind: CatalogBlockKind): boolean {
-   return kind !== 'page-break' && kind !== 'placed' && !isShapeCardKind(kind)
+   return !isTopLevelCard(kind) && kind !== 'placed' && !isShapeCardKind(kind)
 }
 
 /** Whether a card's block may land in this body: a Repeat never joins a template (repeats do not nest). */
@@ -208,9 +213,9 @@ function nearestBox(boxes: readonly ScreenBox[], x: number, y: number): ScreenBo
 }
 
 /** Whether a card's block may join a header or footer band of a page template; a Placed item card and a Shapes card
- *  make a page item wherever they are held, and a page break has no place in a template. */
+ *  make a page item wherever they are held, and a page break or a table of contents has no place in a template. */
 export function cardEntersBands(kind: CatalogBlockKind): boolean {
-   return kind !== 'page-break' && kind !== 'placed' && !isShapeCardKind(kind)
+   return !isTopLevelCard(kind) && kind !== 'placed' && !isShapeCardKind(kind)
 }
 
 /** The id of a list's only node when it is an empty paragraph, the one a drop into the list replaces. */

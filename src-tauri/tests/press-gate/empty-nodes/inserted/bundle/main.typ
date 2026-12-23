@@ -38,34 +38,38 @@ Mark 6
 
 Mark 7
 
-#grid(
-  columns: (1fr, 1fr),
-  column-gutter: 4mm,
-  [#hide[#block(width: 100%)[X#metadata(none)] <blk-inserted-10>]],
-  [#hide[#block(width: 100%)[X#metadata(none)] <blk-inserted-12>]],
-)
+#block(width: 100%)[#contents-list(auto, 3)] <toc-inserted-8>
 
 Mark 8
 
-#columns(2)[#hide[#block(width: 100%)[X#metadata(none)] <blk-inserted-14>]]
+#grid(
+  columns: (1fr, 1fr),
+  column-gutter: 4mm,
+  [#hide[#block(width: 100%)[X#metadata(none)] <blk-inserted-11>]],
+  [#hide[#block(width: 100%)[X#metadata(none)] <blk-inserted-13>]],
+)
 
 Mark 9
 
-#flow-item-marker(left, dx: 0mm, dy: 0mm)[#box[#box(width: 60mm)[#hide[#block(width: 100%)[X#metadata(none)] <blk-inserted-16>]]] <place-inserted-15>]
+#columns(2)[#hide[#block(width: 100%)[X#metadata(none)] <blk-inserted-15>]]
 
 Mark 10
 
-#align(center)[#line(length: 100%, stroke: 0.5pt + rgb("#9ca3af"))]
+#flow-item-marker(left, dx: 0mm, dy: 0mm)[#box[#box(width: 60mm)[#hide[#block(width: 100%)[X#metadata(none)] <blk-inserted-17>]]] <place-inserted-16>]
 
 Mark 11
 
-#align(center)[#block(width: 100%, height: 8em)[] <blk-inserted-18>]
+#align(center)[#line(length: 100%, stroke: 0.5pt + rgb("#9ca3af"))]
 
 Mark 12
 
 #align(center)[#block(width: 100%, height: 8em)[] <blk-inserted-19>]
 
 Mark 13
+
+#align(center)[#block(width: 100%, height: 8em)[] <blk-inserted-20>]
+
+Mark 14
 
 #table(
   columns: (1fr, 1fr),
@@ -75,24 +79,24 @@ Mark 13
   [], [],
 )
 
-Mark 14
+Mark 15
 
 #image(bytes("<svg xmlns=\"http://www.w3.org/2000/svg\" role=\"img\" viewBox=\"0 0 720 440\" style=\"width:100%;height:auto;font-family:Inter, sans-serif\"><title>Bar chart</title><desc>bar chart with 1 series across 3 categories.</desc><g><g><line x1=\"28.6\" y1=\"407\" x2=\"698\" y2=\"407\" stroke=\"#e1e0d9\" stroke-width=\"1\"/><text x=\"20.6\" y=\"407\" text-anchor=\"end\" dominant-baseline=\"central\" font-size=\"11\" font-variant-numeric=\"tabular-nums\" fill=\"#898781\">0</text><line x1=\"28.6\" y1=\"308.75\" x2=\"698\" y2=\"308.75\" stroke=\"#e1e0d9\" stroke-width=\"1\"/><text x=\"20.6\" y=\"308.75\" text-anchor=\"end\" dominant-baseline=\"central\" font-size=\"11\" font-variant-numeric=\"tabular-nums\" fill=\"#898781\">2</text><line x1=\"28.6\" y1=\"210.5\" x2=\"698\" y2=\"210.5\" stroke=\"#e1e0d9\" stroke-width=\"1\"/><text x=\"20.6\" y=\"210.5\" text-anchor=\"end\" dominant-baseline=\"central\" font-size=\"11\" font-variant-numeric=\"tabular-nums\" fill=\"#898781\">4</text><line x1=\"28.6\" y1=\"112.25\" x2=\"698\" y2=\"112.25\" stroke=\"#e1e0d9\" stroke-width=\"1\"/><text x=\"20.6\" y=\"112.25\" text-anchor=\"end\" dominant-baseline=\"central\" font-size=\"11\" font-variant-numeric=\"tabular-nums\" fill=\"#898781\">6</text><line x1=\"28.6\" y1=\"14\" x2=\"698\" y2=\"14\" stroke=\"#e1e0d9\" stroke-width=\"1\"/><text x=\"20.6\" y=\"14\" text-anchor=\"end\" dominant-baseline=\"central\" font-size=\"11\" font-variant-numeric=\"tabular-nums\" fill=\"#898781\">8</text></g><g><line x1=\"28.6\" y1=\"14\" x2=\"28.6\" y2=\"407\" stroke=\"#c3c2b7\" stroke-width=\"1\"/><line x1=\"28.6\" y1=\"407\" x2=\"698\" y2=\"407\" stroke=\"#c3c2b7\" stroke-width=\"1\"/></g><g><text x=\"154.11\" y=\"424\" text-anchor=\"middle\" font-size=\"11\" fill=\"#898781\">A</text><text x=\"363.3\" y=\"424\" text-anchor=\"middle\" font-size=\"11\" fill=\"#898781\">B</text><text x=\"572.49\" y=\"424\" text-anchor=\"middle\" font-size=\"11\" fill=\"#898781\">C</text></g><g><rect x=\"142.11\" y=\"210.5\" width=\"24\" height=\"196.5\" rx=\"3\" fill=\"#2a78d6\"><title>A: 4</title></rect><rect x=\"351.3\" y=\"63.13\" width=\"24\" height=\"343.88\" rx=\"3\" fill=\"#2a78d6\"><title>B: 7</title></rect><rect x=\"560.49\" y=\"161.38\" width=\"24\" height=\"245.63\" rx=\"3\" fill=\"#2a78d6\"><title>C: 5</title></rect></g><g></g></g></svg>"), format: "svg", width: 100%)
 
-Mark 15
+Mark 16
 
 #image(bytes("<svg xmlns=\"http://www.w3.org/2000/svg\" role=\"img\" viewBox=\"16 16 168 244\" style=\"width:100%;height:auto;font-family:Inter, sans-serif\"><title>Diagram</title><desc>Diagram with 2 nodes and 1 link.</desc><g><title>Start → End</title><path d=\"M100,96 L100,180\" fill=\"none\" stroke=\"#64748b\" stroke-width=\"1.5\"/><polygon points=\"100,180 94,168 106,168\" fill=\"#64748b\"/></g><g><title>Start</title><rect x=\"40\" y=\"40\" width=\"120\" height=\"56\" rx=\"8\" ry=\"8\" fill=\"#f1f5f9\" stroke=\"#94a3b8\" stroke-width=\"1.5\"/><text text-anchor=\"middle\" dominant-baseline=\"central\" font-size=\"14\" fill=\"#0f172a\"><tspan x=\"100\" y=\"68\">Start</tspan></text></g><g><title>End</title><rect x=\"40\" y=\"180\" width=\"120\" height=\"56\" rx=\"8\" ry=\"8\" fill=\"#f1f5f9\" stroke=\"#94a3b8\" stroke-width=\"1.5\"/><text text-anchor=\"middle\" dominant-baseline=\"central\" font-size=\"14\" fill=\"#0f172a\"><tspan x=\"100\" y=\"208\">End</tspan></text></g></svg>"), format: "svg", width: 100%)
 
-Mark 16
-
-#block(width: 100%, height: 2.5em)[] <blk-inserted-23>
-
 Mark 17
 
-#raw(block: true, lang: none, "// Code here")
+#block(width: 100%, height: 2.5em)[] <blk-inserted-24>
 
 Mark 18
 
-#block(width: 100%, height: 2.5em)[] <blk-inserted-25>
+#raw(block: true, lang: none, "// Code here")
 
 Mark 19
+
+#block(width: 100%, height: 2.5em)[] <blk-inserted-26>
+
+Mark 20

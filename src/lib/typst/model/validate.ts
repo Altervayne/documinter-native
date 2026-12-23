@@ -34,7 +34,7 @@ import { mapMasterLists, walkDocument } from './nodeIndex'
 import { mapDocumentPaths, pathUsages } from './pressCascade'
 import { clearMisplacedRecursion, recursivePaths, valueTypeAt } from './pressFields'
 import { isChipPath } from './pressScope'
-import { canGridRepeat, canHoldRepeat, holdsTemplate, templateMayHold } from './repeatPlacement'
+import { canGridRepeat, canHoldRepeat, holdsTemplate, isTopLevelOnly, templateMayHold } from './repeatPlacement'
 import { referencedRanges } from './ruleSites'
 import { canonicalEdges, isEdgeOnTable } from './tableLines'
 import { mapEveryNode } from './treeUpdate'
@@ -250,7 +250,7 @@ function repairRepeatList(list: readonly FlowNode[], region: RegionKind, inTempl
          changed = true
          continue
       }
-      if (inTemplate && (node.kind === 'title' || node.kind === 'pageNumber' || node.kind === 'break')) {
+      if (inTemplate && (node.kind === 'title' || node.kind === 'pageNumber' || isTopLevelOnly(node))) {
          notices.push({ kind: 'movedOutOfTemplate', nodeId: node.id })
          hoisted.push(node)
          changed = true

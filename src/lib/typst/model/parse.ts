@@ -882,6 +882,18 @@ function checkNode(value: unknown, path: string, context: NodeContext): void {
          expectOneOf(node.break, `${path}.break`, BREAK_KINDS)
          optional(node, 'master', path, expectId)
          return
+      case 'contents':
+         if (!context.topOfFlow) fail(path, 'a table of contents sits at the top level of the main flow only')
+         expectKeys(node, path, ['kind', 'id', 'title', 'levels', 'align', 'blockWidth', 'spaceAbovePt', 'spaceBelowPt'])
+         optional(node, 'title', path, expectString)
+         optional(node, 'levels', path, (levels, levelsPath) => {
+            if (levels !== 1 && levels !== 2) fail(levelsPath, 'expected 1 or 2')
+         })
+         optional(node, 'align', path, (align, alignPath) => expectOneOf(align, alignPath, ALIGNS))
+         optional(node, 'blockWidth', path, expectPositiveNumber)
+         optional(node, 'spaceAbovePt', path, expectNumber)
+         optional(node, 'spaceBelowPt', path, expectNumber)
+         return
       case 'raw':
          expectKeys(node, path, nodeKeys(['kind', 'id', 'source'], version))
          expectString(node.source, `${path}.source`)

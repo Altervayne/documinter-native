@@ -21,6 +21,9 @@ export const TEMPLATE_FILE = '/template.typ'
 /** The line importing the template module into a file of the project layout. */
 export const TEMPLATE_IMPORT = `#import ${typstStringLiteral(TEMPLATE_FILE)}: *`
 
+/** The name of the function a table of contents is written through (styles/emitStyles.ts `contentsBinding`). */
+export const CONTENTS_LIST = 'contents-list'
+
 /** The name the accent bar is bound to, a piece of content the page background prints. */
 export const ACCENT_BAR = 'accent-bar'
 
@@ -95,6 +98,8 @@ export interface TemplateUses {
    tableLines: { text: string; pageFill: string } | null
    /** The functions of the paragraph styles in use (styles/paragraphStyles.ts). */
    paragraphStyles: readonly string[]
+   /** The function of the tables of contents, null for a document with none. */
+   contentsList: string | null
 }
 
 // ##############
@@ -112,6 +117,7 @@ export function templateModuleLines(accent: string, uses: TemplateUses): string[
          `#let ${TABLE_INK} = ${styleColorSource(lines.text)}`,
       ]),
       ...uses.paragraphStyles,
+      ...(uses.contentsList === null ? [] : [uses.contentsList]),
       ...(uses.accentBar ? [ACCENT_BAR_BINDING] : []),
       ...(uses.shrinkFit ? [SHRINK_FIT_BINDING] : []),
       ...(uses.flowItems ? [FLOW_ITEM_BINDINGS] : []),

@@ -12,6 +12,7 @@ import { bodyAtPointer, bodyDropTarget } from './catalogDropTarget'
 import { canMoveInto, type CanvasMode } from './editPermissions'
 import { findNode } from './model/nodeIndex'
 import { sameParent } from './model/operations'
+import { isTopLevelOnly } from './model/repeatPlacement'
 import { moveIndexOf } from './nodeMoves'
 import { nodesFitParent, resolveParent } from './model/treeUpdate'
 
@@ -71,7 +72,7 @@ function fitsBody(document: TypstDocument, node: FlowNode, body: DropBody): bool
 /** The bodies a node may be moved into in `mode`, of those drawn on the page. */
 export function bodiesNodeEnters(document: TypstDocument, nodeId: NodeId, mode: CanvasMode, bodies: readonly DropBody[]): DropBody[] {
    const node = findNode(document, nodeId)?.node
-   if (node === undefined || node.kind === 'break' || node.kind === 'placed') return []
+   if (node === undefined || isTopLevelOnly(node) || node.kind === 'placed') return []
    return bodies.filter(body => !isInsideNode(document, body.parent, nodeId) && canMoveInto(document, nodeId, body.parent, mode) && fitsBody(document, node, body))
 }
 

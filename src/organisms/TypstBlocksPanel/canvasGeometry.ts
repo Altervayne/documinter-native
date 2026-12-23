@@ -21,7 +21,7 @@ import type { PageLine } from '../../lib/typst/heldMarks'
 import type { PageRect, PageSize } from '../../lib/typst/pageContentArea'
 
 // -- Utils Imports --
-import { cardEntersBands, gridCellBoxes, loneEmptyParagraph, placeOfDrop, resolveCatalogDrop } from '../../lib/typst/catalogDropTarget'
+import { cardEntersBands, gridCellBoxes, isTopLevelCard, loneEmptyParagraph, placeOfDrop, resolveCatalogDrop } from '../../lib/typst/catalogDropTarget'
 import { insertionGaps, nearestInsertionGap } from '../../lib/typst/insertionGap'
 import { findMaster, walkDocument } from '../../lib/typst/model/nodeIndex'
 import { isInTemplate } from '../../lib/typst/model/repeatPlacement'
@@ -479,7 +479,7 @@ export function readTemplateDrop(
 ): CatalogDropTarget | null {
    const pageElement = pageElementAt(canvas, pointerX, pointerY)
    const master = findMaster(typstDocument, masterId)
-   if (pageElement === undefined || master === null || kind === 'page-break') return null
+   if (pageElement === undefined || master === null || isTopLevelCard(kind)) return null
    const { page, size, masterId: pageMasterId } = pageFacts(typstDocument, pageElement)
    const frame = pageFrameOf(canvas, page)
    if (frame === null || pageMasterId !== masterId) return null

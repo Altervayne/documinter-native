@@ -17,7 +17,7 @@ import { customStyleIdsIn, customStyleNamed, customStyleOf } from '../model/cust
 import { findMaster, findNode, masterRegionParent, walkNodes } from '../model/nodeIndex'
 import { addAsset, insertNodes, withPruned } from '../model/operations'
 import { anchorIndexIn, canAnchor } from '../model/placedAnchors'
-import { holdsTemplate } from '../model/repeatPlacement'
+import { holdsTemplate, isTopLevelOnly } from '../model/repeatPlacement'
 import { MAX_CUSTOM_STYLES } from '../model/styleFields'
 import { mapEveryNode, resolveParent } from '../model/treeUpdate'
 import { unknownFieldsIn } from './fields'
@@ -160,7 +160,7 @@ function landings(document: TypstDocument, nodes: readonly FlowNode[], place: In
             beside = indexAfter(document, place.nodeId, location.node.kind === 'placed' && !inItems && !allPlaced)
          }
          const found: { parent: ParentRef; index: number }[] = beside === null ? [] : [beside]
-         // A page break that a container refuses goes after the top-level node holding it.
+         // A page break or a table of contents that a container refuses goes after the top-level node holding it.
          const topLevel = location.ancestors.length === 0 || location.region !== 'flow' ? null : findNode(document, location.ancestors[0])
          if (topLevel !== null && topLevel.parent.kind === 'flow') found.push({ parent: { kind: 'flow' }, index: topLevel.index + 1 })
          return found
@@ -169,9 +169,9 @@ function landings(document: TypstDocument, nodes: readonly FlowNode[], place: In
 }
 
 /** The nodes a page background takes: placed items land as page items at the place's offsets, anything else is wrapped in
- *  one new page item. Null when it cannot be, a page break having no place in a page template. */
+ *  one new page item. Null when it cannot be, a page break and a table of contents having no place in a page template. */
 function asPageItems(nodes: readonly FlowNode[], place: Extract<InsertionPlace, { kind: 'pageItem' }>): FlowNode[] | null {
-   if (someNode(nodes, node => node.kind === 'break')) return null
+   if (someNode(nodes, isTopLevelOnly)) return null
    if (nodes.every((node): node is PlacedNode => node.kind === 'placed')) {
       return nodes.map(node => ({ ...node, align: 'top-left', dx: { ...place.dx }, dy: { ...place.dy }, lock: node.lock ?? 'position' }))
    }
@@ -279,17 +279,18 @@ export function pasteRefusal(document: TypstDocument, payload: VerifiedNodesPayl
    if (first === undefined) return 'other'
    const context = resolveParent(document, first.parent)
    if (context === null) return 'other'
-   if (context.region !== 'flow' && someNode(first.nodes, node => node.kind === 'break' || holdsTemplate(node))) return 'notInTemplates'
+   if (context.region !== 'flow' && someNode(first.nodes, node => isTopLevelOnly(node) || holdsTemplate(node))) return 'notInTemplates'
    if (context.region === 'flow' && hasPageNumber(first.nodes)) return 'onlyInTemplates'
    return nodesInsertRefusal(document, first.nodes, first.parent, first.index) ?? 'other'
 }
 
 /** The catalog kind a payload stands for, which decides where a page background puts it: a placed item, a page break,
- *  a Repeat, else a paragraph. */
+ *  a table of contents, a Repeat, else a paragraph. */
 export function representativeKind(payload: VerifiedNodesPayload | { nodes: readonly FlowNode[] }): CatalogBlockKind {
    const { nodes } = payload
    if (nodes.some(node => node.kind === 'placed')) return 'placed'
    if (nodes.some(node => node.kind === 'break')) return 'page-break'
+   if (nodes.some(node => node.kind === 'contents')) return 'contents'
    if (nodes.some(node => holdsTemplate(node))) return 'repeat'
    return 'paragraph'
 }

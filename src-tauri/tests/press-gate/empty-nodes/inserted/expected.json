@@ -57,26 +57,22 @@
   },
   {
     "id": "inserted-8",
-    "kind": "grid-row"
-  },
-  {
-    "id": "inserted-10",
-    "kind": "paragraph"
-  },
-  {
-    "id": "inserted-12",
-    "kind": "paragraph"
+    "kind": "contents"
   },
   {
     "id": "mark-8",
     "kind": "paragraph"
   },
   {
-    "id": "inserted-13",
-    "kind": "columns"
+    "id": "inserted-9",
+    "kind": "grid-row"
   },
   {
-    "id": "inserted-14",
+    "id": "inserted-11",
+    "kind": "paragraph"
+  },
+  {
+    "id": "inserted-13",
     "kind": "paragraph"
   },
   {
@@ -84,11 +80,11 @@
     "kind": "paragraph"
   },
   {
-    "id": "inserted-15",
-    "kind": "placed"
+    "id": "inserted-14",
+    "kind": "columns"
   },
   {
-    "id": "inserted-16",
+    "id": "inserted-15",
     "kind": "paragraph"
   },
   {
@@ -96,8 +92,12 @@
     "kind": "paragraph"
   },
   {
+    "id": "inserted-16",
+    "kind": "placed"
+  },
+  {
     "id": "inserted-17",
-    "kind": "divider"
+    "kind": "paragraph"
   },
   {
     "id": "mark-11",
@@ -105,7 +105,7 @@
   },
   {
     "id": "inserted-18",
-    "kind": "image"
+    "kind": "divider"
   },
   {
     "id": "mark-12",
@@ -121,7 +121,7 @@
   },
   {
     "id": "inserted-20",
-    "kind": "table"
+    "kind": "image"
   },
   {
     "id": "mark-14",
@@ -129,7 +129,7 @@
   },
   {
     "id": "inserted-21",
-    "kind": "graph"
+    "kind": "table"
   },
   {
     "id": "mark-15",
@@ -137,7 +137,7 @@
   },
   {
     "id": "inserted-22",
-    "kind": "diagram"
+    "kind": "graph"
   },
   {
     "id": "mark-16",
@@ -145,7 +145,7 @@
   },
   {
     "id": "inserted-23",
-    "kind": "math"
+    "kind": "diagram"
   },
   {
     "id": "mark-17",
@@ -153,7 +153,7 @@
   },
   {
     "id": "inserted-24",
-    "kind": "code"
+    "kind": "math"
   },
   {
     "id": "mark-18",
@@ -161,10 +161,18 @@
   },
   {
     "id": "inserted-25",
-    "kind": "raw"
+    "kind": "code"
   },
   {
     "id": "mark-19",
+    "kind": "paragraph"
+  },
+  {
+    "id": "inserted-26",
+    "kind": "raw"
+  },
+  {
+    "id": "mark-20",
     "kind": "paragraph"
   }
 ]

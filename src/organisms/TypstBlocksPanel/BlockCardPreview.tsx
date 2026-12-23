@@ -68,6 +68,14 @@ function PreviewContent({ kind }: { kind: CatalogCardKind }) {
                   : <span className="preview-checkbox" />}
             />
          )
+      case 'contents':
+         return (
+            <span className="preview-contents">
+               {[[44, 1], [30, 2], [52, 4], [26, 7]].map(([width, page]) => (
+                  <span key={page} className="preview-contents-row"><span style={{ width: `${width}%` }} /><i /><b>{page}</b></span>
+               ))}
+            </span>
+         )
       case 'grid-row':
          return (
             <span className="preview-split">

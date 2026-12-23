@@ -201,7 +201,7 @@ export function customCardId(styleId: string): CustomCardId {
 }
 
 /** The style a leaf or a title takes its look from. */
-function styleIdOf(type: LeafType | 'title'): 'body' | NamedStyleId {
+function styleIdOf(type: LeafType | 'title' | 'contents'): 'body' | NamedStyleId {
    if (type === 'title' || type === 'quote') return type
    return HEADING_STYLE_OF[type] ?? 'body'
 }
@@ -220,9 +220,10 @@ export function keptSpaceOf(styles: TypstStyles | undefined, type: LeafType | 't
 }
 
 /** A text block or a title as it prints, its own fields over its style's. The containers' rules and the data are not
- *  read: they can still print another color. A heading and a title stay ragged under a justified Body. */
+ *  read: they can still print another color. A heading, a title and a table of contents stay ragged under a
+ *  justified Body. */
 export function resolvedBlock(
-   { styles }: Pick<TypstDocument, 'styles'>, type: LeafType | 'title', own: OwnLook, colors: DocumintColors = resolveColors('light'),
+   { styles }: Pick<TypstDocument, 'styles'>, type: LeafType | 'title' | 'contents', own: OwnLook, colors: DocumintColors = resolveColors('light'),
 ): ResolvedBlock {
    const named = styleIdOf(type)
    const custom = type === 'p' ? customStyleOf(styles, own.styleId) : undefined
@@ -231,7 +232,7 @@ export function resolvedBlock(
    const look = custom !== undefined ? resolvedCustomLook({ styles }, custom.look, colors) : named === 'body' ? null : resolvedStyle({ styles }, named, colors)
    const source: StyleSource = styleId === 'body' ? 'body' : 'default'
    const isHeading = HEADING_STYLE_OF[type] !== undefined
-   const isJustified = body.justify.value && !isHeading && type !== 'title'
+   const isJustified = body.justify.value && !isHeading && type !== 'title' && type !== 'contents'
    return {
       styleId,
       color:        field(own.color, look?.color.value ?? body.color.value, source),

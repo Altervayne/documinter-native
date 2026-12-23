@@ -22,7 +22,7 @@ import type { CatalogCategory } from '../blockCatalog'
 /** A kind the catalog can insert. */
 export type CatalogBlockKind =
    | 'paragraph' | 'heading' | 'quote' | 'callout' | 'list' | 'checklist' | 'slot'
-   | 'grid-row' | 'columns' | 'repeat' | 'placed' | 'page-break' | 'divider' | 'page-number'
+   | 'grid-row' | 'columns' | 'repeat' | 'placed' | 'contents' | 'page-break' | 'divider' | 'page-number'
    | 'image' | 'figure' | 'table' | 'graph' | 'diagram'
    | 'math' | 'code' | 'raw'
    | ShapeCardKind
@@ -75,6 +75,7 @@ export const CATALOG_ENTRIES: readonly CatalogEntry[] = [
    { kind: 'list',       category: 'text',     density: 'focused' },
    { kind: 'checklist',  category: 'text',     density: 'focused' },
    { kind: 'slot',       category: 'text',     density: 'standard' },
+   { kind: 'contents',   category: 'layout',   density: 'standard' },
    { kind: 'grid-row',   category: 'layout',   density: 'standard' },
    { kind: 'columns',    category: 'layout',   density: 'standard' },
    // Focused density (Phase 5) offers it once the document has an Array field.
@@ -116,6 +117,7 @@ export function kindOfNode(node: FlowNode): TypstBlockKind {
       case 'repeat':     return 'repeat'
       case 'placed':     return node.shape === undefined ? 'placed' : node.shape.kind
       case 'break':      return 'page-break'
+      case 'contents':   return 'contents'
       case 'raw':        return 'raw'
       case 'pageNumber': return 'page-number'
       case 'title':      return 'title'
@@ -170,6 +172,7 @@ export function blockKindLabel(kind: TypstBlockKind, t: T): string {
       case 'callout':     return t.typstCatalogCallout
       case 'list':        return t.typstCatalogList
       case 'checklist':   return t.typstCatalogChecklist
+      case 'contents':    return t.typstCatalogContents
       case 'grid-row':    return t.typstCatalogGridRow
       case 'columns':     return t.typstCatalogColumns
       case 'placed':      return t.typstCatalogPlaced
@@ -231,6 +234,7 @@ export function catalogDescription(kind: CatalogCardKind, t: T): string {
       case 'callout':    return t.typstCatalogCalloutInfo
       case 'list':       return t.typstCatalogListInfo
       case 'checklist':  return t.typstCatalogChecklistInfo
+      case 'contents':   return t.typstCatalogContentsInfo
       case 'grid-row':   return t.typstCatalogGridRowInfo
       case 'columns':    return t.typstCatalogColumnsInfo
       case 'placed':     return t.typstCatalogPlacedInfo

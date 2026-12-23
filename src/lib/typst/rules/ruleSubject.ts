@@ -87,7 +87,7 @@ function scopeAt(array: string | null, numbered = true): RuleScope {
  *  node deleted, a chip edited away). A span, or a row with no binding yet, has no rules. */
 export function subjectSite(document: TypstDocument, subject: RuleSubject): RuleSite | null {
    const node = findNode(document, subjectNodeId(subject))?.node
-   if (node === undefined || node.kind === 'break' || node.kind === 'pageNumber') return null
+   if (node === undefined || node.kind === 'break' || node.kind === 'contents' || node.kind === 'pageNumber') return null
    const site = (target: RuleTarget, rules: TargetRules | undefined, scope: RuleScope, visibilityScope: RuleScope = scope): RuleSite => ({ target, rules: rules ?? {}, scope, visibilityScope })
    const enclosing = enclosingArray(document, node.id)
    if (subject.kind === 'span') {

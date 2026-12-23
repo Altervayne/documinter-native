@@ -7,8 +7,8 @@
  * The panel speaks for the selected node and, for a placed item holding one text block, for that block too: its text,
  * slot, layout and link show with the item's own placement and frame. A leaf edited in its window (a table, a list,
  * code, math, a graph, a diagram, a checklist, a divider) has no Content section, nor has text typed on the page in
- * content mode, but for a callout's color. Data never shows for a page break or a page number, and shows on any other
- * node holding a repeat or rules, even outside a data document. A Repeat has no text of its own: its Columns are its
+ * content mode, but for a callout's color. Data never shows for a page break, a table of contents or a page number, and
+ * shows on any other node holding a repeat or rules, even outside a data document. A Repeat has no text of its own: its Columns are its
  * copies per line and their gap, its Layout the space above and below the group. Outside template mode, page template
  * content shows only what filling it allows. A shape item holds nothing: no content, no slot, and its paint is not a
  * frame style but its Shape section, above Placement. A text block and the title have a Text section, their style and
@@ -36,7 +36,7 @@ import { isTypableNode } from './typableFields'
 
 // -- Type Imports --
 import type { CanvasMode } from './editPermissions'
-import type { BlockNode, FlowNode, NodeId, PlacedNode, SlotSetting, TitleNode, TypstDocument } from './model/types'
+import type { BlockNode, ContentsNode, FlowNode, NodeId, PlacedNode, SlotSetting, TitleNode, TypstDocument } from './model/types'
 import type { T } from '../i18n'
 
 // #########
@@ -154,20 +154,21 @@ export function filledContentOf(document: TypstDocument, nodeId: NodeId): Filled
 // # SECTIONS #
 // ############
 
-/** Whether the node holds a value the Data section shows: never on a page break or a page number; on any other
- *  node of a data document, or holding a repeat, rules or a property read from the data, stale ones included;
+/** Whether the node holds a value the Data section shows: never on a page break, a table of contents or
+ *  a page number; on any other node of a data document, or holding a repeat, rules or a property read from the data, stale ones included;
  *  always on a Repeat, whose array is chosen there. */
 export function showsDataSection(node: FlowNode, hasFields: boolean): boolean {
-   if (node.kind === 'break' || node.kind === 'pageNumber') return false
+   if (node.kind === 'break' || node.kind === 'contents' || node.kind === 'pageNumber') return false
    return hasFields || hasRepeat(node, panelLeafOf(node)) || holdsRules(node) || readsFromData(node)
 }
 
 /** Whether the Content section has something for the node: a text block's text where it is not typed on the page, a
  *  callout's color, a title where it is not typed on the page, an image's picture, an image's and a table's
- *  caption, a page number's style. Any other leaf edited in its window has none. */
+ *  caption, a page number's style, a table of contents' title and levels. Any other leaf edited in its window has
+ *  none. */
 function hasContent(document: TypstDocument, node: FlowNode, leaf: BlockNode | null, mode: CanvasMode): boolean {
    if (node.kind === 'title') return !isTypableNode(document, node.id, mode)
-   if (node.kind === 'pageNumber') return true
+   if (node.kind === 'pageNumber' || node.kind === 'contents') return true
    if (leaf !== null) return leaf.type === 'image' || leaf.type === 'table' || leaf.type === 'callout' || (isSlotEligible(leaf) && !isTypableNode(document, leaf.id, mode))
    const item = placedItemOf(document, node)
    return item !== null && isImageFrame(item)
@@ -186,9 +187,9 @@ function rowsLinesChanged(leaf: BlockNode): boolean {
    return leaf.headerRow === false || leaf.headerRepeat === false || leaf.lines !== undefined
 }
 
-function layoutChanged(node: BlockNode | TitleNode): boolean {
+function layoutChanged(node: BlockNode | TitleNode | ContentsNode): boolean {
    return node.blockWidth !== undefined || node.align !== undefined || node.spaceAbovePt !== undefined
-      || node.spaceBelowPt !== undefined || node.keepWithNext === true || node.keepTogether === true
+      || node.spaceBelowPt !== undefined || (node.kind !== 'contents' && (node.keepWithNext === true || node.keepTogether === true))
       || (node.kind === 'block' && node.imageHeight !== undefined)
 }
 
@@ -255,7 +256,7 @@ export function blockPanelSections(document: TypstDocument, nodeId: NodeId, cont
       if (hidden === null || !hidden.has(id)) sections.push({ id, used, changed })
    }
 
-   if (hasContent(document, node, leaf, context.mode)) add('content', false)
+   if (hasContent(document, node, leaf, context.mode)) add('content', node.kind === 'contents' && (node.title !== undefined || node.levels !== undefined))
    // Inside a repeat's template no slot can be made: the section stays only to take an existing one off.
    if (leaf !== null && isSlotEligible(leaf) && (leaf.slot !== undefined || canBeSlot(document, leaf.id))) {
       add('slot', leaf.slot?.overflow !== undefined, leaf.slot !== undefined)
@@ -266,7 +267,7 @@ export function blockPanelSections(document: TypstDocument, nodeId: NodeId, cont
    if (textSubject !== null) add('text', textSubject.color !== undefined || textSubject.from?.color !== undefined)
    if (leaf?.type === 'hr') add('divider', isDividerChanged(leaf.divider))
    if (leaf !== null && imageFrame === null) add('layout', layoutChanged(leaf))
-   if (node.kind === 'title') add('layout', layoutChanged(node))
+   if (node.kind === 'title' || node.kind === 'contents') add('layout', layoutChanged(node))
    if (node.kind === 'repeat') add('layout', node.spaceAbovePt !== undefined || node.spaceBelowPt !== undefined)
    if (item?.shape !== undefined) add('shape', false)
    if (item !== null) add('placement', item.layer !== undefined)

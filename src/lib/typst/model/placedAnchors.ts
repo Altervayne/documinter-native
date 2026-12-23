@@ -55,6 +55,7 @@ export function anchoredIndicesIn(list: readonly FlowNode[], index: number): num
 
 /** The side a node sits on in its container: its own alignment, an image centered by default. */
 export function sideOfNode(node: FlowNode): HorizontalSide {
+   if (node.kind === 'contents') return node.align ?? 'left'
    if (node.kind !== 'block') return 'left'
    return sideOfAlign(node.align) ?? (node.type === 'image' ? 'center' : 'left')
 }

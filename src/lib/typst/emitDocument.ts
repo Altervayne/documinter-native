@@ -34,7 +34,7 @@ import { DATA_FILE, PRESS_FILE, PRESS_IMPORT, pressEmission, pressLocale, pressP
 import { rawScopeBinding } from './rawPressScope'
 import { imageFilesBinding } from './sampleImageEmit'
 import { documentAccent } from './styles/accent'
-import { documentPreamble, flowStyleKey } from './styles/emitStyles'
+import { contentsBinding, documentPreamble, flowStyleKey } from './styles/emitStyles'
 import { paragraphStyleBinding, paragraphStyleNames } from './styles/paragraphStyles'
 import { TEMPLATE_FILE, TEMPLATE_IMPORT, templateModuleLines, type TemplateUses } from './templateModule'
 
@@ -132,7 +132,12 @@ function templateUses(
       flowItems,
       tableLines: hasTable ? { text: document.styles.text?.color ?? colors.text, pageFill: colors.pageFill } : null,
       paragraphStyles,
+      contentsList: holdsContents(document) ? contentsBinding(document.styles, colors) : null,
    }
+}
+
+function holdsContents(document: TypstDocument): boolean {
+   return document.flow.some(node => node.kind === 'contents')
 }
 
 /** Whether the main flow holds a flow item that leaves a marker, in the document or in a last good version
@@ -294,6 +299,7 @@ export function emitTypstDocumentWithFlow(
       missingImage:   envelope.missingImage ?? DEFAULT_MISSING_IMAGE,
       writePageSetup: (target, master) => writePageSetup(target, master, context),
       pageFlowItems:  flowItems,
+      listsHeadings:  holdsContents(document),
    }
    let hasCaption = leaves.some(printsCaption)
    walkNodes(lastGoodNodes(options.quarantine), { kind: 'flow' }, [], 'flow', ({ node }) => { hasCaption ||= printsCaption(node) })

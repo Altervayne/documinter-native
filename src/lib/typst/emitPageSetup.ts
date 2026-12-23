@@ -22,6 +22,7 @@ import { BODY_TEXT_SIZE_PT, pageGeometryArguments } from './documintStyle'
 import { typstStringLiteral } from './inlineTypst'
 import { customStyleIdsIn } from './model/customStyles'
 import { walkNodes } from './model/nodeIndex'
+import { isHeading } from './model/placedAnchors'
 import { pathSegmentOf, usesShrinkFit, writeFlowSequence } from './emitNode'
 import { PRESS_IMPORT } from './pressEmit'
 import { namesLineColor } from './tableLinesEmit'
@@ -164,6 +165,15 @@ function fixedStatement(code: string): RegionStatement {
    return { write: writer => writer.syntax(code), needsContext: false }
 }
 
+// A heading of a page template prints on every page, so a table of contents leaves it out; its PDF bookmarks stay.
+const UNLISTED_HEADINGS = 'set heading(outlined: false, bookmarked: true)'
+
+function holdsHeading(nodes: readonly FlowNode[]): boolean {
+   let found = false
+   walkNodes(nodes, { kind: 'flow' }, [], 'flow', ({ node }) => { if (isHeading(node)) found = true })
+   return found
+}
+
 /** One region argument of the page rule, or nothing when the region prints nothing: `opening` then the master's
  *  lists then `closing`. A single statement stands alone, several join in one code block; the region is a
  *  `context` closure when a statement reads its page. */
@@ -181,7 +191,9 @@ function writeRegion(
    )
    const every = statement('every', lists.every)
    const scoped = scopedStatement(statement('first', lists.first), statement('following', lists.following))
+   const isListed = context.listsHeadings === true && holdsHeading([...lists.every ?? [], ...lists.first ?? [], ...lists.following ?? []])
    const statements: RegionStatement[] = [
+      ...(isListed ? [fixedStatement(UNLISTED_HEADINGS)] : []),
       ...(opening === null ? [] : [fixedStatement(opening)]),
       ...(every === null ? [] : [every]),
       ...(scoped === null ? [] : [scoped]),

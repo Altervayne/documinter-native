@@ -7,7 +7,7 @@
 
 // -- Utils Imports --
 import { collectSubtreeIds, findMaster, findNode, hasBody, isIdInUse, mapMasterLists, masterList, walkNodes, withMasterList } from './nodeIndex'
-import { repeatsFitList } from './repeatPlacement'
+import { isTopLevelOnly, repeatsFitList } from './repeatPlacement'
 
 // -- Type Imports --
 import type { FlowNode, NodeId, ParentRef, PlacedNode, RegionKind, TypstDocument } from './types'
@@ -191,8 +191,8 @@ export function nodesFitParent(document: TypstDocument, nodes: readonly FlowNode
    let fits = true
    walkNodes(nodes, context.parent, context.ancestors, context.region, location => {
       const { node } = location
+      if (isTopLevelOnly(node) && location.parent.kind !== 'flow') fits = false
       if (node.kind === 'break') {
-         if (location.parent.kind !== 'flow') fits = false
          if (node.master !== undefined && findMaster(document, node.master) === null) fits = false
       }
       if (node.kind === 'pageNumber' && context.region === 'flow') fits = false

@@ -223,7 +223,7 @@ function mapGridRepeat(node: GridNode, mapPath: PathMap): GridNode {
 }
 
 function mapNodeRules(node: FlowNode, mapPath: PathMap): FlowNode {
-   if (node.kind === 'break' || node.kind === 'pageNumber' || node.rules === undefined) return node
+   if (node.kind === 'break' || node.kind === 'contents' || node.kind === 'pageNumber' || node.rules === undefined) return node
    const rules = mapTargetRules(node.rules, mapPath)
    return rules === node.rules ? node : { ...node, rules }
 }

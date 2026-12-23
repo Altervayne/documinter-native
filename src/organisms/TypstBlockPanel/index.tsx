@@ -70,7 +70,7 @@ import { DividerFields } from './DividerFields'
 
 function sectionTitle(id: BlockPanelSectionId, node: FlowNode, t: T): string {
    switch (id) {
-      case 'content':     return t.typstSectionContent
+      case 'content':     return node.kind === 'contents' ? t.typstCatalogContents : t.typstSectionContent
       case 'slot':        return t.typstSlotSection
       case 'columns':     return t.typstSectionColumns
       case 'rowsLines':   return t.typstSectionRowsLines
@@ -214,7 +214,7 @@ export function TypstBlockPanel() {
             return leaf === null ? null : <DividerFields node={leaf} />
          case 'layout': {
             if (node.kind === 'repeat') return <RepeatLayoutFields repeat={node} />
-            const subject = node.kind === 'title' ? node : leaf
+            const subject = node.kind === 'title' || node.kind === 'contents' ? node : leaf
             return subject === null ? null : <LayoutFields node={subject} />
          }
          case 'shape':

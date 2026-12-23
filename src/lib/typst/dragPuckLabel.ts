@@ -39,7 +39,7 @@ const PREVIEW_LENGTH = 28
 const PREVIEW_WORD_CUT_MIN = 16
 
 // Kinds whose pill shows the kind alone: nothing else tells two of them apart.
-const KIND_ONLY: ReadonlySet<TypstBlockKind> = new Set(['page-break', 'divider', 'page-number'])
+const KIND_ONLY: ReadonlySet<TypstBlockKind> = new Set(['contents', 'page-break', 'divider', 'page-number'])
 
 // ###########
 // # HELPERS #

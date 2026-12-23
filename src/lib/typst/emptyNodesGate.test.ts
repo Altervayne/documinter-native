@@ -122,7 +122,8 @@ function insertedDocument(): TypstDocument {
 
 function clearedNodes(): FlowNode[] {
    const newId = idCounter('cleared-')
-   const inserted = INSERTED_KINDS.map(kind => cleared(newCatalogNode(kind, t, newId)))
+   // A table of contents holds nothing of its own, and is as tall as the headings the twin fills.
+   const inserted = INSERTED_KINDS.filter(kind => kind !== 'contents').map(kind => cleared(newCatalogNode(kind, t, newId)))
    const emptyParagraph = (): BlockNode => leaf(newId(), 'p', { richText: [] })
    const zero = { unit: 'mm', value: 0 } as const
    return [
