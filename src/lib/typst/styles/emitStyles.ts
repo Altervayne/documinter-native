@@ -180,6 +180,25 @@ function quoteRules(styles: TypstStyles, colors: DocumintColors): string[] {
    ]
 }
 
+// ###########
+// # CAPTION #
+// ###########
+
+/** The caption look on the stock figure, which centers it. A table in a figure breaks across pages, which stock Typst
+ *  does not let it. Typst's French shortens the word for an image and puts a period and a dash after the number, so
+ *  both are written out. */
+function captionRules(styles: TypstStyles, colors: DocumintColors): string[] {
+   const look = resolvedStyle({ styles }, 'caption', colors)
+   const isFrench = /^fr\b/i.test(styles.text?.lang ?? '')
+   return [
+      `#show figure.caption: set text(${setTextArguments(look, { size: '0.85em', fill: styleColorSource(look.color.value) }).join(', ')})`,
+      ...(styles.text?.justify === true ? ['#show figure.caption: set par(justify: false)'] : []),
+      ...(look.spaceAbovePt.source === 'set' ? [`#set figure(gap: ${look.spaceAbovePt.value}pt)`] : []),
+      ...(isFrench ? ['#show figure.where(kind: image): set figure(supplement: "Figure")', '#set figure.caption(separator: "\\u{a0}: ")'] : []),
+      '#show figure.where(kind: table): set block(breakable: true)',
+   ]
+}
+
 // #########
 // # TITLE #
 // #########
@@ -233,12 +252,13 @@ export interface PreambleOptions {
    styles:   TypstStyles
    colors:   DocumintColors
    hasQuote: boolean
+   hasCaption: boolean
 }
 
 /** The preamble lines before the page setup, after the template module that binds the accent: body text and
- *  paragraphs, document title, heading numbering and identity, the quote look when the document holds a quote, links
- *  in the accent, and code in the mono family. */
-export function documentPreamble({ title, styles, colors, hasQuote }: PreambleOptions): string[] {
+ *  paragraphs, document title, heading numbering and identity, the quote and the caption look when the document
+ *  holds one, links in the accent, and code in the mono family. */
+export function documentPreamble({ title, styles, colors, hasQuote, hasCaption }: PreambleOptions): string[] {
    return [
       textRule(styles, colors),
       ...paragraphRules(styles),
@@ -246,6 +266,7 @@ export function documentPreamble({ title, styles, colors, hasQuote }: PreambleOp
       ...numberingRules(styles),
       ...headingRules(styles, colors),
       ...(hasQuote ? quoteRules(styles, colors) : []),
+      ...(hasCaption ? captionRules(styles, colors) : []),
       '#show link: set text(fill: accent)',
       `#show raw: set text(font: ${typstStringLiteral(MONO_FONT)})`,
    ]
@@ -260,7 +281,8 @@ export function styleRuleSource(styles: TypstStyles, styleId: 'body' | NamedStyl
          const { open, close } = titleWrapper(styles, colors, '')
          return `${open}...${close}`
       }
-      case 'quote': return quoteRules(styles, colors).join('\n')
+      case 'quote':   return quoteRules(styles, colors).join('\n')
+      case 'caption': return captionRules(styles, colors).join('\n')
       default: {
          const level = HEADINGS.find(([headingId]) => headingId === styleId)?.[1] ?? 1
          return headingRulesOf(styles, styleId, level, colors).join('\n')
@@ -274,7 +296,7 @@ export function styleRuleSource(styles: TypstStyles, styleId: 'body' | NamedStyl
 export function flowStyleKey(styles: TypstStyles, colors: DocumintColors, functions: ReadonlyMap<string, string>): string {
    const spaces = ['h2', 'h3', 'h4', 'quote', 'p'] as const
    return JSON.stringify([
-      titleWrapper(styles, colors, '').open, styles.text?.justify === true,
+      titleWrapper(styles, colors, '').open, styles.text?.justify === true, styles.captionNumbers, styles.named?.caption?.spaceBelowPt,
       ...spaces.map(type => [styleSpaceOf(styles, type), keptSpaceOf(styles, type)]),
       ...(styles.custom ?? []).map(({ id, look }) => [id, functions.get(id), look.spaceAbovePt, look.spaceBelowPt]),
    ])

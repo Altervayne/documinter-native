@@ -121,6 +121,10 @@ mod typst_page_template_colors_tests;
 #[cfg(test)]
 mod typst_dividers_tests;
 
+// Captions of images and tables: long tables breaking under one, every container, each field of the caption style.
+#[cfg(test)]
+mod typst_captions_tests;
+
 // Shape items on a page template: native shapes at their frames, their stroke parts and opacity, their paint order.
 #[cfg(test)]
 mod typst_shapes_tests;

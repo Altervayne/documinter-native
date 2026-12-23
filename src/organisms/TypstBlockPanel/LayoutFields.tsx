@@ -78,7 +78,7 @@ export function LayoutFields({ node }: { node: BlockNode | TitleNode }) {
       else operations.patchLeaf(change, property)
    }
    const resolved = resolvedBlock(editing.document, type, node)
-   const unset = resolvedBlock(editing.document, type, { styleId: leaf?.styleId })
+   const unset = resolvedBlock(editing.document, type, { styleId: leaf?.styleId, caption: leaf?.caption })
    const cellHome = leaf !== null && isSlotEligible(leaf) ? cellOfNode(editing.document, leaf.id) : null
    const frameAround = leaf !== null && isSlotEligible(leaf) ? aligningFrameOf(editing.document, leaf.id) : null
    const alignCell = cellHome !== null && (cellHome.cell.align !== undefined || frameAround === null) ? cellHome : null

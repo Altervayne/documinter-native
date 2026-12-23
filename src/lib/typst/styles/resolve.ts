@@ -9,6 +9,7 @@
 
 // -- Utils Imports --
 import { BODY_TEXT_SIZE_PT, resolveColors, type DocumintColors } from '../documintStyle'
+import { captionTextOf } from '../captionEmit'
 import { customStyleOf } from '../model/customStyles'
 import { FONT_FACES, lineSpacingMultiple, nearestWeight, type StyleFont, type StyleWeight } from './fontFaces'
 
@@ -68,7 +69,7 @@ export interface ResolvedBlock {
 }
 
 /** The fields of a leaf or a title its own look is read from. */
-export type OwnLook = Pick<TitleNode, 'color' | 'align' | 'spaceAbovePt' | 'spaceBelowPt' | 'keepWithNext' | 'keepTogether'> & Pick<LeafBlock, 'styleId'>
+export type OwnLook = Pick<TitleNode, 'color' | 'align' | 'spaceAbovePt' | 'spaceBelowPt' | 'keepWithNext' | 'keepTogether'> & Pick<LeafBlock, 'styleId' | 'caption'>
 
 /** A named style's look in one base: lengths in em of Body's size, an absent field following Body. */
 interface BaseLook {
@@ -99,7 +100,7 @@ const HEADING_STYLE_OF: Readonly<Record<string, HeadingStyleId>> = { h2: 'h1', h
 /** A custom style's: nothing of its own, all of it Body's. */
 const PARAGRAPH_LOOK: BaseLook = { size: 1 }
 
-const PLAIN_LOOKS: Record<NamedStyleId, BaseLook> = {
+const PLAIN_LOOKS: Record<Exclude<NamedStyleId, 'caption'>, BaseLook> = {
    title: { size: 1.6, weight: 'bold', below: 0.8 },
    h1:    { size: 1.4, weight: 'bold', above: 1.8, below: 0.75 },
    h2:    { size: 1.2, weight: 'bold', above: 1.44, below: 0.75 },
@@ -107,7 +108,12 @@ const PLAIN_LOOKS: Record<NamedStyleId, BaseLook> = {
    quote: { size: 1, italic: true, above: 2.4, below: 1.8 },
 }
 
-function documintLooks(colors: DocumintColors): Record<NamedStyleId, BaseLook> {
+/** In both bases: the gap is stock Typst's. */
+function captionLook(colors: DocumintColors): BaseLook {
+   return { size: 0.85, color: colors.textMuted, above: 0.65 }
+}
+
+function documintLooks(colors: DocumintColors): Record<Exclude<NamedStyleId, 'caption'>, BaseLook> {
    return {
       title: { size: 1.9, weight: 'bold', color: colors.heading, below: 0.6 },
       h1:    { size: 1.68, weight: 'semibold', color: colors.heading, above: 2.24, below: 1.4, lineBelow: true, sideBar: true },
@@ -173,7 +179,7 @@ export function resolvedBody({ styles }: Pick<TypstDocument, 'styles'>, colors: 
 /** A named style as it prints: a weight or an italic its face lacks is the nearest one it has. */
 export function resolvedStyle({ styles }: Pick<TypstDocument, 'styles'>, styleId: NamedStyleId, colors: DocumintColors = resolveColors('light')): ResolvedLook {
    const body = resolvedBody({ styles }, colors)
-   const base = styles.base === 'documint' ? documintLooks(colors)[styleId] : PLAIN_LOOKS[styleId]
+   const base = styleId === 'caption' ? captionLook(colors) : (styles.base === 'documint' ? documintLooks(colors) : PLAIN_LOOKS)[styleId]
    return resolvedLook(styles.named?.[styleId] ?? {}, base, body)
 }
 
@@ -231,7 +237,7 @@ export function resolvedBlock(
       color:        field(own.color, look?.color.value ?? body.color.value, source),
       align:        field<LeafAlign>(own.align, isJustified ? 'justify' : 'left', isJustified ? 'body' : 'default'),
       spaceAbovePt: field(own.spaceAbovePt, look?.spaceAbovePt.value ?? body.paragraphSpacingPt.value, source),
-      spaceBelowPt: field(own.spaceBelowPt, look?.spaceBelowPt.value ?? body.paragraphSpacingPt.value, source),
+      spaceBelowPt: field(own.spaceBelowPt, (captionTextOf(own) === null ? look : resolvedStyle({ styles }, 'caption', colors))?.spaceBelowPt.value ?? body.paragraphSpacingPt.value, source),
       keepWithNext: field<boolean>(own.keepWithNext, isHeading, 'default'),
       keepTogether: field<boolean>(own.keepTogether, false, 'default'),
    }

@@ -23,6 +23,9 @@ export const TYPST_ACCENT_UNDO_KIND = 'typst-style:accent'
 /** Choosing which headings are numbered. */
 export const TYPST_HEADING_NUMBERING_UNDO_KIND = 'typst-style:numbering'
 
+/** Turning the numbers of the captions on or off. */
+export const TYPST_CAPTION_NUMBERS_UNDO_KIND = 'typst-style:caption-numbers'
+
 /** Making, renaming or deleting a custom style, or putting a paragraph in one: never coalesced. */
 export const TYPST_CUSTOM_STYLES_UNDO_KIND = 'typst-custom-styles'
 

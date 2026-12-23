@@ -10,8 +10,8 @@ import { resolveColors } from '../../lib/typst/documintStyle'
 import { TYPST_DOCUMENT_LOOK } from '../../lib/typst/emitDocument'
 import { customStyleUses } from '../../lib/typst/model/customStyles'
 import { namedStyleFields, TEXT_LOOK_FIELDS } from '../../lib/typst/model/styleFields'
-import { setHeadingNumbering } from '../../lib/typst/model/styleOperations'
-import { TYPST_HEADING_NUMBERING_UNDO_KIND } from '../../lib/typst/model/undoKinds'
+import { setCaptionNumbers, setHeadingNumbering } from '../../lib/typst/model/styleOperations'
+import { TYPST_CAPTION_NUMBERS_UNDO_KIND, TYPST_HEADING_NUMBERING_UNDO_KIND } from '../../lib/typst/model/undoKinds'
 import { styleRuleSource } from '../../lib/typst/styles/emitStyles'
 import { paragraphStyleSource } from '../../lib/typst/styles/paragraphStyles'
 import { customStyleIdOf, isCustomCard, type CustomCardId } from '../../lib/typst/styles/resolve'
@@ -94,6 +94,32 @@ function BodyFields() {
 // # NAMED STYLES #
 // ################
 
+/** The one switch of every caption's number: off is what a document stores. */
+function CaptionNumbersField() {
+   const { t } = useLang()
+   const styles = useTypstStyles()
+   const { commit } = useTypstEditingActions()
+   const write = (isNumbered: boolean): void => {
+      commit(TYPST_CAPTION_NUMBERS_UNDO_KIND, document => setCaptionNumbers(document, isNumbered ? undefined : false), { coalesce: false })
+   }
+   const isOff = styles.captionNumbers === false
+   return (
+      <div className="flex flex-col gap-1">
+         <StyleCheckField
+            label={t.typstStyleCaptionNumbers}
+            field={{
+               name:    'captionNumbers',
+               shown:   { value: !isOff, source: isOff ? 'set' : 'default' },
+               follows: { value: true, source: 'default' },
+               set:     write,
+               reset:   () => write(true),
+            }}
+         />
+         <span className="text-[11px] leading-[15px] text-muted">{t.typstStyleCaptionNumbersHelp}</span>
+      </div>
+   )
+}
+
 function NamedFields({ styleId }: { styleId: NamedStyleId | CustomCardId }) {
    const { t } = useLang()
    const styles = useTypstStyles()
@@ -123,6 +149,7 @@ function NamedFields({ styleId }: { styleId: NamedStyleId | CustomCardId }) {
                      {printed.includes('capitals') && <StyleCheckField label={t.typstStyleCapitals} field={namedField(styles, commit, styleId, 'capitals')} />}
                   </div>
                )}
+               {styleId === 'caption' && <CaptionNumbersField />}
             </>
          )}
       </>

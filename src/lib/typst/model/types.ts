@@ -363,7 +363,7 @@ export interface BodyLook {
 export type HeadingStyleId = 'h1' | 'h2' | 'h3'
 
 /** The looks of the named styles; h1 to h3 are the heading levels, the leaf types h2 to h4. */
-export type NamedLooks = { title?: TextLook; quote?: TextLook } & Partial<Record<HeadingStyleId, HeadingLook>>
+export type NamedLooks = { title?: TextLook; quote?: TextLook; caption?: TextLook } & Partial<Record<HeadingStyleId, HeadingLook>>
 
 export type NamedStyleId = keyof NamedLooks
 
@@ -390,6 +390,8 @@ export interface TypstStyles {
    /** 'documint-sections' numbers level-1 headings only ("1. Title"), the Documint section numbering; 'all' numbers
     *  every level ("1", "1.1", "1.1.1"). */
    headingNumbering?: 'none' | 'documint-sections' | 'all'
+   /** Turns off the numbers of the captions of images and tables, which are on. */
+   captionNumbers?:   false
 }
 
 // ==== Page masters ====

@@ -1,8 +1,10 @@
 import { describe, it, expect } from 'vitest'
 
-import { bandFitOf, blankHeightIn, figureSizingIn, nestedBandFit, svgAspect } from './bandFit'
+import { bandFitOf, blankHeightIn, captionedBandFit, figureSizingIn, nestedBandFit, svgAspect } from './bandFit'
 import { testMaster } from './emitTestDocuments'
+import { resolveColors } from './documintStyle'
 import { PT_PER_MM } from './pageContentArea'
+import { resolvedStyle } from './styles/resolve'
 
 // A 20 mm top margin leaves a header 14 mm (39.69 pt) tall across 170 mm (481.89 pt).
 const HEADER = bandFitOf(testMaster(), 'header', 11)
@@ -40,6 +42,12 @@ describe('a figure in a band', () => {
    it('holds a display height of its own to the room, even inside a container of the band', () => {
       expect(figureSizingIn(nestedBandFit(HEADER), { align: 'center', heightPt: 120 }, null)).toEqual({ align: 'center', heightPt: 39.68 })
       expect(figureSizingIn(nestedBandFit(HEADER), { align: 'center', heightPt: 20 }, null)).toEqual({ align: 'center', heightPt: 20 })
+   })
+
+   it('leaves its caption one line and the gap above it', () => {
+      const look = resolvedStyle({ styles: { base: 'plain', named: { caption: { sizePt: 9, spaceAbovePt: 6 } } } }, 'caption', resolveColors(undefined))
+      expect(captionedBandFit(HEADER, look).heightPt).toBeCloseTo(HEADER.heightPt - 15)
+      expect(captionedBandFit({ ...HEADER, heightPt: 10 }, look).heightPt).toBeGreaterThan(0)
    })
 
    it('leaves a percentage width alone inside a container, where the width it counts from is not known', () => {

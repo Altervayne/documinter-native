@@ -25,6 +25,7 @@ import type { GraphTableCatalog } from '../graphTableData'
 import type { LeafField } from './sourceMap'
 import type { BlankMarker, LeafRun, SourceWriter } from './sourceWriter'
 import type { DocumintColors } from './documintStyle'
+import type { FigureCaption } from './captionEmit'
 import type { ChipResolver, RunRuleResolver } from './inlineTypst'
 import type { LeafBindings } from './model/leafBlock'
 import { JUSTIFIABLE_LEAF_TYPES } from './model/leafBlock'
@@ -44,7 +45,8 @@ import { renderImageMarkupToSvg } from '../imageMarkup'
 import { imageBlockToMarkupSpec } from '../imageMarkupBlock'
 import { resolveGraphSpec } from '../graphTableData'
 import { CODE_LANG_TO_TYPST } from './typstLang'
-import { blankHeightIn, figureSizingIn, svgAspect } from './bandFit'
+import { blankHeightIn, captionedBandFit, figureSizingIn, svgAspect } from './bandFit'
+import { captionedImage, captionedTable, captionTextOf, pictureSizing } from './captionEmit'
 import { inlineLeafRuns, typstStringLiteral } from './inlineTypst'
 import { FALLBACK_IMAGE_SIZE, imageDataUrlDimensions } from './imageDimensions'
 import { svgDrawingText } from '../imageData'
@@ -57,7 +59,7 @@ import { isBlankText, isEmptyLeaf } from './emptyNodes'
 import { dataColorOpening, repeatLoopHead, repeatScope, testScope, treeCopyLabel, treeLoopOf, treeOpenKey } from './pressEmit'
 import { fillSpread, frameOpening, hideOpening, looksOpening, shownTest } from './ruleEmit'
 import { dividerSource } from './styles/divider'
-import { keptSpaceOf, styleSpaceOf } from './styles/resolve'
+import { keptSpaceOf, resolvedStyle, styleSpaceOf } from './styles/resolve'
 import { tableLinesForm } from './tableLinesEmit'
 
 // #############
@@ -236,6 +238,8 @@ export interface BlockEmitContext {
    styles?:       TypstStyles
    /** The function each custom paragraph style is written as, by style id. */
    paragraphStyles?: ReadonlyMap<string, string>
+   /** Inside what the page template prints on every page: a caption there takes no number. */
+   repeatsOnPages?: boolean
 }
 
 /** Sizing and placement for an embedded image: each size given is written, then the fit; `align` wraps the image
@@ -447,6 +451,13 @@ export function plainImageToSvg(dataUrl: string, dimensions: { width: number; he
    const width  = dimensions?.width  ?? FALLBACK_IMAGE_SIZE.width
    const height = dimensions?.height ?? FALLBACK_IMAGE_SIZE.height
    return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${width} ${height}"><image href="${dataUrl}" x="0" y="0" width="${width}" height="${height}" preserveAspectRatio="none"/></svg>`
+}
+
+/** The caption an image or a table prints, null for none. */
+function figureCaption(block: Block, context: BlockEmitContext): FigureCaption | null {
+   const text = captionTextOf(block)
+   if (text === null) return null
+   return { text, isNumbered: context.repeatsOnPages !== true && context.styles?.captionNumbers !== false, looks: context.looks ?? [] }
 }
 
 /** A visible placeholder for a block Typst cannot render: a line comment saying what it stands for, then a boxed
@@ -725,6 +736,18 @@ interface TableRange {
    opening:  { open: string; close: string; anyPrinted?: string } | null
 }
 
+function tableColumns(block: Block): number {
+   const headers = block.richHeaders ?? []
+   return headers.length > 0 ? headers.length : (block.richRows ?? []).reduce((max, row) => Math.max(max, row.length), 0)
+}
+
+function tableTracks(block: Block, context: BlockEmitContext, bindings: LeafBindings): TrackSize[] {
+   return Array.from({ length: tableColumns(block) }, (_, column): TrackSize => {
+      const track = bindings.columnWidths?.[column] ?? EQUAL_SHARE
+      return context.fitsContent === true && track.kind === 'fr' ? FIT_CONTENT : track
+   })
+}
+
 /** A table: its column widths (equal shares by default, so it fills the width the block width wrapper gives
  *  it), its column alignment, its lines (tableLinesEmit.ts, their color read from the data when bound), its header
  *  (repeated on every page unless it is set to the first; none while it is turned off, its cells still giving the
@@ -742,15 +765,12 @@ interface TableRange {
 function writeTable(writer: SourceWriter, block: Block, context: BlockEmitContext, bindings: LeafBindings): void {
    const headers = block.richHeaders ?? []
    const rows    = block.richRows ?? []
-   const columnCount = headers.length > 0 ? headers.length : rows.reduce((max, row) => Math.max(max, row.length), 0)
+   const columnCount = tableColumns(block)
    if (columnCount === 0) return
    const press = context.press
    const keepColumn = press !== undefined && (bindings.rowBindings ?? []).some(keepsTreeRuns)
    const lead = keepColumn ? 1 : 0
-   const tracks = Array.from({ length: columnCount }, (_, column): TrackSize => {
-      const track = bindings.columnWidths?.[column] ?? EQUAL_SHARE
-      return context.fitsContent === true && track.kind === 'fr' ? FIT_CONTENT : track
-   })
+   const tracks = tableTracks(block, context, bindings)
    const hasHeader = headers.length > 0 && bindings.headerRow !== false
    const lines = tableLinesForm(bindings.lines, bindings.lineEdges, columnCount, hasHeader, context.lineProbes === true, linePaint(bindings, block.id, context), lead)
    const writeLines = (written: readonly string[], separator: string, after = ''): void => {
@@ -961,9 +981,16 @@ function writeCore(writer: SourceWriter, block: Block, context: BlockEmitContext
          return
       }
 
-      case 'table':
-         writeTable(writer, block, context, bindings)
+      case 'table': {
+         const caption = figureCaption(block, context)
+         if (caption === null) {
+            writeTable(writer, block, context, bindings)
+            return
+         }
+         const { open, close } = captionedTable(caption, tableTracks(block, context, bindings).some(track => track.kind === 'fr'))
+         writer.wrapped(open, close, table => writeTable(table, block, context, bindings))
          return
+      }
 
       case 'hr':
          writer.syntax(dividerSource(bindings.divider, context.colors))
@@ -1047,10 +1074,12 @@ function frameFillSizing(frame: ImageFrameContext | undefined, fit: ImageFit | u
 
 /** The image an image leaf stores, as a call (no `#`, no alignment) with its sizing: a marked-up image's SVG, or its
  *  file by the compiler's path, else embedded (an SVG drawing as its own text, a raster wrapped in an SVG); null for a
- *  leaf with no file. The sizing is the frame's when the image fills one, else its own, held to the room of a band. */
-function storedImage(block: Block, context: BlockEmitContext, fit: ImageFit | undefined): { call: string | null; sizing: TypstImageOptions } {
+ *  leaf with no file. The sizing is the frame's when the image fills one, else its own, held to the room of a band;
+ *  a captioned image's call fills the block it is given. */
+function storedImage(block: Block, context: BlockEmitContext, fit: ImageFit | undefined, isCaptioned: boolean): { call: string | null; sizing: TypstImageOptions } {
    const align = block.align ?? 'center'
    const filling = frameFillSizing(context.imageFrame, fit)
+   const callSizing = (sizing: TypstImageOptions): TypstImageOptions => (isCaptioned ? pictureSizing(sizing) : sizing)
    // A marked-up image is a self-contained SVG (base64 baked in), rendered even without a `src`.
    if (block.imageMarkup) {
       const svg = renderImageMarkupToSvg(imageBlockToMarkupSpec(block))
@@ -1059,7 +1088,7 @@ function storedImage(block: Block, context: BlockEmitContext, fit: ImageFit | un
          ? { align, heightPt: block.imageHeight * PX_TO_PT }
          : { align, widthPercent: block.blockWidth ?? 100 }
       const sizing = filling ?? figureSizingIn(context.band, set, svgAspect(svg))
-      return { call: figureCall(svg, context, sizing), sizing }
+      return { call: figureCall(svg, context, callSizing(sizing)), sizing }
    }
    // Filling a frame; else an explicit width wins, then a display height maps to a Typst image height, else the
    // image fills the width.
@@ -1081,8 +1110,8 @@ function storedImage(block: Block, context: BlockEmitContext, fit: ImageFit | un
    }
    if (!block.src) return { call: null, sizing }
    const assetPath = context.assetMode === 'table' ? context.assetPathFor?.(block.src) ?? null : null
-   if (assetPath !== null) return { call: pathImageCall(assetPath, sizing), sizing }
-   return { call: svgImageCall(svgDrawingText(block.src) ?? plainImageToSvg(block.src, dimensions), sizing), sizing }
+   if (assetPath !== null) return { call: pathImageCall(assetPath, callSizing(sizing)), sizing }
+   return { call: svgImageCall(svgDrawingText(block.src) ?? plainImageToSvg(block.src, dimensions), callSizing(sizing)), sizing }
 }
 
 /** The `data-image` call of an image leaf reading its file from the data where it is written, `fallback` printing
@@ -1100,9 +1129,13 @@ function readsImageFromData(block: Block, context: BlockEmitContext, bindings: L
 /** An image leaf: the file the data names, its own image the fallback (none prints nothing), sized and placed like
  *  its own image (a frame's fit stays the frame's); or its own image when it reads nothing from the data. */
 function writeImage(writer: SourceWriter, block: Block, context: BlockEmitContext, bindings: LeafBindings): void {
-   const { call, sizing } = storedImage(block, context, bindings.fit)
-   const printed = dataImageCall(context, bindings, call ?? 'none', sizing) ?? call
-   if (printed !== null) writer.syntax(alignedImage(`#${printed}`, sizing))
+   const caption = figureCaption(block, context)
+   const room = caption === null || context.band === undefined ? context : { ...context, band: captionedBandFit(context.band, resolvedStyle({ styles: context.styles ?? { base: 'plain' } }, 'caption')) }
+   const { call, sizing } = storedImage(block, room, bindings.fit, caption !== null)
+   const inner = caption === null ? sizing : pictureSizing(sizing)
+   const printed = dataImageCall(context, bindings, call ?? 'none', inner) ?? call
+   if (printed === null) return
+   writer.syntax(alignedImage(caption === null ? `#${printed}` : captionedImage(printed, caption, sizing, call === null), sizing))
 }
 
 // #########
@@ -1260,7 +1293,9 @@ export function writeBlockNode(
    const where = testScope(templateScope(context))
    const sticky = Object.hasOwn(HEADING_LEVELS, emitted.block.type)
    const justify = ownJustify(emitted.block, emitted.bindings, context.justifiedAbove === true)
-   const { open, close } = layoutWrapper(emitted.block, fills ? {} : emitted.bindings, justify, fillSpreads(context.press, rules?.styles, where), sticky, context.styles, !fills)
+   const captionBelow = captionTextOf(emitted.block) === null ? undefined : context.styles?.named?.caption?.spaceBelowPt
+   const space = emitted.bindings.spaceBelowPt === undefined && captionBelow !== undefined ? { ...emitted.bindings, spaceBelowPt: captionBelow } : emitted.bindings
+   const { open, close } = layoutWrapper(emitted.block, fills ? {} : space, justify, fillSpreads(context.press, rules?.styles, where), sticky, context.styles, !fills)
    const inner = nodeContext(context, rules, emitted.bindings.ranges, emitted.bindings.color, emitted.bindings.from?.color)
    const isEmpty = !readsImageFromData(emitted.block, context, emitted.bindings) && isEmptyLeaf(emitted.block, Boolean(emitted.block.src))
    const anchor = isEmpty ? blankAnchor(context, block.id) : null

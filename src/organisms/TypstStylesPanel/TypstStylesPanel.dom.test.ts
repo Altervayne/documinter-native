@@ -108,6 +108,7 @@ describe('the cards', () => {
       render({ base: 'documint', accent: '#1f5f4f', text: { sizePt: 10 } })
       expect(Array.from(container.querySelectorAll<HTMLElement>('[data-style-card]')).map(card => [card.dataset.styleCard, card.textContent])).toEqual([
          ['accent', 'Accent#1f5f4f'], ['body', 'Body10 pt'], ['title', 'Title19 pt'], ['h1', 'Heading 116.8 pt'], ['h2', 'Heading 211.4 pt'], ['h3', 'Heading 37.2 pt'],
+         ['caption', 'Caption8.5 pt'],
          ['quote', 'Quote10 pt'],
       ])
       expect(Array.from(container.querySelectorAll('[data-set-dot]')).map(dot => dot.closest<HTMLElement>('[data-style-card]')?.dataset.styleCard)).toEqual(['accent', 'body'])
@@ -147,6 +148,7 @@ describe('the fields', () => {
       ['h3', 'documint', [...NAMED, 'lineBelow', 'capitals']],
       ['h1', 'plain', [...NAMED, 'lineBelow']],
       ['quote', 'plain', NAMED],
+      ['caption', 'plain', [...NAMED, 'captionNumbers']],
    ] as const)('of %s in the %s look are the ones that print', (cardId, base, names) => {
       render({ base })
       open(cardId)
@@ -165,7 +167,7 @@ describe('the fields', () => {
       open('h2')
       const rule = find('[data-style-rule]').textContent ?? ''
       expect(rule).toContain('size: 13pt')
-      expect(documentPreamble({ title: '', styles, colors: resolveColors('light'), hasQuote: false })).toContain(rule)
+      expect(documentPreamble({ title: '', styles, colors: resolveColors('light'), hasQuote: false, hasCaption: false })).toContain(rule)
    })
 
    it('name every control', () => {
@@ -176,6 +178,35 @@ describe('the fields', () => {
             expect(control.getAttribute('aria-label') ?? control.textContent, control.outerHTML).not.toBe('')
          }
       }
+   })
+})
+
+describe('the caption numbers', () => {
+   it('are on until turned off, one step each way, only the off stored', () => {
+      render({ base: 'plain' })
+      open('caption')
+      expect(field('captionNumbers').parentElement?.textContent).toBe("Number captionsDefaultFigure 1, Table 1, in the document's language.")
+      const box = (): HTMLElement => find('[role="checkbox"]', field('captionNumbers'))
+      expect(box().getAttribute('aria-checked')).toBe('true')
+      click(box())
+      expect(scene.document.styles).toEqual({ base: 'plain', captionNumbers: false })
+      expect(row('caption').querySelector('[data-set-dot]')).not.toBeNull()
+      expect(resetOf('captionNumbers').title).toBe('Reset to Default')
+      click(resetOf('captionNumbers'))
+      expect(scene.document.styles).toEqual({ base: 'plain' })
+      expect(commits).toEqual(Array(2).fill({ undoKind: 'typst-style:caption-numbers', options: { coalesce: false } }))
+   })
+
+   it('read in French, and are left out in Focused', () => {
+      render({ base: 'plain' }, 'standard', 'fr')
+      open('caption')
+      expect(find('[data-style-card="caption"]').textContent).toContain("S'applique à toutes les légendes de ce document.")
+      expect(field('captionNumbers').parentElement?.textContent).toBe('Numéroter les légendesDéfautFigure 1, Tableau 1, dans la langue du document.')
+      act(() => root.unmount())
+      root = createRoot(container)
+      render({ base: 'plain' }, 'focused')
+      open('caption')
+      expect(fieldNames()).toEqual(['font', 'sizePt', 'color'])
    })
 })
 

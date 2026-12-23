@@ -4,13 +4,9 @@
  * read from it. A color choice is one undo step.
  */
 
-// -- Icon Imports --
-import { ArrowRight, Palette } from 'lucide-react'
-
 // -- Context / Lib Imports --
 import { useLang } from '../../contexts/LangContext'
 import { useTypstEditing } from '../../contexts/TypstEditingContext'
-import { useTypstShell } from '../../contexts/typstShell'
 import { updateLeaf, updateNode } from '../../lib/typst/model/operations'
 import { typstPropertyUndoKind } from '../../lib/typst/model/undoKinds'
 import { shownStyles } from '../../lib/typst/styles/accent'
@@ -18,10 +14,9 @@ import { resolvedBlock } from '../../lib/typst/styles/resolve'
 import { styleName } from '../../lib/typst/styles/styleName'
 
 // -- Component Imports --
-import { Button } from '../../atoms/Button'
-import { TypstInspectorField } from '../../molecules/TypstInspectorField'
 import { ColorControl } from '../TypstStylesPanel/StyleControls'
 import { BlockBinding } from './BindableField'
+import { StyleLink } from './StyleLink'
 import { StylePicker } from './StylePicker'
 
 // -- Type Imports --
@@ -35,7 +30,6 @@ import '../TypstStylesPanel/stylesPanel.css'
 export function TextFields({ node }: { node: BlockNode | TitleNode }) {
    const { t } = useLang()
    const editing = useTypstEditing()
-   const shell = useTypstShell()
    const type = node.kind === 'title' ? 'title' : node.type
    const resolved = resolvedBlock(editing.document, type, node)
    const name = styleName(t, resolved.styleId, editing.document.styles)
@@ -67,23 +61,12 @@ export function TextFields({ node }: { node: BlockNode | TitleNode }) {
 
    return (
       <>
-         <TypstInspectorField label={t.typstTextStyle}>
-            <div className="flex items-center gap-2">
-               {type === 'p' ? (
-                  <span data-text-style="" className="min-w-0 flex-1"><StylePicker paragraphId={node.id} styleId={resolved.styleId} /></span>
-               ) : (
-                  <span data-text-style="" className="flex h-7 min-w-0 flex-1 items-center gap-1.5 rounded-md border border-border bg-control px-2 text-xs text-text">
-                     <Palette size={13} className="shrink-0 text-muted" />
-                     <span className="min-w-0 truncate">{name}</span>
-                  </span>
-               )}
-               {shell !== null && (
-                  <Button size="sm" data-text-style-edit="" title={t.typstTextStyleOpen.replace('{style}', name)} onClick={() => shell.requestStyleCard(resolved.styleId)}>
-                     {t.typstTextStyleEdit}<ArrowRight size={12} />
-                  </Button>
-               )}
-            </div>
-         </TypstInspectorField>
+         <StyleLink
+            label={t.typstTextStyle}
+            styleId={resolved.styleId}
+            name={name}
+            picker={type === 'p' ? <StylePicker paragraphId={node.id} styleId={resolved.styleId} /> : undefined}
+         />
          {readsData ? <BlockBinding target={{ nodeId: node.id, property: 'color' }} tagsFallback>{colorControl}</BlockBinding> : colorControl()}
       </>
    )

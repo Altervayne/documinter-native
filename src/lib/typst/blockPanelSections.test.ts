@@ -85,8 +85,8 @@ describe('the section order', () => {
       expect(section(document, 'quote', 'slot').used).toBe(false)
    })
 
-   it('gives a table no Content section: its columns, rows and lines instead', () => {
-      expect(ids(flowDocument([table()]), 'table')).toEqual(['columns', 'rowsLines', 'layout', 'placedItems', 'link'])
+   it('gives a table its caption in Content, then its columns, rows and lines', () => {
+      expect(ids(flowDocument([table()]), 'table')).toEqual(['content', 'columns', 'rowsLines', 'layout', 'placedItems', 'link'])
    })
 
    it('gives every leaf edited in its window no Content section', () => {

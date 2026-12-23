@@ -1,0 +1,2 @@
+#import "/press.typ": *
+#align(left)[#{ let picture = image(bytes("<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 60 40\"><rect width=\"60\" height=\"40\" fill=\"#1f5f4f\"/></svg>"), format: "svg", height: 72.79pt); layout(area => block(width: measure(picture, width: area.width).width, figure(kind: image, numbering: none, caption: [#"Headmark"], picture))) }]

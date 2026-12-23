@@ -5,8 +5,9 @@
  * letter: a cover letter filled from data (two page items, two slots, chips, a signature image), then two pages of
  * annexe with a typed web address and a list. Those take justification and hyphenation from the preamble; the styled
  * chapter, a short document in the Documint look, takes them and every named look from its styles. The styled data
- * chapter reads its accent and its text colors from the data too, in blocks, in a Repeat and in table rows. Each
- * fixture has one recorded text edit, replayed to rebase a position taken before it.
+ * chapter reads its accent and its text colors from the data too, in blocks, in a Repeat and in table rows. The
+ * captioned one holds an image and two tables under numbered captions. Each fixture has one
+ * recorded text edit, replayed to rebase a position taken before it.
  */
 
 // -- Utils Imports --
@@ -24,7 +25,7 @@ import type { BlockNode, DataField, FlowNode, PlacedNode, TypstDocument } from '
 // # CONSTANTS #
 // #############
 
-export type TypingFixtureName = 'letter' | 'tree' | 'memoir-20' | 'memoir-100' | 'styled' | 'styled-data' | 'styled-own'
+export type TypingFixtureName = 'letter' | 'tree' | 'memoir-20' | 'memoir-100' | 'styled' | 'styled-data' | 'styled-own' | 'styled-captions'
 
 export interface TypingFixture {
    document: TypstDocument
@@ -278,6 +279,28 @@ function buildOwnStylesDocument(): TypstDocument {
    }
 }
 
+/** The styled chapter with an image and two tables under a caption, one table sharing out the width and one fitting its
+ *  content. */
+function buildCaptionsDocument(): TypstDocument {
+   const styled = buildStyledDocument()
+   const works = {
+      richHeaders: [[{ text: 'Ouvrage' }], [{ text: 'Heures' }]],
+      richRows:    [[[{ text: 'Coffret en noyer' }], [{ text: '14' }]], [[{ text: 'Étui de toile' }], [{ text: '6' }]]],
+   }
+   return {
+      ...styled,
+      styles: { ...styled.styles, named: { ...styled.styles.named, caption: { italic: true, spaceBelowPt: 16 } } },
+      flow:   [
+         ...styled.flow.slice(0, 3),
+         { kind: 'block', id: 'mark', type: 'image', asset: SIGNATURE_KEY, blockWidth: 40, caption: 'La marque de l\'atelier' },
+         { kind: 'block', id: 'works', type: 'table', ...works, caption: 'Les ouvrages de l\'année' },
+         ...styled.flow.slice(3),
+         { kind: 'block', id: 'fitted', type: 'table', ...works, columnWidths: [{ kind: 'auto' }, { kind: 'auto' }], align: 'right', caption: 'Les mêmes, en étroit' },
+      ],
+      assets: { [SIGNATURE_KEY]: { src: `data:image/svg+xml;base64,${btoa(SIGNATURE_SVG)}` } },
+   }
+}
+
 /** The styled chapter with its accent, its title, its first paragraph and an epigraph colored by the data, then its
  *  works, each a colored paragraph of a Repeat and a colored row of a table. */
 export function buildStyledDataDocument(): TypstDocument {
@@ -423,7 +446,7 @@ function frenchEnvelope(title: string): TypstEnvelope {
    return { title, docTheme: 'light', docAccent: '#2dcea8', pageWords: typstPageWords('fr', 'fr') }
 }
 
-const STYLED_DOCUMENTS = { 'styled': buildStyledDocument, 'styled-data': buildStyledDataDocument, 'styled-own': buildOwnStylesDocument }
+const STYLED_DOCUMENTS = { 'styled': buildStyledDocument, 'styled-data': buildStyledDataDocument, 'styled-own': buildOwnStylesDocument, 'styled-captions': buildCaptionsDocument }
 
 /** Every fixture, with its envelope and its recorded edit. */
 export function typingFixture(name: TypingFixtureName): TypingFixture {
@@ -443,6 +466,7 @@ export function typingFixture(name: TypingFixtureName): TypingFixture {
       case 'styled':
       case 'styled-data':
       case 'styled-own':
+      case 'styled-captions':
          return {
             document: STYLED_DOCUMENTS[name](),
             envelope: frenchEnvelope('Mémoires d\'un relieur'),

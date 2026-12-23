@@ -230,11 +230,11 @@ describe('the section order', () => {
       expect(labels().at(-1)).toBe('Lives on')
    })
 
-   it('gives a table its size in the header and no Content section', () => {
+   it('gives a table its size in the header and its caption in Content', () => {
       show(flowDocument([table()]), 'table')
       expect(headerKind()).toBe('Table')
       expect(container.querySelector('[data-panel-summary]')?.textContent).toBe('2 col \u00d7 1 row + header')
-      expect(sections()).toEqual(['columns', 'rowsLines', 'layout', 'placedItems', 'link'])
+      expect(sections()).toEqual(['content', 'columns', 'rowsLines', 'layout', 'placedItems', 'link'])
       expect(labels(section('columns'))).toEqual(['Column alignment', 'Column widths'])
       expect(labels(section('rowsLines'))).toEqual(['Header row', 'Lines', 'Line color'])
       expect(button('Edit in window')?.disabled).toBe(false)
@@ -262,7 +262,7 @@ describe('the section order', () => {
    it('gives a flow image its picture with Replace and its caption in Content', () => {
       show(flowDocument([imageLeaf('image', 'a.png', { caption: 'Cover proof' })]), 'image')
       expect(sections()).toEqual(['content', 'layout', 'placedItems', 'link'])
-      expect(labels(section('content'))).toEqual(['Image', 'Caption'])
+      expect(labels(section('content'))).toEqual(['Image', 'Caption', 'Caption style'])
       expect(button('Replace...', section('content'))).toBeDefined()
       expect(labels(section('layout'))).toContain('Height (px)')
    })

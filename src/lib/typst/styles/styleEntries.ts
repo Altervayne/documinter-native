@@ -35,7 +35,7 @@ export function namedEntry<Field extends keyof ResolvedLook>(styles: TypstStyles
 export function isStyleChanged(styles: TypstStyles, styleId: StyleCardId): boolean {
    if (isCustomCard(styleId)) return false
    if (styleId === 'body') return isNumbered(styles) || Object.values(resolvedBody({ styles })).some(field => field.source === 'set')
-   return styles.named?.[styleId] !== undefined
+   return styles.named?.[styleId] !== undefined || (styleId === 'caption' && styles.captionNumbers === false)
 }
 
 export function isNumbered(styles: TypstStyles): boolean {

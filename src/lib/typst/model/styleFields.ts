@@ -12,7 +12,7 @@ import type { HeadingLook, NamedStyleId, TextLook, TypstStyles } from './types'
 /** A field of any named look; a style takes the ones `namedStyleFields` lists. */
 export type NamedStyleField = keyof HeadingLook
 
-export const NAMED_STYLE_IDS = ['title', 'h1', 'h2', 'h3', 'quote'] as const satisfies readonly NamedStyleId[]
+export const NAMED_STYLE_IDS = ['title', 'h1', 'h2', 'h3', 'caption', 'quote'] as const satisfies readonly NamedStyleId[]
 
 export const STYLE_FONTS:   ReadonlySet<string> = new Set(Object.keys(FONT_FACES))
 export const STYLE_WEIGHTS: ReadonlySet<string> = new Set(Object.keys(WEIGHT_VALUES))
@@ -30,7 +30,7 @@ export const TEXT_LOOK_FIELDS = ['font', 'sizePt', 'weight', 'italic', 'color', 
 /** The fields a named style prints in `base`: a heading's line, and the side bar and the capitals only where the
  *  Documint look draws them. */
 export function namedStyleFields(styleId: NamedStyleId, base: TypstStyles['base']): readonly NamedStyleField[] {
-   if (styleId === 'title' || styleId === 'quote') return TEXT_LOOK_FIELDS
+   if (styleId === 'title' || styleId === 'quote' || styleId === 'caption') return TEXT_LOOK_FIELDS
    const fields: NamedStyleField[] = [...TEXT_LOOK_FIELDS, 'lineBelow']
    if (base === 'documint' && styleId === 'h1') fields.push('sideBar')
    if (base === 'documint' && styleId === 'h3') fields.push('capitals')

@@ -1125,7 +1125,7 @@ function checkCustomStyles(value: unknown, path: string): void {
 
 function checkStyles(value: unknown, path: string, version: PayloadVersion): void {
    const styles = expectObject(value, path)
-   expectKeys(styles, path, version === 2 ? ['base', 'accent', 'from', 'text', 'named', 'custom', 'headingNumbering'] : ['base', 'accent', 'text', 'named', 'custom', 'headingNumbering'])
+   expectKeys(styles, path, version === 2 ? ['base', 'accent', 'from', 'text', 'named', 'custom', 'headingNumbering', 'captionNumbers'] : ['base', 'accent', 'text', 'named', 'custom', 'headingNumbering', 'captionNumbers'])
    const base = expectOneOf(styles.base, `${path}.base`, STYLE_BASES) as TypstStyles['base']
    optional(styles, 'accent', path, checkColor)
    optional(styles, 'from', path, (from, fromPath) => checkFrom(from, fromPath, STYLES_PROPERTIES))
@@ -1138,6 +1138,7 @@ function checkStyles(value: unknown, path: string, version: PayloadVersion): voi
    })
    optional(styles, 'custom', path, checkCustomStyles)
    optional(styles, 'headingNumbering', path, (numbering, numberingPath) => expectOneOf(numbering, numberingPath, NUMBERINGS))
+   optional(styles, 'captionNumbers', path, (numbers, numbersPath) => { if (numbers !== false) fail(numbersPath, 'expected false') })
 }
 
 function checkAssets(value: unknown, path: string): void {

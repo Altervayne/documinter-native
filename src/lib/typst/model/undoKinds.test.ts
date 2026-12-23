@@ -1,7 +1,7 @@
 import { describe, it, expect } from 'vitest'
 import { COALESCE_MS, emptyHistory, HISTORY_DEPTH_CAP, recordEdit, type DocSnapshot, type RecordOptions } from '../../undoHistory'
 import {
-   TYPST_ACCENT_UNDO_KIND, TYPST_GUIDE_CATEGORIES_UNDO_KIND, TYPST_HEADING_NUMBERING_UNDO_KIND, TYPST_STRUCTURE_UNDO_KIND, typstBodyStyleUndoKind, typstNamedStyleUndoKind, typstColumnWidthsUndoKind, typstGuideCategoryUndoKind, typstGuideColorUndoKind,
+   TYPST_ACCENT_UNDO_KIND, TYPST_CAPTION_NUMBERS_UNDO_KIND, TYPST_GUIDE_CATEGORIES_UNDO_KIND, TYPST_HEADING_NUMBERING_UNDO_KIND, TYPST_STRUCTURE_UNDO_KIND, typstBodyStyleUndoKind, typstNamedStyleUndoKind, typstColumnWidthsUndoKind, typstGuideCategoryUndoKind, typstGuideColorUndoKind,
    isTypstTextUndoKind, typstGuideUndoKind, typstMasterUndoKind, typstPlacedFrameUndoKind, typstPropertyUndoKind, typstTextUndoKind,
 } from './undoKinds'
 
@@ -90,7 +90,7 @@ describe('undo kinds of styles', () => {
    it('keys each field of each style apart, and the accent and the numbering from all of them', () => {
       const kinds = [
          typstBodyStyleUndoKind('sizePt'), typstBodyStyleUndoKind('color'), typstNamedStyleUndoKind('h1', 'sizePt'), typstNamedStyleUndoKind('h1', 'color'),
-         typstNamedStyleUndoKind('h2', 'sizePt'), TYPST_ACCENT_UNDO_KIND, TYPST_HEADING_NUMBERING_UNDO_KIND,
+         typstNamedStyleUndoKind('h2', 'sizePt'), TYPST_ACCENT_UNDO_KIND, TYPST_HEADING_NUMBERING_UNDO_KIND, TYPST_CAPTION_NUMBERS_UNDO_KIND,
       ]
       expect(new Set(kinds).size).toBe(kinds.length)
       expect(typstNamedStyleUndoKind('h1', 'sizePt')).toBe(typstNamedStyleUndoKind('h1', 'sizePt'))

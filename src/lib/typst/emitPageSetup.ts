@@ -209,7 +209,8 @@ function writeRegion(
 /** A master's `#set page` rule: its geometry, then its header, footer and page items as page content, then the
  *  flow items of the page on their layers. The header and footer keep to the room Typst gives them (bandFit.ts).
  *  The Documint look draws its accent bar behind every page. */
-export function writePageSetup(writer: SourceWriter, master: PageMaster, context: FlowEmitContext): void {
+export function writePageSetup(writer: SourceWriter, master: PageMaster, flowContext: FlowEmitContext): void {
+   const context: FlowEmitContext = { ...flowContext, repeatsOnPages: true }
    const { first, following } = master
    const flowItems = context.pageFlowItems === true
    const emPt = context.styles.text?.sizePt ?? BODY_TEXT_SIZE_PT

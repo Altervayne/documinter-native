@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 
 import { flowDocument } from '../emitTestDocuments'
-import { setAccent, setBodyField, setHeadingNumbering, setNamedField } from './styleOperations'
+import { setAccent, setBodyField, setCaptionNumbers, setHeadingNumbering, setNamedField } from './styleOperations'
 import type { TypstDocument, TypstStyles } from './types'
 
 function styled(styles: TypstStyles): TypstDocument {
@@ -31,6 +31,13 @@ describe('editing a document\'s styles', () => {
       const document = setHeadingNumbering(setAccent(styled({ base: 'plain' }), '#1f5f4f').document, 'all').document
       expect(document.styles).toEqual({ base: 'plain', accent: '#1f5f4f', headingNumbering: 'all' })
       expect(setHeadingNumbering(setAccent(document, undefined).document, undefined).document.styles).toEqual({ base: 'plain' })
+   })
+
+   it('turns the caption numbers off and back on, storing nothing while they are on', () => {
+      const off = setCaptionNumbers(styled({ base: 'plain' }), false).document
+      expect(off.styles).toEqual({ base: 'plain', captionNumbers: false })
+      expect(setCaptionNumbers(off, false).document).toBe(off)
+      expect(setCaptionNumbers(off, undefined).document.styles).toEqual({ base: 'plain' })
    })
 
    it('returns the document itself for an edit changing nothing', () => {

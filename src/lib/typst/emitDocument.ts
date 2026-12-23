@@ -27,6 +27,7 @@ import { typstExportHeader, typstExportSlug } from './exportHeader'
 import { customStyleIdsIn } from './model/customStyles'
 import { leafAsBlock } from './model/leafBlock'
 import { walkDocument, walkNodes } from './model/nodeIndex'
+import { printsCaption } from './captionEmit'
 import { activeSampleJson } from './model/pressData'
 import { documentRuleSites, nodeRuleSites } from './model/ruleSites'
 import { DATA_FILE, PRESS_FILE, PRESS_IMPORT, pressEmission, pressLocale, pressPreamble } from './pressEmit'
@@ -294,6 +295,8 @@ export function emitTypstDocumentWithFlow(
       writePageSetup: (target, master) => writePageSetup(target, master, context),
       pageFlowItems:  flowItems,
    }
+   let hasCaption = leaves.some(printsCaption)
+   walkNodes(lastGoodNodes(options.quarantine), { kind: 'flow' }, [], 'flow', ({ node }) => { hasCaption ||= printsCaption(node) })
    const writer = new SourceWriter()
 
    const ownAccent = typstRgb(documentAccent(document.styles, envelope.docAccent))
@@ -308,7 +311,7 @@ export function emitTypstDocumentWithFlow(
       const pressFirst = boundAccent !== null && layout === 'standalone'
       if (pressFirst) writePress()
       writeTemplateModule(preamble, templateLines, layout, boundAccent !== null)
-      preamble.syntax(documentPreamble({ title: envelope.title, styles: document.styles, colors, hasQuote: leaves.some(leaf => leaf.type === 'quote') }).join('\n'))
+      preamble.syntax(documentPreamble({ title: envelope.title, styles: document.styles, colors, hasQuote: leaves.some(leaf => leaf.type === 'quote'), hasCaption }).join('\n'))
       preamble.syntax('\n')
       if (!pressFirst) writePress()
       if (document.preamble !== undefined && document.preamble.trim() !== '') {

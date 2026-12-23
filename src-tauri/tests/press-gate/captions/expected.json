@@ -1,0 +1,394 @@
+[
+ {
+  "name": "plain-unset",
+  "captions": [
+   "Figure 1: Picturemark",
+   "Table 1: Tablemark"
+  ],
+  "family": "Inter",
+  "sizePt": 9.35,
+  "weight": 400,
+  "italic": false,
+  "color": "#6b7280",
+  "abovePt": 7.15,
+  "belowPt": 13.2
+ },
+ {
+  "name": "plain-body",
+  "captions": [
+   "Figure 1: Picturemark",
+   "Table 1: Tablemark"
+  ],
+  "family": "Libertinus Serif",
+  "sizePt": 11.05,
+  "weight": 400,
+  "italic": false,
+  "color": "#6b7280",
+  "abovePt": 8.45,
+  "belowPt": 9
+ },
+ {
+  "name": "plain-dark",
+  "captions": [
+   "Figure 1: Picturemark",
+   "Table 1: Tablemark"
+  ],
+  "family": "Inter",
+  "sizePt": 9.35,
+  "weight": 400,
+  "italic": false,
+  "color": "#8b949e",
+  "abovePt": 7.15,
+  "belowPt": 13.2
+ },
+ {
+  "name": "plain-unnumbered",
+  "captions": [
+   "Picturemark",
+   "Tablemark"
+  ],
+  "family": "Inter",
+  "sizePt": 9.35,
+  "weight": 400,
+  "italic": false,
+  "color": "#6b7280",
+  "abovePt": 7.15,
+  "belowPt": 13.2
+ },
+ {
+  "name": "plain-english",
+  "captions": [
+   "Figure 1: Picturemark",
+   "Table 1: Tablemark"
+  ],
+  "family": "Inter",
+  "sizePt": 9.35,
+  "weight": 400,
+  "italic": false,
+  "color": "#6b7280",
+  "abovePt": 7.15,
+  "belowPt": 13.2
+ },
+ {
+  "name": "plain-french",
+  "captions": [
+   "Figure 1 : Picturemark",
+   "Tableau 1 : Tablemark"
+  ],
+  "family": "Inter",
+  "sizePt": 9.35,
+  "weight": 400,
+  "italic": false,
+  "color": "#6b7280",
+  "abovePt": 7.15,
+  "belowPt": 13.2
+ },
+ {
+  "name": "plain-font",
+  "captions": [
+   "Figure 1: Picturemark",
+   "Table 1: Tablemark"
+  ],
+  "family": "JetBrains Mono",
+  "sizePt": 9.35,
+  "weight": 400,
+  "italic": false,
+  "color": "#6b7280",
+  "abovePt": 7.15,
+  "belowPt": 13.2
+ },
+ {
+  "name": "plain-size",
+  "captions": [
+   "Figure 1: Picturemark",
+   "Table 1: Tablemark"
+  ],
+  "family": "Inter",
+  "sizePt": 14,
+  "weight": 400,
+  "italic": false,
+  "color": "#6b7280",
+  "abovePt": 7.15,
+  "belowPt": 13.2
+ },
+ {
+  "name": "plain-weight",
+  "captions": [
+   "Figure 1: Picturemark",
+   "Table 1: Tablemark"
+  ],
+  "family": "Inter",
+  "sizePt": 9.35,
+  "weight": 600,
+  "italic": false,
+  "color": "#6b7280",
+  "abovePt": 7.15,
+  "belowPt": 13.2
+ },
+ {
+  "name": "plain-italic",
+  "captions": [
+   "Figure 1: Picturemark",
+   "Table 1: Tablemark"
+  ],
+  "family": "Inter",
+  "sizePt": 9.35,
+  "weight": 400,
+  "italic": true,
+  "color": "#6b7280",
+  "abovePt": 7.15,
+  "belowPt": 13.2
+ },
+ {
+  "name": "plain-color",
+  "captions": [
+   "Figure 1: Picturemark",
+   "Table 1: Tablemark"
+  ],
+  "family": "Inter",
+  "sizePt": 9.35,
+  "weight": 400,
+  "italic": false,
+  "color": "#1f5f4f",
+  "abovePt": 7.15,
+  "belowPt": 13.2
+ },
+ {
+  "name": "plain-above",
+  "captions": [
+   "Figure 1: Picturemark",
+   "Table 1: Tablemark"
+  ],
+  "family": "Inter",
+  "sizePt": 9.35,
+  "weight": 400,
+  "italic": false,
+  "color": "#6b7280",
+  "abovePt": 15.5,
+  "belowPt": 13.2
+ },
+ {
+  "name": "plain-below",
+  "captions": [
+   "Figure 1: Picturemark",
+   "Table 1: Tablemark"
+  ],
+  "family": "Inter",
+  "sizePt": 9.35,
+  "weight": 400,
+  "italic": false,
+  "color": "#6b7280",
+  "abovePt": 7.15,
+  "belowPt": 31.5
+ },
+ {
+  "name": "plain-full",
+  "captions": [
+   "Figure 1: Picturemark",
+   "Table 1: Tablemark"
+  ],
+  "family": "Libertinus Serif",
+  "sizePt": 9,
+  "weight": 700,
+  "italic": true,
+  "color": "#2dcea8",
+  "abovePt": 11,
+  "belowPt": 27
+ },
+ {
+  "name": "documint-unset",
+  "captions": [
+   "Figure 1: Picturemark",
+   "Table 1: Tablemark"
+  ],
+  "family": "Inter",
+  "sizePt": 9.35,
+  "weight": 400,
+  "italic": false,
+  "color": "#6b7280",
+  "abovePt": 7.15,
+  "belowPt": 13.2
+ },
+ {
+  "name": "documint-body",
+  "captions": [
+   "Figure 1: Picturemark",
+   "Table 1: Tablemark"
+  ],
+  "family": "Libertinus Serif",
+  "sizePt": 11.05,
+  "weight": 400,
+  "italic": false,
+  "color": "#6b7280",
+  "abovePt": 8.45,
+  "belowPt": 9
+ },
+ {
+  "name": "documint-dark",
+  "captions": [
+   "Figure 1: Picturemark",
+   "Table 1: Tablemark"
+  ],
+  "family": "Inter",
+  "sizePt": 9.35,
+  "weight": 400,
+  "italic": false,
+  "color": "#8b949e",
+  "abovePt": 7.15,
+  "belowPt": 13.2
+ },
+ {
+  "name": "documint-unnumbered",
+  "captions": [
+   "Picturemark",
+   "Tablemark"
+  ],
+  "family": "Inter",
+  "sizePt": 9.35,
+  "weight": 400,
+  "italic": false,
+  "color": "#6b7280",
+  "abovePt": 7.15,
+  "belowPt": 13.2
+ },
+ {
+  "name": "documint-english",
+  "captions": [
+   "Figure 1: Picturemark",
+   "Table 1: Tablemark"
+  ],
+  "family": "Inter",
+  "sizePt": 9.35,
+  "weight": 400,
+  "italic": false,
+  "color": "#6b7280",
+  "abovePt": 7.15,
+  "belowPt": 13.2
+ },
+ {
+  "name": "documint-french",
+  "captions": [
+   "Figure 1 : Picturemark",
+   "Tableau 1 : Tablemark"
+  ],
+  "family": "Inter",
+  "sizePt": 9.35,
+  "weight": 400,
+  "italic": false,
+  "color": "#6b7280",
+  "abovePt": 7.15,
+  "belowPt": 13.2
+ },
+ {
+  "name": "documint-font",
+  "captions": [
+   "Figure 1: Picturemark",
+   "Table 1: Tablemark"
+  ],
+  "family": "JetBrains Mono",
+  "sizePt": 9.35,
+  "weight": 400,
+  "italic": false,
+  "color": "#6b7280",
+  "abovePt": 7.15,
+  "belowPt": 13.2
+ },
+ {
+  "name": "documint-size",
+  "captions": [
+   "Figure 1: Picturemark",
+   "Table 1: Tablemark"
+  ],
+  "family": "Inter",
+  "sizePt": 14,
+  "weight": 400,
+  "italic": false,
+  "color": "#6b7280",
+  "abovePt": 7.15,
+  "belowPt": 13.2
+ },
+ {
+  "name": "documint-weight",
+  "captions": [
+   "Figure 1: Picturemark",
+   "Table 1: Tablemark"
+  ],
+  "family": "Inter",
+  "sizePt": 9.35,
+  "weight": 600,
+  "italic": false,
+  "color": "#6b7280",
+  "abovePt": 7.15,
+  "belowPt": 13.2
+ },
+ {
+  "name": "documint-italic",
+  "captions": [
+   "Figure 1: Picturemark",
+   "Table 1: Tablemark"
+  ],
+  "family": "Inter",
+  "sizePt": 9.35,
+  "weight": 400,
+  "italic": true,
+  "color": "#6b7280",
+  "abovePt": 7.15,
+  "belowPt": 13.2
+ },
+ {
+  "name": "documint-color",
+  "captions": [
+   "Figure 1: Picturemark",
+   "Table 1: Tablemark"
+  ],
+  "family": "Inter",
+  "sizePt": 9.35,
+  "weight": 400,
+  "italic": false,
+  "color": "#1f5f4f",
+  "abovePt": 7.15,
+  "belowPt": 13.2
+ },
+ {
+  "name": "documint-above",
+  "captions": [
+   "Figure 1: Picturemark",
+   "Table 1: Tablemark"
+  ],
+  "family": "Inter",
+  "sizePt": 9.35,
+  "weight": 400,
+  "italic": false,
+  "color": "#6b7280",
+  "abovePt": 15.5,
+  "belowPt": 13.2
+ },
+ {
+  "name": "documint-below",
+  "captions": [
+   "Figure 1: Picturemark",
+   "Table 1: Tablemark"
+  ],
+  "family": "Inter",
+  "sizePt": 9.35,
+  "weight": 400,
+  "italic": false,
+  "color": "#6b7280",
+  "abovePt": 7.15,
+  "belowPt": 31.5
+ },
+ {
+  "name": "documint-full",
+  "captions": [
+   "Figure 1: Picturemark",
+   "Table 1: Tablemark"
+  ],
+  "family": "Libertinus Serif",
+  "sizePt": 9,
+  "weight": 700,
+  "italic": true,
+  "color": "#2dcea8",
+  "abovePt": 11,
+  "belowPt": 27
+ }
+]

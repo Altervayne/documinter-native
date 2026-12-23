@@ -50,8 +50,8 @@ describe('pendingSplice', () => {
 })
 
 // The styled chapter as the native suite walks it (typing-geometry/captured/): Body is justified by a style,
-// and in the second its paragraphs print in styles of their own.
-describe.each(['styled', 'styled-own'] as const)('typing in the %s chapter', name => {
+// in the second its paragraphs print in styles of their own, and the third holds captions.
+describe.each(['styled', 'styled-own', 'styled-captions'] as const)('typing in the %s chapter', name => {
    const { fields } = JSON.parse(readTestsFile(`typing-geometry/captured/${name}.json`)) as { fields: FieldGeometry[] }
 
    function plannedIn(nodeId: string, lineIndex: number): EchoPlan {

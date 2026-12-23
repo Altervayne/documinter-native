@@ -163,12 +163,12 @@ export function showsDataSection(node: FlowNode, hasFields: boolean): boolean {
 }
 
 /** Whether the Content section has something for the node: a text block's text where it is not typed on the page, a
- *  callout's color, a title where it is not typed on the page, an image's picture, a page number's style. A leaf
- *  edited in its window has none. */
+ *  callout's color, a title where it is not typed on the page, an image's picture, an image's and a table's
+ *  caption, a page number's style. Any other leaf edited in its window has none. */
 function hasContent(document: TypstDocument, node: FlowNode, leaf: BlockNode | null, mode: CanvasMode): boolean {
    if (node.kind === 'title') return !isTypableNode(document, node.id, mode)
    if (node.kind === 'pageNumber') return true
-   if (leaf !== null) return leaf.type === 'image' || leaf.type === 'callout' || (isSlotEligible(leaf) && !isTypableNode(document, leaf.id, mode))
+   if (leaf !== null) return leaf.type === 'image' || leaf.type === 'table' || leaf.type === 'callout' || (isSlotEligible(leaf) && !isTypableNode(document, leaf.id, mode))
    const item = placedItemOf(document, node)
    return item !== null && isImageFrame(item)
 }

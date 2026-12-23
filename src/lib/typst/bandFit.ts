@@ -9,6 +9,7 @@
 // -- Type Imports --
 import type { TypstImageOptions } from './emitBlock'
 import type { PageMaster } from './model/types'
+import type { ResolvedLook } from './styles/resolve'
 import type { TemplateBand } from './templateDropTarget'
 
 // -- Utils Imports --
@@ -59,6 +60,11 @@ export function bandFitOf(master: PageMaster, band: TemplateBand, emPt: number):
 /** The room as the nodes inside a container of the band see it: the height alone. */
 export function nestedBandFit(band: BandFit | undefined): BandFit | undefined {
    return band === undefined ? undefined : { ...band, widthPt: null }
+}
+
+/** The room left to the picture of a captioned image: what its caption takes is one line under its gap. */
+export function captionedBandFit(band: BandFit, caption: ResolvedLook): BandFit {
+   return { ...band, heightPt: Math.max(FIT_TOLERANCE_PT, band.heightPt - caption.spaceAbovePt.value - caption.sizePt.value) }
 }
 
 /** The height of a blank box `heightEm` tall, held to the band's room: the em length as it is when it fits. */

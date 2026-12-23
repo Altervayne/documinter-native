@@ -29,6 +29,10 @@ interface StylesCase {
 
 const BASES = ['plain', 'documint'] as const
 
+/** The styles this folder prints: a caption prints with an image or a table (captionsGate.test.ts). */
+type ShownStyleId = Exclude<NamedStyleId, 'caption'>
+const SHOWN_STYLE_IDS = NAMED_STYLE_IDS.filter((styleId): styleId is ShownStyleId => styleId !== 'caption')
+
 /** One value per field, set alone on every style that takes it. */
 const FIELD_CASES: [string, HeadingLook, TypstStyles['text']?][] = [
    ['font-serif', { font: 'serif' }],
@@ -52,7 +56,7 @@ const FIELD_CASES: [string, HeadingLook, TypstStyles['text']?][] = [
 /** `look` on every named style, less the fields a style does not take in `base`. */
 function onEveryStyle(base: TypstStyles['base'], look: HeadingLook): NamedLooks {
    const named: NamedLooks = {}
-   for (const styleId of NAMED_STYLE_IDS) {
+   for (const styleId of SHOWN_STYLE_IDS) {
       const taken = Object.entries(look).filter(([field]) => (namedStyleFields(styleId, base) as readonly string[]).includes(field))
       if (taken.length > 0) named[styleId] = Object.fromEntries(taken) as HeadingLook
    }
@@ -109,7 +113,7 @@ function words(id: string, type: LeafType, text: string, fields: Partial<LeafBlo
 
 /** The styled kinds, each between two paragraphs; then each inside a block of its own (one side of its space set, or a
  *  narrower width); then lines long enough to be justified or not. */
-const STYLED: [NamedStyleId, string, Partial<LeafBlock>][] = [
+const STYLED: [ShownStyleId, string, Partial<LeafBlock>][] = [
    ['title', 'Title mark', {}],
    ['h1', 'First head', {}],
    ['h2', 'Second head', {}],
@@ -122,7 +126,7 @@ const STYLED: [NamedStyleId, string, Partial<LeafBlock>][] = [
    ['quote', 'Dropped quote', { spaceBelowPt: 6 }],
 ]
 
-const LEAF_TYPE_OF: Record<Exclude<NamedStyleId, 'title'>, LeafType> = { h1: 'h2', h2: 'h3', h3: 'h4', quote: 'quote' }
+const LEAF_TYPE_OF: Record<Exclude<ShownStyleId, 'title'>, LeafType> = { h1: 'h2', h2: 'h3', h3: 'h4', quote: 'quote' }
 
 function stylesFlow(): FlowNode[] {
    const styled = STYLED.flatMap(([styleId, text, fields], index): FlowNode[] => [
@@ -366,7 +370,7 @@ describe('the styles pass test', () => {
 
    it('sets every field of every named style in some case of its base', () => {
       for (const base of BASES) {
-         for (const styleId of NAMED_STYLE_IDS) {
+         for (const styleId of SHOWN_STYLE_IDS) {
             for (const field of namedStyleFields(styleId, base)) {
                const isSet = CASES.some(({ styles }) => styles.base === base && (styles.named?.[styleId] as HeadingLook | undefined)?.[field] !== undefined)
                expect(isSet, `${base} ${styleId} ${field}`).toBe(true)

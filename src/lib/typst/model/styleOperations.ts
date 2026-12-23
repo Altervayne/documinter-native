@@ -61,6 +61,10 @@ export function setHeadingNumbering(document: TypstDocument, numbering: TypstSty
    return withStyles(document, withField(document.styles, 'headingNumbering', numbering))
 }
 
+export function setCaptionNumbers(document: TypstDocument, numbers: TypstStyles['captionNumbers']): OperationResult {
+   return withStyles(document, withField(document.styles, 'captionNumbers', numbers))
+}
+
 // ####################
 // # PARAGRAPH STYLES #
 // ####################

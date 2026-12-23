@@ -15,6 +15,7 @@ import type { ClickRegion } from './compilePreview'
 import type { BlockNode, NodeId, TableEdgePosition, TableEdgeRow, TableRowBoundary } from './model/types'
 
 // -- Utils Imports --
+import { printsCaption } from './captionEmit'
 import { tableColumnCount } from './model/bindingOperations'
 import { hasTableHeader, repeatedRangeOf, tableBodyRowCount } from './model/tableLines'
 
@@ -30,6 +31,8 @@ export interface TableLinesShape {
    columns:       number
    /** Body rows [start, end) printed once per item; null when no range repeats (or the document has no data). */
    range:         { start: number; end: number } | null
+   /** Its box runs past its last line, to the end of its caption. Absent = none. */
+   hasCaption?:   true
 }
 
 /** One printed row of a table part. */
@@ -119,14 +122,15 @@ export function distinctSorted(values: readonly number[]): number[] {
    return sorted.filter((value, index) => index === 0 || value - sorted[index - 1] > SAME_EDGE_PT)
 }
 
-/** The row edges of a part: its drawn horizontal lines, with the box's top and bottom where no line is drawn. */
-export function rowEdgesOf(region: ClickRegion): number[] {
+/** The row edges of a part: its drawn horizontal lines, with the box's top and bottom where no line is drawn; the
+ *  room of a caption under the last line (`hasCaption`) is no row. */
+export function rowEdgesOf(region: ClickRegion, hasCaption = false): number[] {
    const lines = distinctSorted(region.rowLines ?? [])
    const top = region.y
    const bottom = region.y + region.height
    const edges = [...lines]
    if (edges.length === 0 || edges[0] - top > STROKE_SLACK_PT) edges.unshift(top)
-   if (bottom - edges[edges.length - 1] > STROKE_SLACK_PT) edges.push(bottom)
+   if (!hasCaption && bottom - edges[edges.length - 1] > STROKE_SLACK_PT) edges.push(bottom)
    return edges
 }
 
@@ -198,6 +202,7 @@ export function tableLinesShapeOf(table: BlockNode, hasData: boolean): TableLine
       bodyRows:      tableBodyRowCount(table),
       columns:       tableColumnCount(table),
       range:         range === null ? null : { start: range.row, end: range.row + (range.rowCount ?? 1) },
+      ...(printsCaption(table) ? { hasCaption: true } : {}),
    }
 }
 
@@ -224,7 +229,7 @@ export function tableLinesParts(shape: TableLinesShape, regions: readonly ClickR
    sorted.forEach((region, partIndex) => {
       const columns = distinctSorted(region.columnLines ?? [])
       if (columns.length !== shape.columns + 1) return
-      const edges = rowEdgesOf(region)
+      const edges = rowEdgesOf(region, shape.hasCaption)
       const rows: PrintedRow[] = []
       for (let band = 0; band < edges.length - 1; band += 1) {
          const top = edges[band]

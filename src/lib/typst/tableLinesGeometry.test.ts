@@ -54,6 +54,13 @@ describe('the printed rows', () => {
       expect(printedItemCount(parts)).toBe(4)
    })
 
+   it('gives the room of a caption under the last line to no row', () => {
+      const [last, first] = REGIONS
+      const captioned = [{ ...last, height: last.height + 24 }, first, { id: 'items', page: 2, x: 49.5, y: 40, width: 301, height: 12 }]
+      expect(tableLinesParts(tableLinesShapeOf(itemsTable({ caption: 'Mark' }), true), captioned, TEXTS, 4)).toEqual(parts)
+      expect(tableLinesParts(shape, captioned, TEXTS, 4)).not.toEqual(parts)
+   })
+
    it('follows the drawn text where the expected order is off, and leaves out a part with no column edges', () => {
       const filtered = tableLinesParts(shape, REGIONS, TEXTS, 6)
       expect(filtered[1].rows.map(row => [row.row, row.item])).toEqual([['header', null], [0, 3], [1, null]])

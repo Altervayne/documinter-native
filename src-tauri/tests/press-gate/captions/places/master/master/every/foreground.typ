@@ -1,0 +1,2 @@
+#import "/press.typ": *
+#place(top + left, dx: 180mm, dy: 100mm)[#box[#box(width: 15mm)[#align(center)[#{ let picture = image(bytes("<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 60 40\"><rect width=\"60\" height=\"40\" fill=\"#1f5f4f\"/></svg>"), format: "svg", width: 100%); figure(kind: image, numbering: none, caption: [#"Stampedmark"], picture) }]]] <place-stamp>]

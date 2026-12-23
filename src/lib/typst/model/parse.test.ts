@@ -133,9 +133,9 @@ describe('parseTypstDocument', () => {
          text: { font: 'serif', sizePt: 10, color: 'accent', lang: 'fr', lineSpacing: 1.15, paragraphSpacingPt: 0, justify: true, hyphenate: false },
          named: {
             title: { font: 'mono', sizePt: 22, weight: 'medium', italic: true, color: '#1f2a44', spaceAbovePt: 0, spaceBelowPt: 4 },
-            h1: { lineBelow: false, sideBar: false }, h2: { lineBelow: true }, h3: { capitals: false }, quote: { italic: false },
+            h1: { lineBelow: false, sideBar: false }, h2: { lineBelow: true }, h3: { capitals: false }, caption: { sizePt: 8, italic: true }, quote: { italic: false },
          },
-         headingNumbering: 'all',
+         headingNumbering: 'all', captionNumbers: false,
       }
       const result = parseTypstDocument(edited([['styles'], styles]))
       expect(result.status).toBe('ok')
@@ -152,7 +152,9 @@ describe('parseTypstDocument', () => {
          ['headingNumbering', { headingNumbering: 'some' }],
          ['named', { named: {} }],
          ['named.h4', { named: { h4: { sizePt: 10 } } }],
-         ['named.caption', { named: { caption: { sizePt: 8 } } }],
+         ['named.caption', { named: { caption: {} } }],
+         ['named.caption.lineBelow', { named: { caption: { lineBelow: true } } }],
+         ['captionNumbers', { captionNumbers: true }],
          ['named.h1', { named: { h1: {} } }],
          ['named.h1.sizePt', { named: { h1: { sizePt: 0 } } }],
          ['named.h1.weight', { named: { h1: { weight: 700 } } }],

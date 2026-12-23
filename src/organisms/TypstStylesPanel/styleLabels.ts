@@ -17,6 +17,7 @@ const GENERIC_FAMILY: Record<StyleFont, string> = { serif: 'serif', sans: 'sans-
 export function usesText(t: T, styleId: 'body' | NamedStyleId, styles: TypstStyles): string {
    if (styleId === 'body') return t.typstStyleUsesBody
    if (styleId === 'title') return t.typstStyleUsesTitle
+   if (styleId === 'caption') return t.typstStyleUsesCaption
    return t.typstStyleUsesNamed.replace('{style}', styleName(t, styleId, styles))
 }
 

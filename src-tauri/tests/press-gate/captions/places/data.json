@@ -1,0 +1,18 @@
+{
+ "rows": [],
+ "cover": "",
+ "cards": [
+  {
+   "name": "A",
+   "picture": "data:image/svg+xml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHZpZXdCb3g9IjAgMCA2MCA0MCI+PHJlY3Qgd2lkdGg9IjYwIiBoZWlnaHQ9IjQwIiBmaWxsPSIjYjMyNjFlIi8+PC9zdmc+"
+  },
+  {
+   "name": "B",
+   "picture": ""
+  },
+  {
+   "name": "C",
+   "picture": "data:image/svg+xml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHZpZXdCb3g9IjAgMCA2MCA0MCI+PHJlY3Qgd2lkdGg9IjYwIiBoZWlnaHQ9IjQwIiBmaWxsPSIjMWM3MWQ4Ii8+PC9zdmc+"
+  }
+ ]
+}

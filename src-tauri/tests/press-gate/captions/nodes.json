@@ -1,0 +1,246 @@
+[
+ {
+  "id": "wide",
+  "file": "/main.typ",
+  "start": 682,
+  "end": 955
+ },
+ {
+  "id": "left",
+  "file": "/main.typ",
+  "start": 957,
+  "end": 1228
+ },
+ {
+  "id": "right",
+  "file": "/main.typ",
+  "start": 1230,
+  "end": 1503
+ },
+ {
+  "id": "tall",
+  "file": "/main.typ",
+  "start": 1505,
+  "end": 1832
+ },
+ {
+  "id": "wrapped",
+  "file": "/main.typ",
+  "start": 1834,
+  "end": 2199
+ },
+ {
+  "id": "odd",
+  "file": "/main.typ",
+  "start": 2201,
+  "end": 2525
+ },
+ {
+  "id": "spaces",
+  "file": "/main.typ",
+  "start": 2527,
+  "end": 2708
+ },
+ {
+  "id": "shared",
+  "file": "/main.typ",
+  "start": 2710,
+  "end": 3060
+ },
+ {
+  "id": "fitted",
+  "file": "/main.typ",
+  "start": 3062,
+  "end": 3458
+ },
+ {
+  "id": "ended",
+  "file": "/main.typ",
+  "start": 3460,
+  "end": 3894
+ },
+ {
+  "id": "grid",
+  "file": "/main.typ",
+  "start": 3896,
+  "end": 4643
+ },
+ {
+  "id": "celled",
+  "file": "/main.typ",
+  "start": 3990,
+  "end": 4305
+ },
+ {
+  "id": "auto",
+  "file": "/main.typ",
+  "start": 4311,
+  "end": 4639
+ },
+ {
+  "id": "columns",
+  "file": "/main.typ",
+  "start": 4645,
+  "end": 5256
+ },
+ {
+  "id": "column",
+  "file": "/main.typ",
+  "start": 4657,
+  "end": 4932
+ },
+ {
+  "id": "columned",
+  "file": "/main.typ",
+  "start": 4934,
+  "end": 5255
+ },
+ {
+  "id": "cards",
+  "file": "/main.typ",
+  "start": 5258,
+  "end": 6188,
+  "repeat": true
+ },
+ {
+  "id": "card",
+  "file": "/main.typ",
+  "start": 5467,
+  "end": 5797
+ },
+ {
+  "id": "counted",
+  "file": "/main.typ",
+  "start": 5799,
+  "end": 6137
+ },
+ {
+  "id": "kept",
+  "file": "/main.typ",
+  "start": 6190,
+  "end": 6507
+ },
+ {
+  "id": "gone",
+  "file": "/main.typ",
+  "start": 6509,
+  "end": 6688
+ },
+ {
+  "id": "empty",
+  "file": "/main.typ",
+  "start": 6690,
+  "end": 6752,
+  "anchor": "blk-empty"
+ },
+ {
+  "id": "hollow",
+  "file": "/main.typ",
+  "start": 6754,
+  "end": 6803,
+  "anchor": "blk-hollow"
+ },
+ {
+  "id": "break",
+  "file": "/main.typ",
+  "start": 6805,
+  "end": 6817
+ },
+ {
+  "id": "host",
+  "file": "/main.typ",
+  "start": 6819,
+  "end": 6823
+ },
+ {
+  "id": "both",
+  "file": "/main.typ",
+  "start": 6825,
+  "end": 7244,
+  "anchor": "place-both",
+  "measuresOverflow": true
+ },
+ {
+  "id": "filled",
+  "file": "/main.typ",
+  "start": 6919,
+  "end": 7228
+ },
+ {
+  "id": "high",
+  "file": "/main.typ",
+  "start": 7246,
+  "end": 7708,
+  "anchor": "place-high",
+  "measuresOverflow": true
+ },
+ {
+  "id": "raised",
+  "file": "/main.typ",
+  "start": 7316,
+  "end": 7692
+ },
+ {
+  "id": "narrow",
+  "file": "/main.typ",
+  "start": 7710,
+  "end": 8054,
+  "anchor": "place-narrow"
+ },
+ {
+  "id": "followed",
+  "file": "/main.typ",
+  "start": 7778,
+  "end": 8036
+ },
+ {
+  "id": "loose",
+  "file": "/main.typ",
+  "start": 8056,
+  "end": 8522,
+  "anchor": "place-loose"
+ },
+ {
+  "id": "floated",
+  "file": "/main.typ",
+  "start": 8107,
+  "end": 8506
+ },
+ {
+  "id": "last",
+  "file": "/main.typ",
+  "start": 8524,
+  "end": 8797
+ },
+ {
+  "id": "final",
+  "file": "/main.typ",
+  "start": 8799,
+  "end": 9111
+ },
+ {
+  "id": "foot",
+  "file": "/master/master/every/footer.typ",
+  "start": 51,
+  "end": 377
+ },
+ {
+  "id": "stamp",
+  "file": "/master/master/every/foreground.typ",
+  "start": 24,
+  "end": 379,
+  "anchor": "place-stamp"
+ },
+ {
+  "id": "stamped",
+  "file": "/master/master/every/foreground.typ",
+  "start": 88,
+  "end": 362
+ },
+ {
+  "id": "head",
+  "file": "/master/master/every/header.typ",
+  "start": 24,
+  "end": 370
+ }
+]

@@ -16,6 +16,7 @@ export function styleName(t: T, styleId: StyleCardId, styles: TypstStyles): stri
       case 'h1':    return t.typstStyleHeading1
       case 'h2':    return t.typstStyleHeading2
       case 'h3':    return t.typstStyleHeading3
+      case 'caption': return t.typstStyleCaption
       case 'quote': return t.typstStyleQuote
       default:      return customStyleOf(styles, customStyleIdOf(styleId))?.name ?? t.typstStyleBody
    }

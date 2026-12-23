@@ -2,8 +2,8 @@
  * The Content section: what the node says. A text block's text where it is not typed on the page (a slot's
  * placeholder shows while it is empty, in a repeat's template a hint at the item's fields; it takes the focus when a
  * Repeat's array was just chosen), the title's single line where it is not typed on the page, a quote's text and
- * source, a callout's style and color, an image's picture with Replace and its caption, an image frame's picture (both
- * can read the picture from the data), a page number's style. A title has a look of its own and a document without data stores it as a plain
+ * source, a callout's style and color, an image's or an image frame's picture with Replace (both can read it from the
+ * data) and its caption, a table's caption, a page number's style. A title has a look of its own and a document without data stores it as a plain
  * string, so a mark typed with a shortcut is dropped from it before it is stored.
  */
 
@@ -30,6 +30,7 @@ import { TypstInspectorField } from '../../molecules/TypstInspectorField'
 import { PANEL_INPUT_CLASS, PANEL_TEXT_CLASS } from '../../molecules/typstPanelClasses'
 import { TypstContentField } from '../TypstContentField'
 import { CalloutColorField } from './CalloutColorField'
+import { CaptionFields } from './CaptionFields'
 import { ImagePictureField } from './ImagePictureField'
 import { QuoteContentFields } from './QuoteContentFields'
 
@@ -105,28 +106,23 @@ export function ContentFields({ node, leaf, onOpenEditor }: ContentFieldsProps) 
    }
    if (node.kind === 'pageNumber') return <PageNumberStyleField node={node} onChange={style => operations.patchNode('pageNumber', { style }, 'style')} />
    if (node.kind === 'placed' && isImageFrame(node) && node.body[0].kind === 'block') {
-      return <ImagePictureField image={node.body[0]} onOpenEditor={onOpenEditor} canBind />
+      return (
+         <>
+            <ImagePictureField image={node.body[0]} onOpenEditor={onOpenEditor} canBind />
+            <CaptionFields leaf={node.body[0]} />
+         </>
+      )
    }
    if (leaf === null || leafOperations === null) return null
    if (leaf.type === 'image') {
       return (
          <>
             <ImagePictureField image={leaf} onOpenEditor={onOpenEditor} canBind />
-            <TypstInspectorField label={t.typstCanvasImageCaption}>
-               <input
-                  type="text"
-                  value={leaf.caption ?? ''}
-                  aria-label={t.typstCanvasImageCaption}
-                  onChange={event => {
-                     const next = event.target.value
-                     leafOperations.patchLeaf({ caption: next === '' ? undefined : next }, 'caption')
-                  }}
-                  className={PANEL_INPUT_CLASS}
-               />
-            </TypstInspectorField>
+            <CaptionFields leaf={leaf} />
          </>
       )
    }
+   if (leaf.type === 'table') return <CaptionFields leaf={leaf} />
    if (!isSlotEligible(leaf)) return null
    // Text typed on the page is typed there alone: a callout keeps only its color here.
    if (isTypableNode(editing.document, leaf.id, canvasModeOf(editing.templateMode))) {
