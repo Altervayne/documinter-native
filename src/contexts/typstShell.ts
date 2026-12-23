@@ -1,6 +1,7 @@
 /*
  * What a Typst document's surfaces ask of the app around them: bring a dock panel forward, have the Blocks panel take
- * the focus in its search (All blocks... in an Insert menu), and the header's menus the page's own menus repeat (the
+ * the focus in its search (All blocks... in an Insert menu) or the Styles panel open a card (Edit beside a block's
+ * style), and the header's menus the page's own menus repeat (the
  * Document menu, Page view, Highlight data fields), built once by App so the two cannot drift. App provides it
  * beside the dock (TypstShellContext.tsx); a surface rendered without it (a test, a panel alone) reads null and
  * skips the request.
@@ -14,6 +15,7 @@ import type { PaneId } from '../types'
 import type { PanelId } from '../lib/dockLayout'
 import type { TypstDocumentMenuOptions } from '../lib/documentMenuEntries'
 import type { PageViewInput } from '../lib/typst/pageViewMenu'
+import type { StyleCardId } from '../lib/typst/styles/resolve'
 
 /** View > Highlight data fields: whether the underlines show, and its toggle. */
 export interface HighlightDataFieldsToggle {
@@ -39,6 +41,11 @@ export interface TypstShell {
    /** A search focus the Blocks panel has not taken yet: it may mount only once revealed. */
    catalogSearchRequested: boolean
    takeCatalogSearch:      () => void
+   /** Shows the Styles panel with one style's card open. */
+   requestStyleCard:       (styleId: StyleCardId) => void
+   /** A card the Styles panel has not opened yet, as the search above. */
+   styleCardRequest:       StyleCardId | null
+   takeStyleCard:          () => void
 }
 
 export const TypstShellContext = createContext<TypstShell | null>(null)

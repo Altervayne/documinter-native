@@ -174,3 +174,13 @@ describe('chips shown as pills', () => {
       element.remove()
    })
 })
+
+describe('the accent as a text color', () => {
+   it('is painted through the accent variable and read back by its name', () => {
+      const content = [{ text: 'Word', color: 'accent' }, { text: ' red', color: '#b91c1c' }]
+      const host = document.createElement('div')
+      host.innerHTML = renderInlineContent(content)
+      expect(host.querySelector<HTMLElement>('[data-color="accent"]')?.style.color).toBe('var(--doc-accent)')
+      expect(domToInlineContent(host)).toEqual(content)
+   })
+})

@@ -515,3 +515,33 @@ describe('shape items in a payload', () => {
       expect(malformedPath(at({ kind: 'rectangle' }, { height: mm(0) }))).toBe('typst.masters[0].items[0].height.value')
    })
 })
+
+describe('a block\'s own look in a payload', () => {
+   const look = { color: 'accent', align: 'justify', blockWidth: 60, spaceAbovePt: 4, spaceBelowPt: 6, keepWithNext: true, keepTogether: true }
+   const titled: TypstDocument = {
+      ...buildTypstFixture(),
+      flow: [
+         { kind: 'title', id: 'own-title', richText: [{ text: 'Titre' }], ...look } as FlowNode,
+         { kind: 'block', id: 'own-text', type: 'p', color: '#1f2a44', richText: [{ text: 'Mot', color: 'accent' }] },
+      ],
+   }
+
+   it('is read back as written', () => {
+      const parsed = parseTypstDocument(throughJson(titled))
+      expect(parsed.status === 'ok' && parsed.document.flow).toEqual(titled.flow)
+   })
+
+   it('is refused where it is not a color, a layout value or a text leaf', () => {
+      const withKey = (index: number, key: string, value: unknown): string | null => {
+         const payload = throughJson(titled) as { flow: Record<string, unknown>[] }
+         payload.flow[index][key] = value
+         return malformedPath(payload)
+      }
+      expect(withKey(1, 'color', 'red')).toBe('typst.flow[1].color')
+      expect(withKey(1, 'type', 'code')).toBe('typst.flow[1].color')
+      expect(withKey(0, 'keepWithNext', false)).toBe('typst.flow[0].keepWithNext')
+      expect(withKey(0, 'align', 'middle')).toBe('typst.flow[0].align')
+      expect(withKey(0, 'blockWidth', 0)).toBe('typst.flow[0].blockWidth')
+      expect(withKey(0, 'spaceAbovePt', '4')).toBe('typst.flow[0].spaceAbovePt')
+   })
+})

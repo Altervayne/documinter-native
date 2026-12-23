@@ -22,9 +22,9 @@ import { TypstInspectorField } from '../../molecules/TypstInspectorField'
 import type { ResolvedField, StyleSource } from '../../lib/typst/styles/resolve'
 import type { EditedField } from './styleEdits'
 
-function SourceTag({ source }: { source: StyleSource }) {
+export function SourceTag({ source, followedName }: { source: StyleSource; followedName?: string }) {
    const { t } = useLang()
-   const name = sourceName(t, source)
+   const name = followedName ?? sourceName(t, source)
    return (
       <span data-style-source="" className="inline-flex shrink-0 items-center gap-[3px] text-[11px] leading-4 text-muted" title={t.typstStyleFollows.replace('{source}', name)}>
          <CornerDownRight size={11} className="text-faint" />
@@ -40,20 +40,23 @@ interface StyleFieldProps<Value> {
    valueText: (value: Value) => string
    /** The control names the source itself. */
    namesSource?: boolean
+   /** Says at the end of the label row that a value set here is one object's own. */
+   setTag?:   string
    children:  ReactNode
 }
 
-export function StyleField<Value>({ label, field, valueText, namesSource, children }: StyleFieldProps<Value>) {
+export function StyleField<Value>({ label, field, valueText, namesSource, setTag, children }: StyleFieldProps<Value>) {
    const { t } = useLang()
    const isSet = field.shown.source === 'set'
-   const resetTo = `${valueText(field.follows.value)}, ${sourceName(t, field.follows.source)}`
+   const resetTo = `${valueText(field.follows.value)}, ${field.followedName ?? sourceName(t, field.follows.source)}`
    return (
       <div className="style-field" data-style-field={field.name} data-follows={isSet ? undefined : ''}>
          <TypstInspectorField
             label={label}
             isMarked={isSet}
             reset={isSet ? { to: resetTo, onReset: field.reset } : null}
-            trailing={isSet || namesSource === true ? undefined : <SourceTag source={field.shown.source} />}
+            ownTag={isSet ? setTag : undefined}
+            trailing={isSet || namesSource === true ? undefined : <SourceTag source={field.shown.source} followedName={field.followedName} />}
          >
             {children}
          </TypstInspectorField>
@@ -62,14 +65,20 @@ export function StyleField<Value>({ label, field, valueText, namesSource, childr
 }
 
 /** A yes or no field: the checkbox with its label, on one line. */
-export function StyleCheckField({ label, field }: { label: string; field: EditedField<boolean> }) {
+export function StyleCheckField({ label, field, disabled, isPlain }: {
+   label: string
+   field: EditedField<boolean>
+   disabled?: boolean
+   /** A followed value is drawn as any checkbox and names no source. */
+   isPlain?: boolean
+}) {
    const { t } = useLang()
    const isSet = field.shown.source === 'set'
    const resetTitle = t.typstFieldResetTo.replace('{value}', sourceName(t, field.follows.source))
    return (
-      <div className="style-field relative flex min-h-[18px] items-center gap-1.5" data-style-field={field.name} data-follows={isSet ? undefined : ''}>
+      <div className="style-field relative flex min-h-[18px] items-center gap-1.5" data-style-field={field.name} data-follows={isSet || isPlain === true ? undefined : ''}>
          {isSet && <SetDot className="absolute top-1/2 -left-[9px] -mt-[3px]" />}
-         <Checkbox checked={field.shown.value} onChange={field.set} label={label} className={`text-xs ${isSet ? 'text-text' : 'text-muted'}`} />
+         <Checkbox checked={field.shown.value} onChange={field.set} disabled={disabled} label={label} className={`text-xs ${isSet ? 'text-text' : 'text-muted'}`} />
          <span className="ml-auto flex shrink-0 items-center">
             {isSet ? (
                <button
@@ -82,16 +91,16 @@ export function StyleCheckField({ label, field }: { label: string; field: Edited
                >
                   <RotateCcw size={12} />
                </button>
-            ) : <SourceTag source={field.shown.source} />}
+            ) : isPlain === true ? null : <SourceTag source={field.shown.source} />}
          </span>
       </div>
    )
 }
 
 /** The words of a followed value's source, for a control that shows them inside itself. */
-export function InsideSource({ field }: { field: ResolvedField<unknown> }) {
+export function InsideSource({ field, followedName }: { field: ResolvedField<unknown>; followedName?: string }) {
    const { t } = useLang()
    if (field.source === 'set') return null
-   const name = sourceName(t, field.source)
+   const name = followedName ?? sourceName(t, field.source)
    return <span data-style-source="" className="mr-[5px] min-w-0 truncate text-[11px] leading-4 text-muted" title={t.typstStyleFollows.replace('{source}', name)}>{name}</span>
 }

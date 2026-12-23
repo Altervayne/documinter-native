@@ -29,7 +29,7 @@ import type { ChipResolver, RunRuleResolver } from './inlineTypst'
 import type { LeafBindings } from './model/leafBlock'
 import { JUSTIFIABLE_LEAF_TYPES } from './model/leafBlock'
 import type { CellRules, StyleRule, TargetRules, TextRange, VisibilityMode } from './model/ruleTypes'
-import type { DataPath, FlowNode, ImageFit, NodeId, TableRowBinding, TrackSize, TypstStyles } from './model/types'
+import type { DataPath, FlowNode, ImageFit, LeafType, NodeId, StyleColor, TableRowBinding, TrackSize, TypstStyles } from './model/types'
 import type { PressEmitter, RepeatScope, TreeLoop } from './pressEmit'
 import type { TestScope } from './ruleEmit'
 import type { BandFit } from './bandFit'
@@ -48,14 +48,14 @@ import { blankHeightIn, figureSizingIn, svgAspect } from './bandFit'
 import { inlineLeafRuns, typstStringLiteral } from './inlineTypst'
 import { FALLBACK_IMAGE_SIZE, imageDataUrlDimensions } from './imageDimensions'
 import { svgDrawingText } from '../imageData'
-import { typstLength, typstRgb, typstTrackList } from './documintStyle'
+import { styleColorSource, typstLength, typstRgb, typstTrackList } from './documintStyle'
 import { rowBindingAt, rowRepeatSource } from './model/pressScope'
 import { rangeNumbersItems } from './model/itemNumbering'
 import { DEFAULT_TREE_INDENT, holdsOnlyNumbering, TREE_INDENT_DEPTH_CAP, treeIndentColumn, treeKeepsOf } from './model/treeBinding'
 import { isBlankText, isEmptyLeaf } from './emptyNodes'
 import { repeatLoopHead, repeatScope, testScope, treeCopyLabel, treeLoopOf, treeOpenKey } from './pressEmit'
 import { fillSpread, frameOpening, hideOpening, looksOpening, shownTest } from './ruleEmit'
-import { styleSpaceOf } from './styles/resolve'
+import { keptSpaceOf, styleSpaceOf } from './styles/resolve'
 import { tableLinesForm } from './tableLinesEmit'
 
 // #############
@@ -484,21 +484,26 @@ function ownJustify(block: Block, bindings: LeafBindings, justifiedAbove: boolea
 /** The layout wrappers of a block, outermost first: above/below spacing, then (not for a figure) alignment with its
  *  justification, then a width under 100%, then the background frame its rules draw. Absent fields add no wrapper. A
  *  heading is sticky only inside its own blocks, so with `sticky` the outermost block written here is sticky too. Any
- *  block written here hides the space the leaf's style sets, so it takes it over for the sides the leaf leaves. */
+ *  block written here hides the space the leaf's style sets, so it takes it over for the sides the leaf leaves. A
+ *  leaf kept with the next or on one page (`keeps`) always gets the outer block, which carries the keep. */
 function layoutWrapper(
    block: Block, space: LeafBindings, justify: boolean | undefined, fills: readonly string[], sticky: boolean, styles: TypstStyles | undefined,
+   keeps: boolean,
 ): { open: string; close: string } {
    const openings: string[] = []
    const spacing: string[] = []
    const isNarrow = !FIGURE_TYPES.has(block.type) && block.blockWidth !== undefined && block.blockWidth < 100
    const isWrapped = space.spaceAbovePt !== undefined || space.spaceBelowPt !== undefined || isNarrow || fills.length > 0
-   const inherited = isWrapped ? styleSpaceOf(styles, block.type) : {}
+   const keptNext = keeps && block.keepWithNext === true
+   const keptWhole = keeps && block.keepTogether === true
+   const isKept = keptNext || keptWhole
+   const inherited = isKept ? keptSpaceOf(styles, block.type as LeafType) : isWrapped ? styleSpaceOf(styles, block.type) : {}
    const above = space.spaceAbovePt ?? inherited.spaceAbovePt
    const below = space.spaceBelowPt ?? inherited.spaceBelowPt
    if (above !== undefined) spacing.push(`above: ${above}pt`)
    if (below !== undefined) spacing.push(`below: ${below}pt`)
    // Full width, or an auto-width block would shrink to its content and the alignment inside it would do nothing.
-   if (spacing.length > 0) openings.push(`#block(width: 100%, ${spacing.join(', ')})[`)
+   if (spacing.length > 0 || isKept) openings.push(`#block(${['width: 100%', ...spacing].join(', ')})[`)
    if (!FIGURE_TYPES.has(block.type)) {
       // Justified lines still end on the left, whatever the container aligns.
       const side = block.align ?? (justify === true ? 'left' : undefined)
@@ -509,8 +514,9 @@ function layoutWrapper(
       if (isNarrow) openings.push(`#block(width: ${block.blockWidth}%)[`)
    }
    if (fills.length > 0) openings.push(frameOpening(fills, true))
-   const outermost = sticky ? openings.findIndex(opening => opening.startsWith('#block(')) : -1
-   if (outermost >= 0) openings[outermost] = openings[outermost].replace('#block(', '#block(sticky: true, ')
+   const held = [...(sticky || keptNext ? ['sticky: true'] : []), ...(keptWhole ? ['breakable: false'] : [])]
+   const outermost = held.length === 0 ? -1 : openings.findIndex(opening => opening.startsWith('#block('))
+   if (outermost >= 0) openings[outermost] = openings[outermost].replace('#block(', `#block(${held.join(', ')}, `)
    return { open: openings.join(''), close: ']'.repeat(openings.length) }
 }
 
@@ -1211,9 +1217,13 @@ export function writeOmitted(writer: SourceWriter, nodeId: NodeId, kind: string,
 
 /** The context of the nodes inside a node, and of its own leaves: its text looks added to the inherited ones,
  *  and its text ranges. */
-export function nodeContext<Context extends BlockEmitContext>(context: Context, rules: TargetRules | undefined, ranges: readonly TextRange[] | undefined): Context {
+export function nodeContext<Context extends BlockEmitContext>(
+   context: Context, rules: TargetRules | undefined, ranges: readonly TextRange[] | undefined, color?: StyleColor,
+): Context {
+   // The node's own color goes before its rules, so a rule that applies wins.
+   const own = color === undefined ? [] : [`#text(fill: ${styleColorSource(color)})[`]
    const looks = styleLookOpenings(context.press, rules?.styles, testScope(templateScope(context)), false)
-   return { ...context, looks: [...(context.looks ?? []), ...looks], ranges }
+   return { ...context, looks: [...(context.looks ?? []), ...own, ...looks], ranges }
 }
 
 /** One block as a node, or its quarantine stand-in under its id. A last good stand-in is written from
@@ -1239,8 +1249,8 @@ export function writeBlockNode(
    const where = testScope(templateScope(context))
    const sticky = Object.hasOwn(HEADING_LEVELS, emitted.block.type)
    const justify = ownJustify(emitted.block, emitted.bindings, context.justifiedAbove === true)
-   const { open, close } = layoutWrapper(emitted.block, fills ? {} : emitted.bindings, justify, fillSpreads(context.press, rules?.styles, where), sticky, context.styles)
-   const inner = nodeContext(context, rules, emitted.bindings.ranges)
+   const { open, close } = layoutWrapper(emitted.block, fills ? {} : emitted.bindings, justify, fillSpreads(context.press, rules?.styles, where), sticky, context.styles, !fills)
+   const inner = nodeContext(context, rules, emitted.bindings.ranges, emitted.bindings.color)
    const isEmpty = !readsImageFromData(emitted.block, context, emitted.bindings) && isEmptyLeaf(emitted.block, Boolean(emitted.block.src))
    const anchor = isEmpty ? blankAnchor(context, block.id) : null
    // A table printing a tree is marked in the node table as a Repeat is: its lines carry copy labels in the preview.

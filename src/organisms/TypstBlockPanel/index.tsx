@@ -27,7 +27,7 @@ import { useTypstEditing } from '../../contexts/TypstEditingContext'
 import { useBlockPanelFolds } from '../../hooks/useBlockPanelFolds'
 import { useTypstNodeCommands } from '../../hooks/useTypstNodeCommands'
 import { useTypstNodeOperations } from '../../hooks/useTypstNodeOperations'
-import { BLOCK_PANEL_SECTIONS, blockPanelSections, OPTIONAL_SECTIONS, panelLeafOf, windowTargetOf } from '../../lib/typst/blockPanelSections'
+import { BLOCK_PANEL_SECTIONS, blockPanelSections, OPTIONAL_SECTIONS, panelLeafOf, textSubjectOf, windowTargetOf } from '../../lib/typst/blockPanelSections'
 import { blockKindLabel } from '../../lib/typst/blockKinds'
 import { updateLeaf } from '../../lib/typst/model/operations'
 import { setPlacedFrame } from '../../lib/typst/model/placedOperations'
@@ -60,6 +60,7 @@ import { PlacedItemsFields } from './PlacedItemsFields'
 import { PlacementFields } from './PlacementFields'
 import { RepeatColumnsFields } from './RepeatColumnsFields'
 import { RepeatLayoutFields } from './RepeatLayoutFields'
+import { TextFields } from './TextFields'
 
 // ###########
 // # HELPERS #
@@ -71,6 +72,7 @@ function sectionTitle(id: BlockPanelSectionId, node: FlowNode, t: T): string {
       case 'slot':        return t.typstSlotSection
       case 'columns':     return t.typstSectionColumns
       case 'rowsLines':   return t.typstSectionRowsLines
+      case 'text':        return t.typstSectionText
       case 'layout':      return t.typstSectionLayout
       case 'shape':       return node.kind === 'placed' && (node.shape?.kind === 'line' || node.shape?.kind === 'path') ? blockKindLabel(node.shape.kind, t) : t.typstSectionShape
       case 'placement':   return t.typstSectionPlacement
@@ -201,9 +203,15 @@ export function TypstBlockPanel() {
             return leaf === null ? null : <TableColumnsFields table={leaf} />
          case 'rowsLines':
             return leaf === null ? null : <><TypstTableHeaderField table={leaf} /><TypstTableLinesField table={leaf} /></>
-         case 'layout':
+         case 'text': {
+            const subject = textSubjectOf(node)
+            return subject === null ? null : <TextFields node={subject} />
+         }
+         case 'layout': {
             if (node.kind === 'repeat') return <RepeatLayoutFields repeat={node} />
-            return leaf === null ? null : <LayoutFields leaf={leaf} />
+            const subject = node.kind === 'title' ? node : leaf
+            return subject === null ? null : <LayoutFields node={subject} />
+         }
          case 'shape':
             return item === null ? null : <TypstShapeSection node={item} />
          case 'placement':

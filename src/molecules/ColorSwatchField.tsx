@@ -35,6 +35,9 @@ interface ColorSwatchFieldProps {
    /** Draws the swatch muted: `value` is the color the field falls back to, not one set on it. */
    following?: boolean
    disabled?: boolean
+   /** A button of another shape in place of the swatch, with no click of its own: the field opens and closes the
+    *  popover at it. The focus may stay outside the popover then, so Escape closes it from anywhere. */
+   trigger?: (isOpen: boolean) => ReactNode
    /** A row of colors to pick from under the picker. */
    swatches?: string[]
    /** The row's label, in the app's language. */
@@ -60,7 +63,7 @@ const SWATCH_CHECKER = 'repeating-conic-gradient(#c8cbd1 0 25%, #ffffff 0 50%) 0
  * Unlike the graph/meta-field popovers the reset row here is optional (pass `onReset` only when the
  * field can fall back to something).
  */
-export function ColorSwatchField({ value, title, ariaLabel, onChange, onReset, resetLabel, className, following, disabled, swatches, swatchesLabel, alpha, commitsOnRelease, lead }: ColorSwatchFieldProps) {
+export function ColorSwatchField({ value, title, ariaLabel, onChange, onReset, resetLabel, className, following, disabled, swatches, swatchesLabel, alpha, commitsOnRelease, lead, trigger }: ColorSwatchFieldProps) {
    const [isOpen, setIsOpen]         = useState(false)
    const [anchorRect, setAnchorRect] = useState<DOMRect | null>(null)
    const triggerRef = useRef<HTMLButtonElement>(null)
@@ -87,29 +90,35 @@ export function ColorSwatchField({ value, title, ariaLabel, onChange, onReset, r
       setIsOpen(false)
    }
 
-   function toggle(): void {
+   function toggle(button: HTMLElement | null): void {
       if (isOpen) {
          close()
          return
       }
-      setAnchorRect(triggerRef.current?.getBoundingClientRect() ?? null)
+      setAnchorRect(button?.getBoundingClientRect() ?? null)
       setIsOpen(true)
    }
 
    return (
       <>
-         <button
-            type="button"
-            ref={triggerRef}
-            className={className ? `color-swatch-btn ${className}` : 'color-swatch-btn'}
-            data-color-swatch-trigger
-            data-following={following ? '' : undefined}
-            disabled={disabled}
-            style={{ background: alpha === true && shown !== 'transparent' ? `linear-gradient(${shown}, ${shown}), ${SWATCH_CHECKER}` : shown }}
-            aria-label={ariaLabel}
-            title={ariaLabel}
-            onClick={toggle}
-         />
+         {trigger !== undefined ? (
+            <span className="contents" data-color-swatch-trigger onClick={event => toggle(event.currentTarget.firstElementChild as HTMLElement | null)}>
+               {trigger(isOpen)}
+            </span>
+         ) : (
+            <button
+               type="button"
+               ref={triggerRef}
+               className={className ? `color-swatch-btn ${className}` : 'color-swatch-btn'}
+               data-color-swatch-trigger
+               data-following={following ? '' : undefined}
+               disabled={disabled}
+               style={{ background: alpha === true && shown !== 'transparent' ? `linear-gradient(${shown}, ${shown}), ${SWATCH_CHECKER}` : shown }}
+               aria-label={ariaLabel}
+               title={ariaLabel}
+               onClick={() => toggle(triggerRef.current)}
+            />
+         )}
          {isOpen && anchorRect && (
             <ColorSwatchPopover
                anchorRect={anchorRect}
@@ -121,6 +130,7 @@ export function ColorSwatchField({ value, title, ariaLabel, onChange, onReset, r
                onClose={close}
                picker={{ swatches, swatchesLabel, alpha, onCommitted: commitsOnRelease === true ? release : undefined }}
                lead={lead}
+               closesOnOutsideEscape={trigger !== undefined}
             />
          )}
       </>
@@ -142,6 +152,8 @@ interface ColorSwatchPopoverProps {
    onClose:     () => void
    /** Shown between the title and the picker; `close` closes the popover. */
    lead?:       (close: () => void) => ReactNode
+   /** Closes on an Escape pressed with the focus outside the popover too. */
+   closesOnOutsideEscape?: boolean
    /** The picker's extras, for a field that accepts every hex form: opacity, the colors to pick from and the
     *  recents (each row hidden when its list is empty), what a committed pick or drag release does, and a line
     *  under the picker. */
@@ -158,7 +170,7 @@ interface ColorSwatchPopoverProps {
 
 /** The field's popover alone, for a trigger of another shape (a segmented option): the ColorPicker under a title,
  *  placed below or above its anchor rect, closed by a press outside it or by Escape. */
-export function ColorSwatchPopover({ anchorRect, value, title, resetLabel, onPick, onReset, onClose, lead, picker }: ColorSwatchPopoverProps) {
+export function ColorSwatchPopover({ anchorRect, value, title, resetLabel, onPick, onReset, onClose, lead, closesOnOutsideEscape, picker }: ColorSwatchPopoverProps) {
    const { ref, top, left } = useViewportClampedPosition<HTMLDivElement>({ type: 'rect', rect: anchorRect })
 
    // Dismiss on outside pointerdown, ignoring the swatch trigger (its own click toggles the popover;
@@ -173,6 +185,18 @@ export function ColorSwatchPopover({ anchorRect, value, title, resetLabel, onPic
       document.addEventListener('pointerdown', handlePointerDown)
       return () => document.removeEventListener('pointerdown', handlePointerDown)
    }, [onClose, ref])
+
+   // An Escape from inside the popover is its own handler's, below, and never gets here.
+   useEffect(() => {
+      if (closesOnOutsideEscape !== true) return
+      function handleKeyDown(event: KeyboardEvent) {
+         if (event.key !== 'Escape' || ref.current?.contains(event.target as Node)) return
+         event.preventDefault()
+         onClose()
+      }
+      document.addEventListener('keydown', handleKeyDown)
+      return () => document.removeEventListener('keydown', handleKeyDown)
+   }, [closesOnOutsideEscape, onClose, ref])
 
    return createPortal(
       // z above the modal layer (dialogs are z-[10000]): the swatch is used inside modals, and an

@@ -7,6 +7,7 @@ import { createRoot, type Root } from 'react-dom/client'
 import { LangProvider } from '../contexts/LangContext'
 import { createTextCaretStore, type EditedField, type TextCaretStore } from '../hooks/useTypstTextEditing'
 import { fieldChipRun } from '../lib/inline'
+import { flowDocument } from '../lib/typst/emitTestDocuments'
 import { buildTypstFixture } from '../lib/typst/model/fixtures'
 import { editRichText } from '../lib/typst/model/textEdits'
 import { createPageHostStore, type PageHostStore } from '../lib/typst/pageHosts'
@@ -52,7 +53,7 @@ function Page() {
    return createElement('div', { ref: setElement, 'data-page-index': 0, 'data-page-width-pt': 600 })
 }
 
-function render(field: EditedField, hasFields = false, handlers = { onToggleMark: vi.fn(), onLink: vi.fn(), onInsertField: vi.fn() }): typeof handlers {
+function render(field: EditedField, hasFields = false, handlers = { onToggleMark: vi.fn(), onColor: vi.fn(), onLink: vi.fn(), onInsertField: vi.fn() }): typeof handlers {
    act(() => root.render(createElement(LangProvider, { lang: 'en', setLang: () => {}, children:
       createElement(Fragment, null, createElement(Page), createElement(TypstFormatBar, { store, field, hosts, hasFields, ...handlers })) })))
    return handlers
@@ -134,5 +135,57 @@ describe('the format bar', () => {
       expect(bar()).toBeNull()
       select(0, 4, { picker: { query: '', active: 0, anchor: { left: 0, top: 0, width: 0, height: 0 } } })
       expect(bar()).toBeNull()
+   })
+})
+
+describe('the color button', () => {
+   const popover = (): HTMLElement | null => document.querySelector<HTMLElement>('.pqc-root')
+   const swatchBar = (): string => button('Text color').querySelector<HTMLElement>('[data-format-color-bar]')?.style.background ?? ''
+   const inPopover = (text: string): HTMLElement | undefined =>
+      Array.from(document.querySelectorAll<HTMLElement>('body > div button')).find(element => element.textContent === text)
+
+   it('sits between Italic and Link and shows the color of the selection', () => {
+      render(fieldOf([{ text: 'Go ' }, { text: 'here', color: '#b91c1c' }]))
+      select(0, 3)
+      expect(Array.from(bar()?.querySelectorAll('button') ?? []).map(element => element.getAttribute('aria-label'))).toEqual(['Bold', 'Italic', 'Text color', 'Link'])
+      expect([button('Text color').getAttribute('aria-pressed'), swatchBar()]).toEqual(['false', 'currentcolor'])
+      select(3, 7)
+      expect([button('Text color').getAttribute('aria-pressed'), swatchBar()]).toEqual(['true', 'rgb(185, 28, 28)'])
+   })
+
+   it('offers the accent, and no way back while the words have no color', () => {
+      const handlers = render(fieldOf())
+      select(0, 7)
+      act(() => button('Text color').click())
+      expect(popover()).not.toBeNull()
+      expect(inPopover('Back to Body')).toBeUndefined()
+      act(() => document.querySelector<HTMLElement>('[data-style-accent-choice]')?.click())
+      expect(handlers.onColor.mock.calls).toEqual([['accent']])
+      expect(popover()).toBeNull()
+   })
+
+   it('takes the color off with the name of the block style', () => {
+      const handlers = render(fieldOf([{ text: 'Go here', color: '#b91c1c' }]))
+      select(0, 7)
+      act(() => button('Text color').click())
+      act(() => inPopover('Back to Body')?.click())
+      expect(handlers.onColor.mock.calls).toEqual([[null]])
+   })
+   it('names a heading\'s style and shows the heading\'s own color under the words\'', () => {
+      const heading = { kind: 'block' as const, id: 'paragraph', type: 'h3' as const, color: '#1d4ed8' as const }
+      const field = { ...fieldOf(), document: flowDocument([{ ...heading, richText: [{ text: TEXT, color: '#b91c1c' }] }]) }
+      render(field)
+      select(0, 7)
+      act(() => button('Text color').click())
+      expect(inPopover('Back to Heading 2')).toBeDefined()
+      render({ ...field, document: flowDocument([{ ...heading, richText: [{ text: TEXT }] }]) })
+      expect(document.querySelector<HTMLInputElement>('.pqc-hex-input')?.value).toBe('1d4ed8')
+   })
+
+   it('is not offered on the title, whose text carries no marks', () => {
+      const title = { kind: 'title' as const, id: 'paragraph', richText: [{ text: TEXT }] }
+      render({ ...fieldOf(), target: { ...TARGET, field: { kind: 'title' } }, document: flowDocument([title]) }, true)
+      act(() => store.set({ target: { ...TARGET, field: { kind: 'title' } }, selection: { anchor: 0, caret: { offset: 7, prefersEnd: false, goalX: null } }, page: 0, serial: 1 }))
+      expect(Array.from(bar()?.querySelectorAll('button') ?? []).map(element => element.getAttribute('aria-label'))).toEqual(['Insert a data field (or type {)'])
    })
 })

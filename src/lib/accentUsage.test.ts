@@ -57,6 +57,7 @@ const ALLOWED: Record<string, { uses: number; roles: Role[] }> = {
    'molecules/TypstCellOutline.tsx':                         { uses: 1,  roles: ['selection'] },
    'molecules/TypstColumnDividers.tsx':                      { uses: 7,  roles: ['selection', 'active'] },
    'molecules/TypstEditableName.tsx':                        { uses: 1,  roles: ['focus'] },
+   'molecules/TypstInspectorField.tsx':                      { uses: 1,  roles: ['active'] },
    'molecules/TypstFloatingToolbar.tsx':                     { uses: 2,  roles: ['active'] },
    'molecules/TypstGuideDragLabels.tsx':                     { uses: 1,  roles: ['active'] },
    'molecules/TypstKindLabel.tsx':                           { uses: 1,  roles: ['active'] },

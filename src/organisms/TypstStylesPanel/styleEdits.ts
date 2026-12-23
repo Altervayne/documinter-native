@@ -16,7 +16,9 @@ import type { ResolvedBody, ResolvedField, ResolvedLook } from '../../lib/typst/
 export type StyleCommit = TypstEditingActions['commit']
 
 export interface EditedField<Value> extends StyleEntry<ResolvedField<Value>> {
-   name:  string
+   name:          string
+   /** What the followed value's source is called, where it is not Body or Default: a block's style. */
+   followedName?: string
    set:   (value: Value) => void
    reset: () => void
 }

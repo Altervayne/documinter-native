@@ -28,12 +28,13 @@ export function typstStringLiteral(value: string): string {
 }
 
 /** The calls opening a run's marks, outermost first: link, highlight, text fill, strong, emph, underline,
- *  strike. The run's highlight value is its color, so it rides the `fill` argument. */
+ *  strike. The run's highlight value is its color, so it rides the `fill` argument; a text color may name the
+ *  document's accent. */
 function markOpenings(run: InlineRun): string[] {
    const openings: string[] = []
    if (run.link !== undefined) openings.push(`#link(${typstStringLiteral(run.link)})[`)
    if (run.highlight)          openings.push(`#highlight(fill: rgb(${typstStringLiteral(run.highlight)}))[`)
-   if (run.color)              openings.push(`#text(fill: rgb(${typstStringLiteral(run.color)}))[`)
+   if (run.color)              openings.push(`#text(fill: ${run.color === 'accent' ? 'accent' : `rgb(${typstStringLiteral(run.color)})`})[`)
    if (run.bold)               openings.push('#strong[')
    if (run.italic)             openings.push('#emph[')
    if (run.underline)          openings.push('#underline[')

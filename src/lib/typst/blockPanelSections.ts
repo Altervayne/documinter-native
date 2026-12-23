@@ -4,16 +4,16 @@
  * off its default while the model stores it: the operations drop a value set back to its default, so presence is
  * the whole test. The item's size and offsets are where it is, never a default, and set no mark.
  *
- * The panel speaks for the selected node and, for a placed item holding one text block, for that block too: its
- * text, slot, layout and link show with the item's own placement and frame. A leaf edited in its window (a table,
- * a list, code, math, a graph, a diagram, a checklist, a divider) has no Content section, nor has text typed on the
- * page in content mode, but for a callout's color. Data never shows for a
- * page break or a page number, and shows on any other node holding a repeat or rules, even outside a data
- * document. A Repeat has no text of its own: its Columns are its copies per line and their gap, its Layout the space
- * above and below the group. Outside template mode, page template content shows only what filling it allows. A shape
- * item holds nothing: no content, no slot, and its paint is not a frame style but its Shape section, above Placement.
- * A line has no Frame section: its length and angle are its Shape fields. A Focused document has no Slot, Placement or
- * Template section: nothing in it makes a slot, places an item or locks one.
+ * The panel speaks for the selected node and, for a placed item holding one text block, for that block too: its text,
+ * slot, layout and link show with the item's own placement and frame. A leaf edited in its window (a table, a list,
+ * code, math, a graph, a diagram, a checklist, a divider) has no Content section, nor has text typed on the page in
+ * content mode, but for a callout's color. Data never shows for a page break or a page number, and shows on any other
+ * node holding a repeat or rules, even outside a data document. A Repeat has no text of its own: its Columns are its
+ * copies per line and their gap, its Layout the space above and below the group. Outside template mode, page template
+ * content shows only what filling it allows. A shape item holds nothing: no content, no slot, and its paint is not a
+ * frame style but its Shape section, above Placement. A text block and the title have a Text section, their style and
+ * color, before their Layout. A line has no Frame section: its length and angle are its Shape fields. A Focused
+ * document has no Slot, Placement or Template section: nothing in it makes a slot, places an item or locks one.
  */
 
 // -- Lib Imports --
@@ -21,6 +21,7 @@ import { nodeDisplayName } from './blockKinds'
 import { canEditContent, movableTargetOf } from './editPermissions'
 import { cellOfNode } from './model/cellAlign'
 import { densityOf } from './model/density'
+import { JUSTIFIABLE_LEAF_TYPES } from './model/leafBlock'
 import { findNode } from './model/nodeIndex'
 import { anchoredRunOf } from './model/placedAnchors'
 import { loneTextBlockOf } from './model/placedName'
@@ -34,7 +35,7 @@ import { isTypableNode } from './typableFields'
 
 // -- Type Imports --
 import type { CanvasMode } from './editPermissions'
-import type { BlockNode, FlowNode, NodeId, PlacedNode, SlotSetting, TypstDocument } from './model/types'
+import type { BlockNode, FlowNode, NodeId, PlacedNode, SlotSetting, TitleNode, TypstDocument } from './model/types'
 import type { T } from '../i18n'
 
 // #########
@@ -42,7 +43,7 @@ import type { T } from '../i18n'
 // #########
 
 export const BLOCK_PANEL_SECTIONS = [
-   'content', 'slot', 'columns', 'rowsLines', 'layout', 'shape', 'placement', 'frame', 'frameStyle', 'template', 'data', 'placedItems', 'link',
+   'content', 'slot', 'columns', 'rowsLines', 'text', 'layout', 'shape', 'placement', 'frame', 'frameStyle', 'template', 'data', 'placedItems', 'link',
 ] as const
 
 export type BlockPanelSectionId = typeof BLOCK_PANEL_SECTIONS[number]
@@ -184,9 +185,17 @@ function rowsLinesChanged(leaf: BlockNode): boolean {
    return leaf.headerRow === false || leaf.headerRepeat === false || leaf.lines !== undefined
 }
 
-function layoutChanged(leaf: BlockNode): boolean {
-   return leaf.blockWidth !== undefined || leaf.align !== undefined || leaf.spaceAbovePt !== undefined
-      || leaf.spaceBelowPt !== undefined || leaf.imageHeight !== undefined
+function layoutChanged(node: BlockNode | TitleNode): boolean {
+   return node.blockWidth !== undefined || node.align !== undefined || node.spaceAbovePt !== undefined
+      || node.spaceBelowPt !== undefined || node.keepWithNext === true || node.keepTogether === true
+      || (node.kind === 'block' && node.imageHeight !== undefined)
+}
+
+/** The node whose text takes a look of its own: the title, or a text block. */
+export function textSubjectOf(node: FlowNode): BlockNode | TitleNode | null {
+   if (node.kind === 'title') return node
+   const leaf = panelLeafOf(node)
+   return leaf !== null && JUSTIFIABLE_LEAF_TYPES.has(leaf.type) ? leaf : null
 }
 
 function frameChanged(document: TypstDocument, node: FlowNode, item: PlacedNode | null, leaf: BlockNode | null): boolean {
@@ -252,7 +261,10 @@ export function blockPanelSections(document: TypstDocument, nodeId: NodeId, cont
    }
    if (isTable || node.kind === 'grid' || node.kind === 'repeat') add('columns', columnsChanged(node, leaf))
    if (isTable && leaf !== null) add('rowsLines', rowsLinesChanged(leaf))
+   const textSubject = textSubjectOf(node)
+   if (textSubject !== null) add('text', textSubject.color !== undefined)
    if (leaf !== null && imageFrame === null) add('layout', layoutChanged(leaf))
+   if (node.kind === 'title') add('layout', layoutChanged(node))
    if (node.kind === 'repeat') add('layout', node.spaceAbovePt !== undefined || node.spaceBelowPt !== undefined)
    if (item?.shape !== undefined) add('shape', false)
    if (item !== null) add('placement', item.layer !== undefined)

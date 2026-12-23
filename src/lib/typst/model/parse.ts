@@ -31,7 +31,7 @@ import { POLYGON_SIDES_MAX, POLYGON_SIDES_MIN, STAR_POINTS_MAX, STAR_POINTS_MIN 
 import { PATH_GRID, PATH_NODES_MIN } from './pathModel'
 import { isDataKey, isDataPath, isRootRepeatPath } from './dataPath'
 import { isJsonObject, JSON_MAX_DEPTH, readJsonText } from './jsonText'
-import { DATA_LEAF_KEYS } from './leafBlock'
+import { DATA_LEAF_KEYS, JUSTIFIABLE_LEAF_TYPES } from './leafBlock'
 import { MIN_LINE_SPACING, NAMED_STYLE_IDS, namedStyleFields, STYLE_FONTS, STYLE_WEIGHTS } from './styleFields'
 import { upgradeStoredPayload } from './storedPayloadUpgrade'
 import { CELL_PROPERTIES, LEAF_PROPERTIES, leafTakesProperty, PLACED_PROPERTIES } from './propertyFrom'
@@ -650,6 +650,8 @@ function checkLeaf(node: JsonObject, path: string, version: PayloadVersion): voi
    optional(node, 'align', path, (align, alignPath) => expectOneOf(align, alignPath, LEAF_ALIGNS))
    optional(node, 'spaceAbovePt', path, expectNumber)
    optional(node, 'spaceBelowPt', path, expectNumber)
+   if ('color' in node && !JUSTIFIABLE_LEAF_TYPES.has(type as LeafType)) fail(`${path}.color`, 'a text leaf only')
+   optional(node, 'color', path, checkStyleColor)
    if ('richAttribution' in node && type !== 'quote') fail(`${path}.richAttribution`, 'a quote only')
    optional(node, 'richAttribution', path, inline)
    optional(node, 'caption', path, expectString)
@@ -685,6 +687,20 @@ function checkLeaf(node: JsonObject, path: string, version: PayloadVersion): voi
          if (property in from && !leafTakesProperty(type as LeafType, property)) fail(`${fromPath}.${property}`, 'not a property of this block')
       }
    })
+}
+
+const TITLE_KEYS = ['kind', 'id', 'text', 'color', 'align', 'blockWidth', 'spaceAbovePt', 'spaceBelowPt', 'keepWithNext', 'keepTogether']
+
+/** What a title sets of its look and layout. */
+function checkTitleLook(node: JsonObject, path: string): void {
+   optional(node, 'color', path, checkStyleColor)
+   optional(node, 'align', path, (align, alignPath) => expectOneOf(align, alignPath, LEAF_ALIGNS))
+   optional(node, 'blockWidth', path, expectPositiveNumber)
+   optional(node, 'spaceAbovePt', path, expectNumber)
+   optional(node, 'spaceBelowPt', path, expectNumber)
+   for (const key of ['keepWithNext', 'keepTogether']) {
+      optional(node, key, path, (flag, flagPath) => { if (flag !== true) fail(flagPath, 'expected true') })
+   }
 }
 
 function checkSlot(value: unknown, path: string, type: string): void {
@@ -845,8 +861,9 @@ function checkNode(value: unknown, path: string, context: NodeContext): void {
          expectOneOf(node.style, `${path}.style`, NUMBER_STYLES)
          return
       case 'title':
-         expectKeys(node, path, nodeKeys(version === 2 ? ['kind', 'id', 'text', 'richText'] : ['kind', 'id', 'text'], version, true))
+         expectKeys(node, path, nodeKeys(version === 2 ? [...TITLE_KEYS, 'richText'] : TITLE_KEYS, version, true))
          optional(node, 'ranges', path, checkRanges)
+         checkTitleLook(node, path)
          if ('richText' in node) {
             if ('text' in node) fail(`${path}.richText`, 'a title holds either text or rich text')
             checkInlineContent(node.richText, `${path}.richText`, version)

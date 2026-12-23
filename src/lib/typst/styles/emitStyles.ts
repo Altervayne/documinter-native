@@ -13,10 +13,10 @@
 import { BODY_FONT, MONO_FONT, styleColorSource, typstRgb, type DocumintColors } from '../documintStyle'
 import { typstStringLiteral } from '../inlineTypst'
 import { FONT_FACES, lineGapEm, WEIGHT_VALUES } from './fontFaces'
-import { resolvedBody, resolvedStyle, type ResolvedLook } from './resolve'
+import { keptSpaceOf, resolvedBody, resolvedStyle, styleSpaceOf, type ResolvedLook } from './resolve'
 
 // -- Type Imports --
-import type { HeadingStyleId, NamedStyleId, TypstStyles } from '../model/types'
+import type { HeadingStyleId, NamedStyleId, TitleNode, TypstStyles } from '../model/types'
 
 // ########
 // # BODY #
@@ -184,17 +184,44 @@ function quoteRules(styles: TypstStyles, colors: DocumintColors): string[] {
 // # TITLE #
 // #########
 
-/** What opens a title in the look of its base, a block then its text, `frame` (a background's opening) between them.
- *  Each opening bracket is the caller's to close. */
-export function titleOpening(styles: TypstStyles, colors: DocumintColors, frame: string): string {
+/** What a title sets of its own layout, and whether the raw preamble or Body can justify it. */
+export type TitleLayout = Pick<TitleNode, 'align' | 'blockWidth' | 'spaceAbovePt' | 'spaceBelowPt' | 'keepWithNext' | 'keepTogether'> & { justifiedAbove?: boolean }
+
+/** What opens and closes a title in the look of its base: a block, its alignment and width, a background's opening
+ *  (`frame`), then its text. Its own layout goes on that block, the outermost. */
+export function titleWrapper(styles: TypstStyles, colors: DocumintColors, frame: string, layout: TitleLayout = {}): { open: string; close: string } {
    const look = resolvedStyle({ styles }, 'title', colors)
    const isDocumint = styles.base === 'documint'
    const text = setTextArguments(look, isDocumint ? { size: '1.9em', weight: '700', fill: typstRgb(colors.heading) } : { size: '1.6em', weight: '700' })
    if (isDocumint) text.push('tracking: -0.02em')
-   const above = look.spaceAbovePt.source === 'set' ? `above: ${look.spaceAbovePt.value}pt, ` : ''
-   const below = look.spaceBelowPt.source === 'set' ? `${look.spaceBelowPt.value}pt` : isDocumint ? '0.6em' : '0.8em'
-   const ragged = styles.text?.justify === true ? '#set par(justify: false)\n' : ''
-   return `#block(${above}below: ${below})[${ragged}${frame}#text(${text.join(', ')})[`
+   const { align, blockWidth } = layout
+   const isNarrow = blockWidth !== undefined && blockWidth < 100
+   const styleAbove = look.spaceAbovePt.source === 'set' ? look.spaceAbovePt.value : undefined
+   const styleBelow = look.spaceBelowPt.source === 'set' ? look.spaceBelowPt.value : undefined
+   const above = layout.spaceAbovePt ?? styleAbove
+   const below = layout.spaceBelowPt ?? styleBelow
+   const block = [
+      ...(layout.keepWithNext === true ? ['sticky: true'] : []),
+      ...(layout.keepTogether === true ? ['breakable: false'] : []),
+      // An auto-width block shrinks to its content, and the alignment inside it would do nothing.
+      ...(align !== undefined || isNarrow ? ['width: 100%'] : []),
+      ...(above === undefined ? [] : [`above: ${above}pt`]),
+      `below: ${below === undefined ? (isDocumint ? '0.6em' : '0.8em') : `${below}pt`}`,
+   ]
+   const bodyJustifies = styles.text?.justify === true
+   const justify = align === 'justify' ? true : bodyJustifies || (layout.justifiedAbove === true && align !== undefined) ? false : undefined
+   // Justified lines still end on the left, whatever holds the title.
+   const side = align === 'justify' ? 'left' : align
+   const open = [
+      `#block(${block.join(', ')})[`,
+      justify === undefined ? '' : `#set par(justify: ${justify})\n`,
+      side === undefined ? '' : `#align(${side})[`,
+      isNarrow ? `#block(width: ${blockWidth}%)[` : '',
+      frame,
+      `#text(${text.join(', ')})[`,
+   ].join('')
+   const depth = 2 + [side !== undefined, isNarrow, frame !== ''].filter(Boolean).length
+   return { open, close: ']'.repeat(depth) }
 }
 
 // ##############
@@ -229,7 +256,10 @@ export function documentPreamble({ title, styles, colors, hasQuote }: PreambleOp
 export function styleRuleSource(styles: TypstStyles, styleId: 'body' | NamedStyleId, colors: DocumintColors): string {
    switch (styleId) {
       case 'body':  return [textRule(styles, colors), ...paragraphRules(styles), ...numberingRules(styles)].join('\n')
-      case 'title': return `${titleOpening(styles, colors, '')}...]]`
+      case 'title': {
+         const { open, close } = titleWrapper(styles, colors, '')
+         return `${open}...${close}`
+      }
       case 'quote': return quoteRules(styles, colors).join('\n')
       default: {
          const level = HEADINGS.find(([headingId]) => headingId === styleId)?.[1] ?? 1
@@ -241,9 +271,9 @@ export function styleRuleSource(styles: TypstStyles, styleId: 'body' | NamedStyl
 /** What the nodes of the flow read of the styles, for the emit cache: a change to anything else leaves every node's
  *  source as it was. The colors' theme is the caller's to add. */
 export function flowStyleKey(styles: TypstStyles, colors: DocumintColors): string {
-   const spaces = ['h1', 'h2', 'h3', 'quote'] as const
+   const spaces = ['h2', 'h3', 'h4', 'quote', 'p'] as const
    return JSON.stringify([
-      titleOpening(styles, colors, ''), styles.text?.justify === true,
-      ...spaces.map(styleId => [styles.named?.[styleId]?.spaceAbovePt ?? null, styles.named?.[styleId]?.spaceBelowPt ?? null]),
+      titleWrapper(styles, colors, '').open, styles.text?.justify === true,
+      ...spaces.map(type => [styleSpaceOf(styles, type), keptSpaceOf(styles, type)]),
    ])
 }

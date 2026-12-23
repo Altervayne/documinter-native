@@ -10,7 +10,7 @@
 
 // -- React Imports --
 import { useEffect, useEffectEvent, useRef, useState } from 'react'
-import type { MouseEvent } from 'react'
+import type { CSSProperties, MouseEvent } from 'react'
 
 // -- Icon Imports --
 import { Database, Paintbrush } from 'lucide-react'
@@ -22,6 +22,7 @@ import { useTypstEditing } from '../contexts/TypstEditingContext'
 import { useRuleActions } from '../hooks/useRuleActions'
 
 // -- Lib Imports --
+import { documentAccent } from '../lib/typst/styles/accent'
 import { findNode } from '../lib/typst/model/nodeIndex'
 import { enclosingArray } from '../lib/typst/model/pressScope'
 import { fieldScopeKindAt } from '../lib/typst/press/fieldPicker'
@@ -198,6 +199,7 @@ export function TypstContentField({ nodeId, field, content, onCommit, placeholde
          <div
             ref={hostRef}
             className="typst-content-field"
+            style={{ '--doc-accent': documentAccent(editing.document.styles) } as CSSProperties}
             data-field-scope={fieldScope}
             data-field-scope-kind={fieldScope === undefined ? undefined : fieldScopeKindAt(editing.document, nodeId) ?? undefined}
             onContextMenu={handleContextMenu}

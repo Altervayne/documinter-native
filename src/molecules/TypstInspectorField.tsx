@@ -54,6 +54,8 @@ interface TypstInspectorFieldProps {
    reset?:   FieldReset | null
    /** Marks a value set here with a dot before the label. */
    isMarked?: boolean
+   /** A short note before the reset arrow, saying whose value this is. */
+   ownTag?:  string
    /** Content at the end of the label row (an action on the field). */
    trailing?: ReactNode
    /** The property can read its value from the data: a database button ends the label row. */
@@ -65,7 +67,7 @@ interface TypstInspectorFieldProps {
 // #############
 
 /** One field of a Typst Block panel: its label over its control, and an optional help line. */
-export function TypstInspectorField({ label, children, help, reset, isMarked, trailing, binding }: TypstInspectorFieldProps) {
+export function TypstInspectorField({ label, children, help, reset, isMarked, ownTag, trailing, binding }: TypstInspectorFieldProps) {
    const { t } = useLang()
    const resetTitle = reset == null ? '' : t.typstFieldResetTo.replace('{value}', () => reset.to)
    const isBound = binding?.chip != null
@@ -75,6 +77,7 @@ export function TypstInspectorField({ label, children, help, reset, isMarked, tr
          <div className="flex min-h-4 items-center gap-1">
             {isMarked === true && <SetDot />}
             <span data-field-label="" className={clsx('min-w-0 truncate text-[11.5px] leading-4 font-medium', reset == null ? 'text-muted' : 'text-text')}>{label}</span>
+            {ownTag !== undefined && <span data-style-own="" className="ml-auto shrink-0 text-[10.5px] leading-4 text-accent-text">{ownTag}</span>}
             {reset != null && (
                <button
                   type="button"
@@ -82,7 +85,10 @@ export function TypstInspectorField({ label, children, help, reset, isMarked, tr
                   title={resetTitle}
                   aria-label={`${label}: ${resetTitle}`}
                   onClick={reset.onReset}
-                  className="ml-auto inline-flex h-[18px] w-[18px] shrink-0 cursor-pointer items-center justify-center rounded border-0 bg-transparent text-muted transition-colors hover:bg-hover hover:text-text"
+                  className={clsx(
+                     'inline-flex h-[18px] w-[18px] shrink-0 cursor-pointer items-center justify-center rounded border-0 bg-transparent text-muted transition-colors hover:bg-hover hover:text-text',
+                     ownTag === undefined && 'ml-auto',
+                  )}
                >
                   <RotateCcw size={12} />
                </button>

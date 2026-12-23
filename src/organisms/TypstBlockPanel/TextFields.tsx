@@ -1,0 +1,74 @@
+/*
+ * The Text section of a text block or the title: the style it takes its look from, with a way to that style's card in
+ * the Styles panel, and its own text color over the style's. A color choice is one undo step.
+ */
+
+// -- Icon Imports --
+import { ArrowRight, Palette } from 'lucide-react'
+
+// -- Context / Lib Imports --
+import { useLang } from '../../contexts/LangContext'
+import { useTypstEditing } from '../../contexts/TypstEditingContext'
+import { useTypstShell } from '../../contexts/typstShell'
+import { updateLeaf, updateNode } from '../../lib/typst/model/operations'
+import { typstPropertyUndoKind } from '../../lib/typst/model/undoKinds'
+import { resolvedBlock } from '../../lib/typst/styles/resolve'
+import { styleName } from '../../lib/typst/styles/styleName'
+
+// -- Component Imports --
+import { Button } from '../../atoms/Button'
+import { TypstInspectorField } from '../../molecules/TypstInspectorField'
+import { ColorControl } from '../TypstStylesPanel/StyleControls'
+
+// -- Type Imports --
+import type { BlockNode, StyleColor, TitleNode } from '../../lib/typst/model/types'
+
+// -- Style Imports --
+import '../TypstStylesPanel/stylesPanel.css'
+
+export function TextFields({ node }: { node: BlockNode | TitleNode }) {
+   const { t } = useLang()
+   const editing = useTypstEditing()
+   const shell = useTypstShell()
+   const type = node.kind === 'title' ? 'title' : node.type
+   const resolved = resolvedBlock(editing.document, type, node)
+   const name = styleName(t, resolved.styleId)
+
+   const write = (color: StyleColor | undefined): void => {
+      editing.commit(typstPropertyUndoKind(node.id, 'color'), document => (node.kind === 'title'
+         ? updateNode(document, node.id, 'title', { color })
+         : updateLeaf(document, node.id, { color })), { coalesce: false })
+   }
+
+   return (
+      <>
+         <TypstInspectorField label={t.typstTextStyle}>
+            <div className="flex items-center gap-2">
+               <span data-text-style="" className="flex h-7 min-w-0 flex-1 items-center gap-1.5 rounded-md border border-border bg-control px-2 text-xs text-text">
+                  <Palette size={13} className="shrink-0 text-muted" />
+                  <span className="min-w-0 truncate">{name}</span>
+               </span>
+               {shell !== null && (
+                  <Button size="sm" data-text-style-edit="" title={t.typstTextStyleOpen.replace('{style}', name)} onClick={() => shell.requestStyleCard(resolved.styleId)}>
+                     {t.typstTextStyleEdit}<ArrowRight size={12} />
+                  </Button>
+               )}
+            </div>
+         </TypstInspectorField>
+         <ColorControl
+            label={t.typstTextColor}
+            setTag={t.typstTextColorOwn}
+            resetLabel={t.typstTextColorBack.replace('{style}', name)}
+            styles={editing.document.styles}
+            field={{
+               name:         'color',
+               shown:        resolved.color,
+               follows:      resolvedBlock(editing.document, type, {}).color,
+               followedName: name,
+               set:          write,
+               reset:        () => write(undefined),
+            }}
+         />
+      </>
+   )
+}

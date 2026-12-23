@@ -1,5 +1,5 @@
 /*
- * Bold, italic and links on text typed on the page. A toggle over a range turns the mark on when some of its text lacks it,
+ * Bold, italic, color and links on text typed on the page. A toggle over a range turns the mark on when some of its text lacks it,
  * else off, and leaves every chip as it is: a chip keeps the marks it prints its value with. With a collapsed caret
  * nothing in the model changes; the mark is held as pending, for the text typed next at the caret, and only while it
  * differs from what that text would take anyway (the marks of the character before the caret). A link is set or
@@ -12,7 +12,7 @@ import { contentLength, editRichText, richTextOf, runBefore, sliceContent, type 
 
 // -- Type Imports --
 import type { InlineContent, InlineRun } from '../../../types'
-import type { NodeId, OperationResult, TypstDocument } from './types'
+import type { NodeId, OperationResult, StyleColor, TypstDocument } from './types'
 
 // #########
 // # TYPES #
@@ -131,6 +131,30 @@ export function toggleTextMark(document: TypstDocument, nodeId: NodeId, field: T
    return editRichText(document, nodeId, field, content => {
       if (!isValidRange(content, start, end) || sliceContent(content, start, end).every(isChip)) return null
       return markRange(content, start, end, { [mark]: !hasMarkThroughout(content, start, end, mark) })
+   })
+}
+
+/** The color all of the text of [start, end) that is not a chip has, null where it has none or they differ. */
+export function colorThroughout(content: InlineContent, start: number, end: number): StyleColor | null {
+   if (!isValidRange(content, start, end)) return null
+   const colors = new Set(sliceContent(content, start, end).filter(run => !isChip(run)).map(run => run.color))
+   return colors.size === 1 ? [...colors][0] ?? null : null
+}
+
+/** Colors the text of [start, end), or takes its color off when `color` is null. Chips stay as they are. Refused on an
+ *  empty range, a range outside the text, a plain-text field, and a range that already is as asked. */
+export function setTextColor(document: TypstDocument, nodeId: NodeId, field: TextFieldRef, start: number, end: number, color: StyleColor | null): OperationResult {
+   return editRichText(document, nodeId, field, content => {
+      if (!isValidRange(content, start, end)) return null
+      const wanted = color ?? undefined
+      const selected = sliceContent(content, start, end)
+      if (selected.every(run => isChip(run) || run.color === wanted)) return null
+      const inside = selected.map(run => {
+         if (isChip(run)) return run
+         const { color: _previous, ...rest } = run
+         return color === null ? rest : { ...rest, color }
+      })
+      return mergeRuns([...sliceContent(content, 0, start), ...inside, ...sliceContent(content, end, contentLength(content))])
    })
 }
 

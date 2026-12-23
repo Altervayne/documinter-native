@@ -70,18 +70,18 @@ describe('text typed on the page', () => {
 
 describe('the section order', () => {
    it('is one fixed list', () => {
-      expect(BLOCK_PANEL_SECTIONS).toEqual(['content', 'slot', 'columns', 'rowsLines', 'layout', 'shape', 'placement', 'frame', 'frameStyle', 'template', 'data', 'placedItems', 'link'])
+      expect(BLOCK_PANEL_SECTIONS).toEqual(['content', 'slot', 'columns', 'rowsLines', 'text', 'layout', 'shape', 'placement', 'frame', 'frameStyle', 'template', 'data', 'placedItems', 'link'])
    })
 
    it('gives a flow paragraph its text, slot, layout, placed items and link', () => {
       const document = flowDocument([paragraph()])
-      expect(ids(document, 'text')).toEqual(['content', 'slot', 'layout', 'placedItems', 'link'])
-      expect(ids(document, 'text', withFields)).toEqual(['content', 'slot', 'layout', 'data', 'placedItems', 'link'])
+      expect(ids(document, 'text')).toEqual(['content', 'slot', 'text', 'layout', 'placedItems', 'link'])
+      expect(ids(document, 'text', withFields)).toEqual(['content', 'slot', 'text', 'layout', 'data', 'placedItems', 'link'])
    })
 
    it('gives a quote its Content, slot, layout, placed items and link, as a paragraph', () => {
       const document = flowDocument([leaf('quote', 'quote', { richText: [{ text: 'Passage' }], richAttribution: [{ text: 'Source' }] })])
-      expect(ids(document, 'quote')).toEqual(['content', 'slot', 'layout', 'placedItems', 'link'])
+      expect(ids(document, 'quote')).toEqual(['content', 'slot', 'text', 'layout', 'placedItems', 'link'])
       expect(section(document, 'quote', 'slot').used).toBe(false)
    })
 
@@ -90,8 +90,11 @@ describe('the section order', () => {
    })
 
    it('gives every leaf edited in its window no Content section', () => {
-      for (const type of ['list', 'checklist', 'code', 'math', 'graph', 'diagram', 'hr'] as const) {
+      for (const type of ['code', 'math', 'graph', 'diagram', 'hr'] as const) {
          expect(ids(flowDocument([leaf('leaf', type)]), 'leaf')[0]).toBe('layout')
+      }
+      for (const type of ['list', 'checklist'] as const) {
+         expect(ids(flowDocument([leaf('leaf', type)]), 'leaf').slice(0, 2)).toEqual(['text', 'layout'])
       }
    })
 
@@ -107,15 +110,15 @@ describe('the section order', () => {
 
    it('speaks for a placed item and the text block it holds alone', () => {
       const document = flowDocument([frame([paragraph()]), leaf('anchor', 'p')])
-      expect(ids(document, 'box')).toEqual(['content', 'slot', 'layout', 'placement', 'frame', 'frameStyle', 'link'])
+      expect(ids(document, 'box')).toEqual(['content', 'slot', 'text', 'layout', 'placement', 'frame', 'frameStyle', 'link'])
       expect(panelLeafOf(findNode(document, 'box')?.node as FlowNode)?.id).toBe('text')
    })
 
    it('adds Page template to a page item in template mode, after Frame style', () => {
       const document = flowDocument([leaf('flow', 'p')], { masters: [testMaster({ items: [{ ...frame([paragraph()]), align: 'top-left' }] })] })
       // The item's text is typed on the page in template mode, so no Content field shows.
-      expect(ids(document, 'box')).toEqual(['slot', 'layout', 'placement', 'frame', 'frameStyle', 'template', 'link'])
-      expect(ids(document, 'text')).toEqual(['slot', 'layout', 'template', 'link'])
+      expect(ids(document, 'box')).toEqual(['slot', 'text', 'layout', 'placement', 'frame', 'frameStyle', 'template', 'link'])
+      expect(ids(document, 'text')).toEqual(['slot', 'text', 'layout', 'template', 'link'])
    })
 
    it('gives a shape item a Shape section above Placement, and no content, slot or frame style: it holds nothing and its paint is its own', () => {
@@ -140,9 +143,9 @@ describe('the section order', () => {
    it('gives a title its text and a grid its columns', () => {
       const grid: GridNode = { kind: 'grid', id: 'grid', columns: [{ kind: 'fr', value: 1 }], cells: [{ id: 'cell', body: [leaf('in-cell', 'p')] }] }
       const document = flowDocument([{ kind: 'title', id: 'title', richText: [{ text: 'Invoice' }] }, grid])
-      expect(ids(document, 'title')).toEqual(['content', 'placedItems'])
+      expect(ids(document, 'title')).toEqual(['content', 'text', 'layout', 'placedItems'])
       expect(ids(document, 'grid')).toEqual(['columns', 'placedItems'])
-      expect(ids(document, 'in-cell')).toEqual(['content', 'slot', 'layout', 'frame', 'link'])
+      expect(ids(document, 'in-cell')).toEqual(['content', 'slot', 'text', 'layout', 'frame', 'link'])
    })
 
    it('gives a page number in a footer cell its style and the cell alignment, never Data', () => {
@@ -189,6 +192,9 @@ describe('the changed marks', () => {
       expect(section(flowDocument([paragraph()]), 'text', 'layout').changed).toBe(false)
       expect(section(flowDocument([paragraph({ align: 'right' })]), 'text', 'layout').changed).toBe(true)
       expect(section(flowDocument([paragraph({ spaceBelowPt: 13.2 })]), 'text', 'layout').changed).toBe(true)
+      expect(section(flowDocument([paragraph()]), 'text', 'text').changed).toBe(false)
+      expect(section(flowDocument([paragraph({ color: 'accent' })]), 'text', 'text').changed).toBe(true)
+      expect(section(flowDocument([paragraph({ keepTogether: true })]), 'text', 'layout').changed).toBe(true)
       expect(section(flowDocument([table()]), 'table', 'columns').changed).toBe(false)
       expect(section(flowDocument([table({ columnAlign: ['left', 'right'] })]), 'table', 'columns').changed).toBe(true)
       expect(section(flowDocument([table({ lines: 'all' })]), 'table', 'rowsLines').changed).toBe(true)
@@ -344,13 +350,13 @@ describe('the Focused level', () => {
       const slotted = flowDocument([paragraph({ slot: { label: 'Recipient', placeholder: 'Name', overflow: 'clip' } })])
       expect(ids(slotted, 'text')).toContain('slot')
       expect(ids(focused(slotted), 'text')).not.toContain('slot')
-      expect(ids(focused(flowDocument([leaf('flow', 'p')])), 'flow')).toEqual(['content', 'layout', 'placedItems', 'link'])
+      expect(ids(focused(flowDocument([leaf('flow', 'p')])), 'flow')).toEqual(['content', 'text', 'layout', 'placedItems', 'link'])
    })
 
    it('hides Placement and the page template Lock on an item', () => {
       const document = flowDocument([frame([paragraph()]), leaf('anchor', 'p')])
       expect(ids(document, 'box')).toContain('placement')
-      expect(ids(focused(document), 'box')).toEqual(['content', 'layout', 'frame', 'frameStyle', 'link'])
+      expect(ids(focused(document), 'box')).toEqual(['content', 'text', 'layout', 'frame', 'frameStyle', 'link'])
       const template = flowDocument([leaf('flow', 'p')], { masters: [testMaster({ items: [{ ...frame([paragraph()]), align: 'top-left' }] })] })
       expect(ids(focused(template), 'box')).not.toContain('template')
    })

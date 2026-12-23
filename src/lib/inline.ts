@@ -273,7 +273,9 @@ function walkNodes(nodes: Iterable<ChildNode>, flags: ParseFlags, runs: InlineRu
             if (style.fontStyle === 'italic') newFlags.italic = true
             if (style.textDecoration?.includes('underline'))    newFlags.underline     = true
             if (style.textDecoration?.includes('line-through')) newFlags.strikethrough = true
-            if (style.color)           newFlags.color     = normalizeColorValue(style.color)
+            // The document's accent is stored by its name, and painted through the accent variable.
+            if (htmlElement.dataset.color === 'accent') newFlags.color = 'accent'
+            else if (style.color)      newFlags.color     = normalizeColorValue(style.color)
             if (style.backgroundColor) newFlags.highlight = normalizeColorValue(style.backgroundColor)
             break
          }
@@ -515,7 +517,8 @@ export function renderInlineContent(content: InlineContent, chipView?: (path: st
       if (run.italic)        inner = `<em>${inner}</em>`
       if (run.bold)          inner = `<strong>${inner}</strong>`
       if (run.highlight)     inner = `<span style="background-color:${esc(run.highlight)}">${inner}</span>`
-      if (run.color)         inner = `<span style="color:${esc(run.color)}">${inner}</span>`
+      if (run.color === 'accent') inner = `<span data-color="accent" style="color:var(--doc-accent)">${inner}</span>`
+      else if (run.color)    inner = `<span style="color:${esc(run.color)}">${inner}</span>`
       if (run.link !== undefined && isSafeLinkHref(run.link)) inner = `<a href="${esc(run.link)}">${inner}</a>`
       if (run.range !== undefined) inner = `<span data-range="${esc(run.range)}">${inner}</span>`
 

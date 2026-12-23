@@ -16,6 +16,7 @@
 
 // -- Utils Imports --
 import { cloneNodeWithFreshIds } from './clone'
+import { JUSTIFIABLE_LEAF_TYPES } from './leafBlock'
 import { collectSubtreeIds, findNode } from './nodeIndex'
 import { anchorIndexIn, anchoredIndicesIn } from './placedAnchors'
 import { innermostArray, pruneNodesForScope, repeatSourcesAround } from './pressScope'
@@ -171,7 +172,8 @@ function moveGroupBefore(document: TypstDocument, id: NodeId, parent: ParentRef,
 // ##############
 
 /** The leaf without what its type does not take: a leaf that stops being a text leaf stops being a slot, and one
- *  that stops being a quote loses its source and its source placeholder. An empty source is removed. */
+ *  that stops being a quote loses its source and its source placeholder. An empty source is removed, and a leaf that
+ *  stops being a text leaf loses its text color. */
 function withTypeKeysOnly(leaf: BlockNode): BlockNode {
    const isQuote = leaf.type === 'quote'
    let next = leaf
@@ -185,6 +187,10 @@ function withTypeKeysOnly(leaf: BlockNode): BlockNode {
    } else if (next.slot?.sourcePlaceholder !== undefined && !isQuote) {
       const { sourcePlaceholder: _placeholder, ...slot } = next.slot
       next = { ...next, slot }
+   }
+   if (next.color !== undefined && !JUSTIFIABLE_LEAF_TYPES.has(next.type)) {
+      const { color: _color, ...rest } = next
+      next = rest
    }
    return next
 }

@@ -7,6 +7,9 @@ import { DEFAULT_DOC_ACCENT } from '../../documentTemplate'
 // -- Type Imports --
 import type { StyleColor, TypstStyles } from '../model/types'
 
+/** The colors offered under a style's or a text's color picker. */
+export const STYLE_SWATCHES = ['#111827', '#6b7280', '#b91c1c', '#b45309', '#166534', '#1d4ed8', '#7c3aed']
+
 export function documentAccent(styles: TypstStyles, fallback?: string): string {
    return styles.accent ?? (fallback || DEFAULT_DOC_ACCENT)
 }

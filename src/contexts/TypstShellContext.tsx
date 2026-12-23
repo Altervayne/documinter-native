@@ -12,6 +12,7 @@ import { TypstShellContext, TypstShellMenusContext } from './typstShell'
 // -- Type Imports --
 import type { TypstShell, TypstShellMenus } from './typstShell'
 import type { PanelId } from '../lib/dockLayout'
+import type { StyleCardId } from '../lib/typst/styles/resolve'
 
 // ############
 // # PROVIDER #
@@ -26,6 +27,7 @@ interface TypstShellProviderProps {
 
 export function TypstShellProvider({ revealPanel, menus = null, children }: TypstShellProviderProps) {
    const [catalogSearchRequested, setCatalogSearchRequested] = useState(false)
+   const [styleCardRequest, setStyleCardRequest] = useState<StyleCardId | null>(null)
    const shell: TypstShell = {
       revealPanel,
       requestCatalogSearch: () => {
@@ -34,6 +36,12 @@ export function TypstShellProvider({ revealPanel, menus = null, children }: Typs
       },
       catalogSearchRequested,
       takeCatalogSearch: () => setCatalogSearchRequested(false),
+      requestStyleCard: styleId => {
+         revealPanel('styles')
+         setStyleCardRequest(styleId)
+      },
+      styleCardRequest,
+      takeStyleCard: () => setStyleCardRequest(null),
    }
    return (
       <TypstShellContext.Provider value={shell}>

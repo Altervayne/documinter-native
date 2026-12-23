@@ -9,7 +9,7 @@ use typst::text::{FontStyle, TextItem};
 use typst::visualize::Paint;
 use typst_layout::PagedDocument;
 
-use crate::typst_gate_support::{compiled, gate_folder};
+use crate::typst_gate_support::{compiled, find_line, gate_folder, page_lines, styled_lines};
 
 /// How far a distance on the page may sit from the resolver's, in points.
 const SLACK: f64 = 0.02;
@@ -273,4 +273,70 @@ fn a_value_off_by_a_hundredth_of_its_kind_is_a_difference() {
   page.hyphens = !page.hyphens;
   let found = differences(page, &document);
   assert_eq!(found.len(), 5, "{found:#?}");
+}
+
+// ####################
+// # A BLOCK'S OWN
+// ####################
+
+#[test]
+fn a_blocks_and_a_words_own_color_win_over_the_style() {
+  let text = std::fs::read_to_string(gate_folder("styles").join("own.json")).expect("styles/own.json is readable");
+  let colors: std::collections::BTreeMap<String, String> = serde_json::from_str(&text).expect("styles/own.json parses");
+  let pages = styled_lines(&compiled(&gate_folder("styles"), "own-colors.typ", &[]));
+  for (word, color) in colors {
+    let run = pages.iter().flatten().flatten().find(|run| run.text.contains(&word)).unwrap_or_else(|| panic!("{word} prints"));
+    assert_eq!(run.fill, color, "{word}");
+  }
+}
+
+// ####################
+// # KEEPS
+// ####################
+
+/// Every run's place, page by page.
+fn places(source: &str) -> Vec<(usize, String, f64, f64)> {
+  styled_lines(&compiled(&gate_folder("styles"), source, &[]))
+    .iter()
+    .enumerate()
+    .flat_map(|(page, lines)| lines.iter().flatten().map(move |run| (page, run.text.clone(), run.x, run.y)))
+    .collect()
+}
+
+#[test]
+fn a_keep_moves_nothing_where_nothing_breaks() {
+  for name in ["plain", "documint", "spaced"] {
+    let (free, kept) = (places(&format!("keeps-{name}-free.typ")), places(&format!("keeps-{name}-kept.typ")));
+    assert_eq!(free.len(), kept.len(), "{name}");
+    let moved: Vec<String> = free
+      .iter()
+      .zip(&kept)
+      .filter(|(before, after)| before.0 != after.0 || (before.2 - after.2).abs() > SLACK || (before.3 - after.3).abs() > SLACK)
+      .map(|(before, after)| format!("{:?} from {:.3},{:.3} to {:.3},{:.3}", before.1, before.2, before.3, after.2, after.3))
+      .collect();
+    assert!(moved.is_empty(), "{name}:\n{}", moved.join("\n"));
+  }
+}
+
+/// The pages of a subject's first and last lines.
+fn ends(pages: &[Vec<String>], tag: &str) -> (usize, usize) {
+  let page_of = |mark: String| find_line(pages, |line| line.contains(&mark)).unwrap_or_else(|| panic!("{mark} prints")).0;
+  (page_of(format!("First{tag}")), page_of(format!("Last{tag}")))
+}
+
+#[test]
+fn a_kept_block_takes_the_next_one_with_it_or_stays_whole() {
+  let free = page_lines(&compiled(&gate_folder("styles"), "breaks-free.typ", &[]));
+  let kept = page_lines(&compiled(&gate_folder("styles"), "breaks-kept.typ", &[]));
+  for kind in ["next", "nextnarrow", "nexttitle", "together", "togethernarrow", "togethertable"] {
+    let mut split_without = 0;
+    for count in 0..=12 {
+      let tag = format!("{kind}x{count}x");
+      let (first, last) = ends(&kept, &tag);
+      assert_eq!(first, last, "{tag} is kept on one page");
+      let (first, last) = ends(&free, &tag);
+      split_without += usize::from(first != last);
+    }
+    assert!(split_without > 0, "{kind} splits at some count without its keep");
+  }
 }

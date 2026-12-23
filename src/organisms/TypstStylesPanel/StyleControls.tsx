@@ -3,16 +3,14 @@
 // -- Context Imports --
 import { useLang } from '../../contexts/LangContext'
 
-// -- Icon Imports --
-import { Check } from 'lucide-react'
-
 // -- Lib Imports --
 import { MIN_LINE_SPACING } from '../../lib/typst/model/styleFields'
-import { documentAccent, styleColorHex } from '../../lib/typst/styles/accent'
+import { documentAccent, STYLE_SWATCHES, styleColorHex } from '../../lib/typst/styles/accent'
 import { FONT_FACES, WEIGHT_VALUES, type StyleFont, type StyleWeight } from '../../lib/typst/styles/fontFaces'
 import { cssFamily, followedPoints, fontName, spacingText, weightName } from './styleLabels'
 
 // -- Component Imports --
+import { AccentChoice } from '../../molecules/AccentChoice'
 import { NumberField } from '../../atoms/NumberField'
 import { SegmentedIconToggle } from '../../atoms/SegmentedIconToggle'
 import { ColorSwatchField } from '../../molecules/ColorSwatchField'
@@ -28,9 +26,6 @@ import type { EditedField } from './styleEdits'
 
 const STYLE_FONTS: readonly StyleFont[] = ['serif', 'sans', 'mono']
 const LINE_SPACINGS = [1, 1.15, 1.5]
-
-/** The colors under the picker. */
-const STYLE_SWATCHES = ['#111827', '#6b7280', '#b91c1c', '#b45309', '#166534', '#1d4ed8', '#7c3aed']
 
 const MIN_SIZE_PT = 1
 const MAX_POINTS = 500
@@ -78,7 +73,7 @@ export function PointsControl({ label, field, isSize }: { label: string; field: 
       <StyleField label={label} field={field} valueText={points => `${followedPoints(points)} pt`} namesSource>
          <span className="flex min-w-0 items-center gap-[5px]">
             <span className="style-number">
-               <InsideSource field={field.shown} />
+               <InsideSource field={field.shown} followedName={field.followedName} />
                <NumberField
                   unstyled
                   value={field.shown.source === 'set' ? field.shown.value : followedPoints(field.shown.value)}
@@ -131,32 +126,32 @@ export function LineSpacingControl({ field }: { field: EditedField<number> }) {
 // # COLOR #
 // #########
 
-/** The document's accent as a choice at the top of a color popover. */
-function AccentChoice({ accent, isOn, onPick }: { accent: string; isOn: boolean; onPick: () => void }) {
-   const { t } = useLang()
-   return (
-      <button type="button" data-style-accent-choice="" aria-pressed={isOn} className="style-accent-choice" onClick={onPick}>
-         <span className="style-accent-square h-4 w-4 rounded" style={{ background: accent }} />
-         {t.accent}
-         {isOn ? <Check size={13} className="ml-auto" /> : <span className="ml-auto font-mono text-[11px] text-muted">{accent}</span>}
-      </button>
-   )
-}
-
 /** A swatch with its color written out. With `accent`, the color can also be the word for it, picked by its chip. */
-export function ColorControl({ field, styles, isAccentItself }: { field: EditedField<string>; styles: TypstStyles; isAccentItself?: boolean }) {
+export function ColorControl({ field, styles, isAccentItself, label, setTag, resetLabel }: {
+   field:           EditedField<string>
+   styles:          TypstStyles
+   isAccentItself?: boolean
+   label?:          string
+   setTag?:         string
+   /** Offers the way back to the followed color inside the picker too, under this name, while a color is set. */
+   resetLabel?:     string
+}) {
    const { t } = useLang()
    const accent = documentAccent(styles)
    const color = field.shown.value
    const isAccent = color === 'accent'
    const colorText = (value: string): string => (value === 'accent' ? t.accent : value)
+   const name = label ?? t.typstStyleColor
+   const canReset = resetLabel !== undefined && field.shown.source === 'set'
    return (
-      <StyleField label={t.typstStyleColor} field={field} valueText={colorText}>
+      <StyleField label={name} field={field} valueText={colorText} setTag={setTag}>
          <div className="flex items-center gap-2">
             <ColorSwatchField
                value={styleColorHex(styles, color)}
-               title={isAccentItself ? t.accent : t.typstStyleColor}
-               ariaLabel={t.typstStyleColor}
+               title={isAccentItself ? t.accent : name}
+               ariaLabel={name}
+               onReset={canReset ? field.reset : undefined}
+               resetLabel={canReset ? resetLabel : undefined}
                onChange={field.set}
                commitsOnRelease
                following={field.shown.source !== 'set'}

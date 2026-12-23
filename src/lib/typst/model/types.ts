@@ -468,6 +468,8 @@ export type LeafBlock = Omit<Block, 'type' | 'left' | 'right' | 'ratio' | 'src' 
    spaceAbovePt?: number
    spaceBelowPt?: number
    asset?:        AssetHash
+   /** Text leaves only (JUSTIFIABLE_LEAF_TYPES): the block's own text color, over its style's. */
+   color?:        StyleColor
    /** Table only: sorted by row, never overlapping, at most one with `repeat`. */
    rowBindings?:  TableRowBinding[]
    /** Table only: one entry per column from the first; a missing entry is 'left'. */
@@ -762,9 +764,17 @@ export interface PageNumberNode {
  *  so it can hold a chip (an invoice number); a title with no mark and no chip is stored as a plain `text`
  *  string, the version 1 form (serialize.ts). */
 export interface TitleNode extends Ruled, Ranged {
-   kind:     'title'
-   id:       NodeId
-   richText: InlineContent
+   kind:          'title'
+   id:            NodeId
+   richText:      InlineContent
+   /** The look and layout the title sets over its style's, as a text leaf's. */
+   color?:        StyleColor
+   align?:        LeafAlign
+   blockWidth?:   number
+   spaceAbovePt?: number
+   spaceBelowPt?: number
+   keepWithNext?: true
+   keepTogether?: true
 }
 
 export type FlowNode =

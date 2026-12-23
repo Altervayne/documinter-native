@@ -4,7 +4,7 @@
  * the bytes are looked up on the way in, and an uploaded data URL comes back out for the caller to key
  * (hashing is asynchronous, so it cannot happen here). The data keys of a leaf (its rules, row bindings, cell
  * rules, text ranges and the properties it reads from the data) are listed once here, with the table's column alignment, column widths, header repeat, header
- * row and lines, an image's fit and a leaf's spacing in points beside them in the model keys: all of them stay behind on the way in, a patch never carries
+ * row and lines, an image's fit, a leaf's spacing in points and its text color beside them in the model keys: all of them stay behind on the way in, a patch never carries
  * them back, and the writer and the parser read the same lists. The table's and the image's are layout, not data, so
  * a payload without a Press may carry them.
  */
@@ -18,15 +18,15 @@ import type { AssetHash, BlockNode, LeafAlign, LeafBlock, LeafType, TypstAsset }
 export const DATA_LEAF_KEYS = ['rules', 'rowBindings', 'cellRules', 'ranges', 'from'] as const satisfies readonly (keyof LeafBlock)[]
 
 /** The keys of a leaf no block editor knows: its data keys, the table's column alignment and widths, its header
- *  repeat, its header row and its lines, an image's fit, a text leaf's slot setting, and the space around it. */
-export const MODEL_LEAF_KEYS = [...DATA_LEAF_KEYS, 'columnAlign', 'columnWidths', 'headerRepeat', 'headerRow', 'lines', 'lineEdges', 'fit', 'slot', 'spaceAbovePt', 'spaceBelowPt'] as const satisfies readonly (keyof LeafBlock)[]
+ *  repeat, its header row and its lines, an image's fit, a text leaf's slot setting and color, and the space around it. */
+export const MODEL_LEAF_KEYS = [...DATA_LEAF_KEYS, 'columnAlign', 'columnWidths', 'headerRepeat', 'headerRow', 'lines', 'lineEdges', 'fit', 'slot', 'spaceAbovePt', 'spaceBelowPt', 'color'] as const satisfies readonly (keyof LeafBlock)[]
 
 export type LeafModelKey = typeof MODEL_LEAF_KEYS[number]
 
 /** A leaf's model keys, which its Block form leaves behind, and whether it is justified, which a Block cannot say. */
 export type LeafBindings = Pick<LeafBlock, LeafModelKey> & { justify?: true }
 
-/** The leaf types whose lines can be justified. */
+/** The text leaf types: their lines can be justified and their text takes a color of its own. */
 export const JUSTIFIABLE_LEAF_TYPES: ReadonlySet<LeafType | Block['type']> = new Set<LeafType>(['p', 'h2', 'h3', 'h4', 'quote', 'callout', 'list', 'checklist'])
 
 /** The side a leaf's alignment puts it on: justified lines start on the left. */

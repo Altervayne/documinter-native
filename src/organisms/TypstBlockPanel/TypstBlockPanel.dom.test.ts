@@ -7,7 +7,7 @@ import { createRoot, type Root } from 'react-dom/client'
 import { FieldChipProvider } from '../../contexts/FieldChipContext'
 import { LangProvider } from '../../contexts/LangContext'
 import { ToastProvider } from '../../contexts/ToastContext'
-import { TypstEditingProvider, type TypstEditing } from '../../contexts/TypstEditingContext'
+import { TypstEditingProvider, type TypstCommitOptions, type TypstEditing } from '../../contexts/TypstEditingContext'
 import { RuleBuilderContext, type RuleBuilder } from '../../contexts/ruleBuilder'
 import { TypstBlockPanel } from '.'
 import { findNode } from '../../lib/typst/model/nodeIndex'
@@ -29,6 +29,7 @@ declare global {
 let container: HTMLDivElement
 let root: Root
 let commits: string[]
+let commitOptions: (TypstCommitOptions | undefined)[]
 interface Scene {
    document:        TypstDocument
    selectedId:      string | null
@@ -91,7 +92,10 @@ function Harness() {
    const [selectedId, select] = useState<string | null>(scene.selectedId)
    const editing = {
       document,
-      commit: (undoKind: string, operation: (document: TypstDocument) => OperationResult) => applyCommit(undoKind, operation, setDocument),
+      commit: (undoKind: string, operation: (document: TypstDocument) => OperationResult, options?: TypstCommitOptions) => {
+         commitOptions.push(options)
+         return applyCommit(undoKind, operation, setDocument)
+      },
       selectedId,
       templateMode: scene.templateMode,
       positionNote: null,
@@ -203,6 +207,7 @@ beforeEach(() => {
    container = document.createElement('div')
    document.body.appendChild(container)
    root = createRoot(container)
+   commitOptions = []
    commits = []
    scene.overlappingItem = null
    scene.selectedGuide = null
@@ -217,8 +222,8 @@ describe('the section order', () => {
    it('opens a flow paragraph, its text typed on the page, with its slot, layout, placed items and link, then Lives on', () => {
       show(flowDocument([paragraph()]), 'text')
       expect([headerKind(), headerName()]).toEqual(['Paragraph', 'Claire Vasseur'])
-      expect(sections()).toEqual(['slot', 'layout', 'placedItems', 'link'])
-      expect(sectionTitles()).toEqual(['Fill-in slot', 'Layout', 'Placed items', 'Link'])
+      expect(sections()).toEqual(['slot', 'text', 'layout', 'placedItems', 'link'])
+      expect(sectionTitles()).toEqual(['Fill-in slot', 'Text', 'Layout', 'Placed items', 'Link'])
       expect(labels(section('layout'))).toEqual(['Width', 'Alignment', 'Space above', 'Space below'])
       expect(isOpen('slot')).toBe(false)
       expect(button('Add: Fill-in slot')).toBeDefined()
@@ -238,7 +243,7 @@ describe('the section order', () => {
    it('speaks for a placed item and its lone paragraph in one order, the kind Placed item', () => {
       show(withData(flowDocument([frame(paragraph()), leaf('anchor', 'p')])), 'box')
       expect(headerKind()).toBe('Placed item')
-      expect(sections()).toEqual(['slot', 'layout', 'placement', 'frame', 'frameStyle', 'data', 'link'])
+      expect(sections()).toEqual(['slot', 'text', 'layout', 'placement', 'frame', 'frameStyle', 'data', 'link'])
       expect(labels(section('placement'))).toEqual(['Position', 'Anchor', 'Offset X', 'Offset Y', 'Layer'])
       expect(labels(section('frame'))).toEqual(['Width', 'Height', 'Rotation', 'Align content'])
       expect(labels(section('data')).filter(label => label === 'Visibility')).toHaveLength(1)
@@ -248,7 +253,7 @@ describe('the section order', () => {
    it('adds Page template to a page item in template mode, and the item and its slot share one name', () => {
       show(pageItemDocument(paragraph({ richText: [], slot: { label: 'Recipient address', placeholder: '', overflow: 'warn' } })), 'box', 'master')
       expect([headerKind(), headerName()]).toEqual(['Page item', 'Recipient address'])
-      expect(sections()).toEqual(['slot', 'layout', 'placement', 'frame', 'frameStyle', 'template', 'link'])
+      expect(sections()).toEqual(['slot', 'text', 'layout', 'placement', 'frame', 'frameStyle', 'template', 'link'])
       expect(labels(section('slot'))).toEqual(['Placeholder', 'Overflow'])
       expect(labels(section('template'))).toEqual(['Lock', 'Shows on'])
       expect(container.textContent?.endsWith('Changes apply to every page that uses this template.')).toBe(true)
@@ -272,7 +277,7 @@ describe('the section order', () => {
    it('speaks French', () => {
       show(flowDocument([frame(paragraph()), leaf('anchor', 'p')]), 'box', null, 'fr')
       expect(headerKind()).toBe('Élément placé')
-      expect(sectionTitles()).toEqual(['Zone à remplir', 'Mise en page', 'Emplacement', 'Cadre', 'Style du cadre', 'Lien'])
+      expect(sectionTitles()).toEqual(['Zone à remplir', 'Texte', 'Mise en page', 'Emplacement', 'Cadre', 'Style du cadre', 'Lien'])
    })
 })
 
@@ -344,7 +349,7 @@ describe('changed values', () => {
       show(flowDocument([paragraph({ align: 'right', spaceBelowPt: 13.2 })]), 'text')
       expect(section('layout').querySelector('[data-section-changed]')).not.toBeNull()
       expect(section('placedItems').querySelector('[data-section-changed]')).toBeNull()
-      expect(resetOf('Alignment')?.title).toBe('Reset to Align left')
+      expect(resetOf('Alignment')?.title).toBe('Reset to Align left, Default')
       expect(resetOf('Width')).toBeUndefined()
       click(resetOf('Alignment'))
       expect(nodeOf<BlockNode>('text').align).toBeUndefined()
@@ -435,12 +440,12 @@ describe('every field of the panel before its reorganization', () => {
       {
          name:   'a paragraph of a data document',
          scene:  () => [withData(flowDocument([paragraph()])), 'text', null],
-         labels: ['Width', 'Alignment', 'Space above', 'Space below', 'Link id', 'Visibility', 'Style rules'],
+         labels: ['Style', 'Text color', 'Width', 'Alignment', 'Space above', 'Space below', 'Link id', 'Visibility', 'Style rules'],
       },
       {
          name:   'a slot in a frame of a set height',
          scene:  () => [flowDocument([frame(paragraph({ slot: { label: 'Slot', placeholder: '', overflow: 'shrink' } })), leaf('anchor', 'p')]), 'text', null],
-         labels: ['Placeholder', 'Overflow', 'Smallest size', 'Width', 'Alignment', 'Link id'],
+         labels: ['Placeholder', 'Overflow', 'Smallest size', 'Style', 'Text color', 'Width', 'Alignment', 'Link id'],
       },
       {
          name:   'a table repeating a row, with a cell rule',
@@ -460,7 +465,7 @@ describe('every field of the panel before its reorganization', () => {
       {
          name:   'a title of a data document',
          scene:  () => [withData(flowDocument([{ kind: 'title', id: 'title', richText: [{ text: 'Invoice' }] }])), 'title', null],
-         labels: ['Visibility', 'Style rules'],
+         labels: ['Style', 'Text color', 'Width', 'Alignment', 'Space above', 'Space below', 'Visibility', 'Style rules'],
       },
       {
          name:   'a grid row',
@@ -475,7 +480,7 @@ describe('every field of the panel before its reorganization', () => {
       {
          name:   'a placed item of a data document',
          scene:  () => [withData(flowDocument([frame(paragraph()), leaf('anchor', 'p')])), 'box', null],
-         labels: ['Position', 'Anchor', 'Layer', 'Offset X', 'Offset Y', 'Width', 'Height', 'Rotation', 'Align content', 'Border', 'Corner radius', 'Padding', 'Fill', 'Visibility', 'Style rules', 'Inside this block', 'Alignment', 'Space above', 'Link id'],
+         labels: ['Position', 'Anchor', 'Layer', 'Offset X', 'Offset Y', 'Width', 'Height', 'Rotation', 'Align content', 'Border', 'Corner radius', 'Padding', 'Fill', 'Visibility', 'Style rules', 'Inside this block', 'Style', 'Text color', 'Alignment', 'Space above', 'Link id'],
       },
       {
          name:   'a page item in template mode',
@@ -593,5 +598,106 @@ describe('an SVG image', () => {
          expect(container.querySelector('[data-vector-badge]')).toBeNull()
          expect(container.querySelector('[data-vector-note]')).toBeNull()
       }
+   })
+})
+
+describe('a block\'s own look', () => {
+   const fieldNamed = (name: string): HTMLElement => container.querySelector<HTMLElement>(`[data-style-field="${name}"]`) as HTMLElement
+   const sourceOf = (name: string): string | undefined => fieldNamed(name).querySelector('[data-style-source]')?.textContent ?? undefined
+   const inputOf = (name: string): HTMLInputElement => fieldNamed(name).querySelector('input') as HTMLInputElement
+   const checkOf = (name: string): HTMLElement => fieldNamed(name).querySelector('[role="checkbox"]') as HTMLElement
+   const text = (): BlockNode => nodeOf<BlockNode>('text')
+   const enter = (input: HTMLInputElement, value: string): void => {
+      act(() => input.focus())
+      act(() => {
+         Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')?.set?.call(input, value)
+         input.dispatchEvent(new Event('input', { bubbles: true }))
+      })
+      act(() => input.blur())
+   }
+   const justified: TypstDocument['styles'] = { base: 'plain', text: { justify: true, paragraphSpacingPt: 8 } }
+
+   it('names the style and follows its color until one is chosen, each choice one step', () => {
+      show(flowDocument([leaf('text', 'quote', { richText: [{ text: 'Mot' }] })], { styles: { base: 'plain', named: { quote: { color: '#44506b' } } } }), 'text')
+      expect(section('text').querySelector('[data-text-style]')?.textContent).toBe('Quote')
+      expect([fieldNamed('color').querySelector('[data-style-color]')?.textContent, sourceOf('color')]).toEqual(['#44506b', 'Quote'])
+      click(fieldNamed('color').querySelector('[data-style-accent-chip]') ?? undefined)
+      expect(text().color).toBe('accent')
+      expect(commitOptions).toEqual([{ coalesce: false }])
+      expect(fieldNamed('color').querySelector('[data-style-own]')?.textContent).toBe('This block only')
+      expect(section('text').querySelector('[data-section-changed]')).not.toBeNull()
+      expect(resetOf('Text color')?.title).toBe('Reset to #44506b, Quote')
+      click(resetOf('Text color'))
+      expect(text().color).toBeUndefined()
+      expect(commits).toHaveLength(2)
+   })
+
+   it('shows the inherited space as its number, from the style or the default', () => {
+      show(flowDocument([paragraph()], { styles: justified }), 'text')
+      expect([inputOf('spaceAbovePt').value, sourceOf('spaceAbovePt')]).toEqual(['8', 'Body'])
+      enter(inputOf('spaceAbovePt'), '3')
+      expect(text().spaceAbovePt).toBe(3)
+      expect(sourceOf('spaceAbovePt')).toBeUndefined()
+      click(resetOf('Space above'))
+      expect(text().spaceAbovePt).toBeUndefined()
+      show(flowDocument([leaf('text', 'code')], { styles: justified }), 'text')
+      expect([inputOf('spaceBelowPt').value, sourceOf('spaceBelowPt')]).toEqual(['8', 'Default'])
+   })
+
+   it('highlights Justify as inherited under a justified Body, but not on a heading', () => {
+      const checked = (): string | null | undefined => section('layout').querySelector('[role="radio"][aria-checked="true"]')?.getAttribute('title')
+      show(flowDocument([paragraph()], { styles: justified }), 'text')
+      expect(checked()).toBe('Justify')
+      expect(section('layout').querySelector('[data-style-field="align"][data-follows] [data-style-source]')?.textContent).toBe('Body')
+      show(flowDocument([leaf('text', 'h2', { richText: [{ text: 'Titre' }] })], { styles: justified }), 'text')
+      expect(checked()).toBe('Align left')
+   })
+
+   it('draws an unset width and alignment dashed with where they come from, but an image keeps a plain alignment', () => {
+      const field = (name: string): HTMLElement | null => section('layout').querySelector<HTMLElement>(`[data-style-field="${name}"]`)
+      show(flowDocument([paragraph()]), 'text')
+      for (const name of ['blockWidth', 'align']) {
+         expect(field(name)?.hasAttribute('data-follows'), name).toBe(true)
+         expect(field(name)?.querySelector('[data-style-source]')?.textContent, name).toBe('Default')
+      }
+      expect(field('blockWidth')?.querySelector('.style-number [data-style-source]')).not.toBeNull()
+      show(flowDocument([paragraph({ blockWidth: 60, align: 'right' })]), 'text')
+      for (const name of ['blockWidth', 'align']) {
+         expect(field(name)?.hasAttribute('data-follows'), name).toBe(false)
+         expect(field(name)?.querySelector('[data-set-dot]'), name).not.toBeNull()
+      }
+      show(flowDocument([leaf('text', 'image')]), 'text')
+      expect(field('align')).toBeNull()
+   })
+
+   it('keeps a paragraph with the next or whole, and never lets a heading let go', () => {
+      show(flowDocument([paragraph()]), 'text')
+      click(checkOf('keepWithNext'))
+      click(checkOf('keepTogether'))
+      expect([text().keepWithNext, text().keepTogether]).toEqual([true, true])
+      click(fieldNamed('keepTogether').querySelector('[data-field-reset]') ?? undefined)
+      expect(text().keepTogether).toBeUndefined()
+      expect(commitOptions).toEqual([{ coalesce: false }, { coalesce: false }, { coalesce: false }])
+      show(flowDocument([leaf('text', 'h3', { richText: [{ text: 'Titre' }] })]), 'text')
+      expect([checkOf('keepWithNext').getAttribute('aria-checked'), checkOf('keepWithNext').getAttribute('aria-disabled')]).toEqual(['true', 'true'])
+      show(flowDocument([leaf('text', 'hr')]), 'text')
+      expect(fieldNamed('keepWithNext')).toBeNull()
+   })
+
+   it('gives the title the same Text and Layout fields, stored on the title', () => {
+      show(flowDocument([{ kind: 'title', id: 'title', richText: [{ text: 'Invoice' }] }]), 'title')
+      expect(section('text').querySelector('[data-text-style]')?.textContent).toBe('Title')
+      click(fieldNamed('color').querySelector('[data-style-accent-chip]') ?? undefined)
+      click(checkOf('keepWithNext'))
+      enter(inputOf('spaceBelowPt'), '12')
+      expect(nodeOf('title')).toMatchObject({ color: 'accent', keepWithNext: true, spaceBelowPt: 12 })
+   })
+
+   it('speaks French', () => {
+      show(flowDocument([paragraph({ color: '#b91c1c' })]), 'text', null, 'fr')
+      expect(labels(section('text'))).toEqual(['Style', 'Couleur du texte'])
+      expect(section('text').textContent).toContain('Ce bloc seulement')
+      expect(section('layout').textContent).toContain('Garder avec le suivant')
+      expect(section('layout').textContent).toContain('Garder sur une page')
    })
 })

@@ -22,14 +22,14 @@ import { historyCaretOf, liveFieldOf, resolvedCaretState, type EditedField, type
 // -- Utils Imports --
 import { PAGE_TEXT_INPUT_ATTRIBUTE, isTextLinkKey, textMarkKeyOf } from '../lib/typst/canvasShortcuts'
 import { editText, insertFieldChip, richTextOf } from '../lib/typst/model/textEdits'
-import { caretHasMark, isLinkableRange, linkExtentAt, linkInRange, linkTargetOf, setTextLink, toggleTextMark, togglePendingMark, type TextMark } from '../lib/typst/model/textMarks'
+import { caretHasMark, isLinkableRange, linkExtentAt, linkInRange, linkTargetOf, setTextColor, setTextLink, toggleTextMark, togglePendingMark, type TextMark } from '../lib/typst/model/textMarks'
 import { innermostArray, repeatSourcesAt } from '../lib/typst/model/pressScope'
 import { typstTextUndoKind } from '../lib/typst/model/undoKinds'
 import { choosableEntries, fieldPickerModel, fieldScopeKindAt, findExactEntry, matchRank, type FieldPickerEntry, type FieldPickerModel } from '../lib/typst/press/fieldPicker'
 
 // -- Type Imports --
 import type { CaretSelection } from '../lib/typst/caretNavigation'
-import type { DataPath } from '../lib/typst/model/types'
+import type { DataPath, StyleColor } from '../lib/typst/model/types'
 
 // #########
 // # TYPES #
@@ -58,6 +58,8 @@ export interface TypstTextFormat {
    /** Typed text the picker takes instead of the field; true when it took it. */
    takeText:   (text: string) => boolean
    toggleMark: (mark: TextMark) => void
+   /** Colors the selected text, or takes its color off for null, in one undo step. */
+   setColor:   (color: StyleColor | null) => void
    /** Opens the link editor over the selection, or over the link a collapsed caret is in; false when there is no text
     *  to link there. */
    openLinkEditor:  () => boolean
@@ -139,7 +141,20 @@ export function useTypstTextFormat({ store, field: shownField, scrollRef }: Text
       })
    }
 
-   /** Gives the focus back to the page's text input once the link editor's own field is done with it. */
+   function setColor(color: StyleColor | null): void {
+      const at = current()
+      if (at === null) return
+      const { field, state } = at
+      const { nodeId, field: ref } = field.target
+      const { start, end } = rangeOf(state)
+      if (start === end) return
+      editing.commit(typstTextUndoKind(nodeId, ref), document => setTextColor(document, nodeId, ref, start, end, color), {
+         coalesce: false, caret: historyCaretOf(field, store.get()),
+      })
+      refocusPage()
+   }
+
+   /** Gives the focus back to the page's text input once a popover's own field is done with it. */
    function refocusPage(): void {
       scrollRef.current?.querySelector<HTMLElement>(`[${PAGE_TEXT_INPUT_ATTRIBUTE}]`)?.focus({ preventScroll: true })
    }
@@ -319,6 +334,7 @@ export function useTypstTextFormat({ store, field: shownField, scrollRef }: Text
          return true
       },
       toggleMark,
+      setColor,
       openLinkEditor,
       applyLink,
       removeLink:      () => setLink(null),

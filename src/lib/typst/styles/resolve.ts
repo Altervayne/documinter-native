@@ -12,7 +12,7 @@ import { BODY_TEXT_SIZE_PT, resolveColors, type DocumintColors } from '../documi
 import { FONT_FACES, lineSpacingMultiple, nearestWeight, type StyleFont, type StyleWeight } from './fontFaces'
 
 // -- Type Imports --
-import type { HeadingLook, HeadingStyleId, NamedStyleId, StyleColor, TypstDocument, TypstStyles } from '../model/types'
+import type { HeadingLook, HeadingStyleId, LeafAlign, LeafType, NamedStyleId, StyleColor, TitleNode, TypstDocument, TypstStyles } from '../model/types'
 
 // #########
 // # TYPES #
@@ -49,6 +49,22 @@ export interface ResolvedLook {
    capitals:     ResolvedField<boolean>
 }
 
+export type StyleCardId = 'body' | NamedStyleId
+
+/** What a text block or a title prints with where it sets nothing of its own, and where that comes from. */
+export interface ResolvedBlock {
+   styleId:      StyleCardId
+   color:        ResolvedField<StyleColor>
+   align:        ResolvedField<LeafAlign>
+   spaceAbovePt: ResolvedField<number>
+   spaceBelowPt: ResolvedField<number>
+   keepWithNext: ResolvedField<boolean>
+   keepTogether: ResolvedField<boolean>
+}
+
+/** The fields of a leaf or a title its own look is read from. */
+export type OwnLook = Pick<TitleNode, 'color' | 'align' | 'spaceAbovePt' | 'spaceBelowPt' | 'keepWithNext' | 'keepTogether'>
+
 /** A named style's look in one base: lengths in em of Body's size, an absent field following Body. */
 interface BaseLook {
    size:       number
@@ -69,6 +85,9 @@ interface BaseLook {
 
 /** The gap Typst leaves between paragraphs when a document sets none, in em. */
 const PARAGRAPH_SPACING_EM = 1.2
+
+/** The heading style of each leaf type that is a heading. */
+const HEADING_STYLE_OF: Readonly<Record<string, HeadingStyleId>> = { h2: 'h1', h3: 'h2', h4: 'h3' }
 
 const PLAIN_LOOKS: Record<NamedStyleId, BaseLook> = {
    title: { size: 1.6, weight: 'bold', below: 0.8 },
@@ -143,7 +162,45 @@ export function resolvedStyle({ styles }: Pick<TypstDocument, 'styles'>, styleId
    }
 }
 
-const HEADING_STYLE_OF: Readonly<Record<string, HeadingStyleId>> = { h2: 'h1', h3: 'h2', h4: 'h3' }
+/** The style a leaf or a title takes its look from. */
+export function styleIdOf(type: LeafType | 'title'): StyleCardId {
+   if (type === 'title' || type === 'quote') return type
+   return HEADING_STYLE_OF[type] ?? 'body'
+}
+
+/** The space a block written around a leaf to keep it on a page has to repeat, or the block's own default spacing
+ *  replaces it: a heading's and a quote's resolved space, else the space between paragraphs where Body sets it. */
+export function keptSpaceOf(styles: TypstStyles | undefined, type: LeafType | 'title'): Pick<HeadingLook, 'spaceAbovePt' | 'spaceBelowPt'> {
+   const styleId = styleIdOf(type)
+   if (styleId !== 'body') {
+      const look = resolvedStyle({ styles: styles ?? { base: 'plain' } }, styleId)
+      return { spaceAbovePt: look.spaceAbovePt.value, spaceBelowPt: look.spaceBelowPt.value }
+   }
+   const spacing = styles?.text?.paragraphSpacingPt
+   return { spaceAbovePt: spacing, spaceBelowPt: spacing }
+}
+
+/** A text block or a title as it prints, its own fields over its style's. The containers' rules and the data are not
+ *  read: they can still print another color. A heading and a title stay ragged under a justified Body. */
+export function resolvedBlock(
+   { styles }: Pick<TypstDocument, 'styles'>, type: LeafType | 'title', own: OwnLook, colors: DocumintColors = resolveColors('light'),
+): ResolvedBlock {
+   const styleId = styleIdOf(type)
+   const body = resolvedBody({ styles }, colors)
+   const look = styleId === 'body' ? null : resolvedStyle({ styles }, styleId, colors)
+   const source: StyleSource = styleId === 'body' ? 'body' : 'default'
+   const isHeading = HEADING_STYLE_OF[type] !== undefined
+   const isJustified = body.justify.value && !isHeading && type !== 'title'
+   return {
+      styleId,
+      color:        field(own.color, look?.color.value ?? body.color.value, source),
+      align:        field<LeafAlign>(own.align, isJustified ? 'justify' : 'left', isJustified ? 'body' : 'default'),
+      spaceAbovePt: field(own.spaceAbovePt, look?.spaceAbovePt.value ?? body.paragraphSpacingPt.value, source),
+      spaceBelowPt: field(own.spaceBelowPt, look?.spaceBelowPt.value ?? body.paragraphSpacingPt.value, source),
+      keepWithNext: field<boolean>(own.keepWithNext, isHeading, 'default'),
+      keepTogether: field<boolean>(own.keepTogether, false, 'default'),
+   }
+}
 
 /** The space a leaf's style sets around it, which a block written around the leaf has to repeat: only the leaf's own
  *  block reads the style. A side the style leaves unset takes the space between paragraphs there. */

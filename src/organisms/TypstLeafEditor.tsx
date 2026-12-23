@@ -27,7 +27,7 @@ import { TYPST_STRUCTURE_UNDO_KIND, typstPropertyUndoKind } from '../lib/typst/m
 import { typstNodeLabel } from '../lib/typst/nodeLabel'
 import { appendTableColumn, appendTableRow, removeLastTableRow } from '../lib/typst/model/tableShape'
 import { TYPST_DOCUMENT_LOOK } from '../lib/typst/emitDocument'
-import { documentAccent } from '../lib/typst/styles/accent'
+import { documentAccent, styleColorHex } from '../lib/typst/styles/accent'
 import { useTableRowDecoration } from '../hooks/useTableRowDecoration'
 
 // -- Context Imports --
@@ -139,7 +139,10 @@ function LeafWindow({ request }: LeafWindowProps) {
    const fieldScope = enclosingArray(editing.document, nodeId) ?? undefined
    const fieldScopeKind = fieldScope === undefined ? undefined : fieldScopeKindAt(editing.document, nodeId) ?? undefined
    const frame = (content: ReactNode): ReactNode => (
-      <div style={{ '--doc-accent': documentAccent(editing.document.styles), background: 'var(--doc-canvas-bg)', borderRadius: 6 } as CSSProperties}>
+      <div style={{
+         '--doc-accent': documentAccent(editing.document.styles), background: 'var(--doc-canvas-bg)', borderRadius: 6,
+         color: node.kind === 'block' && node.color !== undefined ? styleColorHex(editing.document.styles, node.color) : undefined,
+      } as CSSProperties}>
          <div className="doc-render" data-block-id={nodeId} data-field-scope={fieldScope} data-field-scope-kind={fieldScopeKind} style={{ padding: '0.75rem 1rem' }}>{content}</div>
       </div>
    )

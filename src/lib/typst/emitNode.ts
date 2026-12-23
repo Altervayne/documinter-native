@@ -15,12 +15,11 @@
  */
 
 // -- Type Imports --
-import type { InlineContent } from '../../types'
 import type { SourceWriter } from './sourceWriter'
 import type { BlockEmitContext, ImageFrameContext, QuarantinedNode } from './emitBlock'
 import type {
    AssetHash, BlockNode, BreakNode, DataPath, FlowNode, GridCell, GridNode, Length, NodeId, PageMaster, PlaceAlign,
-   PlacedNode, PlacedStroke, RepeatNode, SlotOverflow, TrackSize, TypstAsset, TypstStyles,
+   PlacedNode, PlacedStroke, RepeatNode, SlotOverflow, TitleNode, TrackSize, TypstAsset, TypstStyles,
 } from './model/types'
 import type { ShapePaint } from './shapeEmit'
 import type { BoundProperty } from './model/propertyFrom'
@@ -51,7 +50,7 @@ import { rawBodyCall, rawBodyFunction, rawEvalCall } from './rawPressScope'
 import { PROBE_STROKE } from './tableLinesEmit'
 import { frameOpening } from './ruleEmit'
 import { paintSource, scaledAlpha, shapeSource, strokeArgument, transparentized } from './shapeEmit'
-import { titleOpening } from './styles/emitStyles'
+import { titleWrapper } from './styles/emitStyles'
 import { FLOW_ITEM_MARKER, SHRINK_FIT } from './templateModule'
 
 // #############
@@ -702,10 +701,12 @@ function writeRaw(
    writer.syntax(']'.repeat(looks.length))
 }
 
-/** The title in the look of its base. With no text and no chip it keeps one hidden line of that look. */
-function writeTitle(writer: SourceWriter, nodeId: NodeId, richText: InlineContent, context: FlowEmitContext, fills: readonly string[], anchor: string | null): void {
-   const opening = titleOpening(context.styles, context.colors, fills.length > 0 ? frameOpening(fills, true) : '')
-   const closing = fills.length > 0 ? ']]]' : ']]'
+/** The title in the look of its base and its own layout. With no text and no chip it keeps one hidden line of that
+ *  look. */
+function writeTitle(writer: SourceWriter, title: TitleNode, context: FlowEmitContext, fills: readonly string[], anchor: string | null): void {
+   const { id: nodeId, richText } = title
+   const frame = fills.length > 0 ? frameOpening(fills, true) : ''
+   const { open: opening, close: closing } = titleWrapper(context.styles, context.colors, frame, { ...title, justifiedAbove: context.justifiedAbove })
    if (isBlankText(richText)) {
       writeBlankTwin(writer, context, nodeId, { kind: 'body' }, opening, closing)
       writer.syntax(`#hide[${opening}${blankLine(context, anchor)}${closing}]`)
@@ -748,7 +749,8 @@ export function writeFlowNode(writer: SourceWriter, node: FlowNode, context: Flo
    const rules = emitted.kind === 'break' || emitted.kind === 'pageNumber' ? undefined : emitted.rules
    const ranges = emitted.kind === 'title' ? emitted.ranges : undefined
    // A figure inside a container of a band no longer spans the band's width.
-   const inner = { ...nodeContext(context, rules, ranges), band: nestedBandFit(context.band) }
+   const color = emitted.kind === 'title' ? emitted.color : undefined
+   const inner = { ...nodeContext(context, rules, ranges, color), band: nestedBandFit(context.band) }
    const where = testScope(templateScope(context))
    const fills = fillSpreads(context.press, rules?.styles, where)
    const anchor = emitted.kind === 'placed'
@@ -776,7 +778,7 @@ export function writeFlowNode(writer: SourceWriter, node: FlowNode, context: Flo
          case 'break':      writeBreak(conditioned, emitted, context); return
          case 'raw':        framed(conditioned, fills, () => writeRaw(conditioned, emitted.id, emitted.source, inner, anchor, rawStub)); return
          case 'pageNumber': conditioned.syntax(`#context { ${pageNumberExpression(emitted.style, context.pageWords)} }`); return
-         case 'title':      writeTitle(conditioned, emitted.id, emitted.richText, inner, fills, anchor); return
+         case 'title':      writeTitle(conditioned, emitted, inner, fills, anchor); return
       }
    }), { leading, ...(anchor === null ? {} : { anchor }), ...(measuresOverflow ? { measuresOverflow } : {}), ...(repeats ? { repeat: true } : {}) })
 }

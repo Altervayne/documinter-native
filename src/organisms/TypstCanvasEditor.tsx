@@ -892,6 +892,7 @@ export function TypstCanvasEditor({
                            hosts={textHosts}
                            hasFields={chips?.hasFields === true}
                            onToggleMark={format.toggleMark}
+                           onColor={format.setColor}
                            onLink={format.openLinkEditor}
                            onInsertField={format.openPicker}
                         />

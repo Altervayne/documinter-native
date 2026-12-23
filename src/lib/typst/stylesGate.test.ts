@@ -242,6 +242,109 @@ function expectedPage({ name, styles, theme }: StylesCase): ExpectedPage {
    return page
 }
 
+// #################
+// # A BLOCK'S OWN #
+// #################
+
+const OWN_STYLES: TypstStyles = { base: 'plain', accent: '#1f5f4f', text: { color: '#22303c' }, named: { h1: { color: '#44506b' }, title: { color: '#44506b' } } }
+
+const OWN_FLOW: FlowNode[] = [
+   { kind: 'title', id: 'title', richText: [{ text: 'Titlemark' }], color: '#1e3a8a' },
+   words('own', 'p', 'Ownmark', { color: '#7f1d1d' }),
+   words('own-accent', 'p', 'Accentmark', { color: 'accent' }),
+   words('own-head', 'h2', 'Headmark', { color: '#14532d' }),
+   words('own-quote', 'quote', 'Quotemark', { color: '#831843' }),
+   leaf('runs', 'p', { color: '#6d28d9', richText: [{ text: 'Basemark ' }, { text: 'Pinnedmark', color: '#b45309' }, { text: ' ' }, { text: 'Wordaccent', color: 'accent' }] }),
+   words('after', 'p', 'Aftermark'),
+]
+
+/** What each word of the flow above prints in: its own color over its block's, over its style's, over Body's. */
+const OWN_COLORS = {
+   Titlemark: '#1e3a8a', Ownmark: '#7f1d1d', Accentmark: '#1f5f4f', Headmark: '#14532d', Quotemark: '#831843',
+   Basemark: '#6d28d9', Pinnedmark: '#b45309', Wordaccent: '#1f5f4f', Aftermark: '#22303c',
+}
+
+// #########
+// # KEEPS #
+// #########
+
+const KEEP_STYLES: Record<string, TypstStyles> = {
+   plain:    { base: 'plain' },
+   documint: { base: 'documint' },
+   spaced:   { base: 'plain', text: { paragraphSpacingPt: 8, justify: true }, named: { h1: { spaceAbovePt: 20 }, h2: { sizePt: 15 }, quote: { spaceBelowPt: 14 } } },
+}
+
+const LONG_PARAGRAPH = Array.from({ length: 24 }, () => 'plain words').join(' ')
+
+/** Every kind a keep can be set on, on one tall page: a keep must not move anything where nothing breaks. */
+function neutralFlow(kept: boolean): FlowNode[] {
+   const keeps: Partial<LeafBlock> = kept ? { keepWithNext: true, keepTogether: true } : {}
+   const between = (index: number): FlowNode => words(`between-${index}`, 'p', `Between ${index}`)
+   const subjects: FlowNode[] = [
+      { kind: 'title', id: 'title', richText: [{ text: 'Title' }], ...keeps },
+      words('h2', 'h2', 'Head one', keeps),
+      words('h3', 'h3', 'Head two', keeps),
+      words('h4', 'h4', 'Head three', keeps),
+      words('p', 'p', 'Paragraph', keeps),
+      words('spaced', 'p', 'Own space', { spaceAbovePt: 5, ...keeps }),
+      words('narrow', 'p', `Narrow ${LONG_PARAGRAPH}`, { blockWidth: 60, align: 'right', ...keeps }),
+      words('quote', 'quote', 'Quoted', keeps),
+      words('callout', 'callout', 'Called out', keeps),
+      leaf('list', 'list', { items: [{ id: 'item', richText: [{ text: 'Listed' }], children: [] }], ...keeps }),
+      leaf('table', 'table', { richHeaders: [[{ text: 'Column' }]], richRows: [[[{ text: 'Cell' }]]], ...keeps }),
+   ]
+   return subjects.flatMap((subject, index) => [subject, between(index)])
+}
+
+type KeepKind = 'next' | 'next-narrow' | 'next-title' | 'together' | 'together-narrow' | 'together-table'
+
+const KEEP_KINDS: readonly KeepKind[] = ['next', 'next-narrow', 'next-title', 'together', 'together-narrow', 'together-table']
+
+/** A subject between `First` and `Last` marks: the two lines a keep has to leave on one page. */
+function keepSubject(kind: KeepKind, tag: string, kept: boolean): FlowNode[] {
+   const next: Partial<LeafBlock> = kept ? { keepWithNext: true } : {}
+   const together: Partial<LeafBlock> = kept ? { keepTogether: true } : {}
+   const follower = words(`follower-${tag}`, 'p', `Last${tag}`)
+   const long = `First${tag} ${LONG_PARAGRAPH} Last${tag}`
+   switch (kind) {
+      case 'next':            return [words(`subject-${tag}`, 'p', `First${tag}`, next), follower]
+      case 'next-narrow':     return [words(`subject-${tag}`, 'p', `First${tag}`, { spaceAbovePt: 4, blockWidth: 70, ...next }), follower]
+      case 'next-title':      return [{ kind: 'title', id: `subject-${tag}`, richText: [{ text: `First${tag}` }], ...next }, follower]
+      case 'together':        return [words(`subject-${tag}`, 'p', long, together)]
+      case 'together-narrow': return [words(`subject-${tag}`, 'p', long, { blockWidth: 80, ...together })]
+      case 'together-table':  return [leaf(`subject-${tag}`, 'table', { richRows: [`First${tag}`, 'two', 'three', `Last${tag}`].map(text => [[{ text }]]), ...together })]
+   }
+}
+
+const FILLERS = 12
+
+/** Each kind after 0 to `FILLERS` lines on a page of its own, so some count puts it across the end of a page. */
+function breakingFlow(kept: boolean): FlowNode[] {
+   return KEEP_KINDS.flatMap(kind => Array.from({ length: FILLERS + 1 }, (_, count): FlowNode[] => {
+      const tag = `${kind.replace('-', '')}x${count}x`
+      return [
+         { kind: 'break', id: `break-${tag}`, break: 'page' },
+         ...Array.from({ length: count }, (_unused, index) => words(`filler-${tag}-${index}`, 'p', 'Filler')),
+         ...keepSubject(kind, tag, kept),
+      ]
+   }).flat())
+}
+
+function ownAndKeepFiles(encoder: TextEncoder): Map<string, Uint8Array> {
+   const files = new Map<string, Uint8Array>()
+   const write = (name: string, flow: FlowNode[], styles: TypstStyles, paper: { width: number; height: number }): void => {
+      const document = flowDocument(flow, { styles, masters: [testMaster({ paper, margins: { top: 10, right: 10, bottom: 10, left: 10 } })] })
+      files.set(name, encoder.encode(typstDocumentSource(document, { ...TEST_ENVELOPE, docTheme: 'light' })))
+   }
+   write('own-colors.typ', OWN_FLOW, OWN_STYLES, { width: 210, height: 300 })
+   files.set('own.json', encoder.encode(`${JSON.stringify(OWN_COLORS, null, 1)}\n`))
+   for (const [name, styles] of Object.entries(KEEP_STYLES)) {
+      for (const kept of [false, true]) write(`keeps-${name}-${kept ? 'kept' : 'free'}.typ`, neutralFlow(kept), styles, { width: 210, height: 600 })
+   }
+   for (const kept of [false, true]) write(`breaks-${kept ? 'kept' : 'free'}.typ`, breakingFlow(kept), { base: 'plain' }, { width: 100, height: 80 })
+   return files
+}
+
 // #########
 // # TESTS #
 // #########
@@ -257,8 +360,9 @@ describe('the styles pass test', () => {
          files.set(`${entry.name}.typ`, encoder.encode(typstDocumentSource(document, { ...TEST_ENVELOPE, docTheme: entry.theme ?? 'light' })))
       }
       files.set('expected.json', encoder.encode(`${JSON.stringify(CASES.map(expectedPage), null, 1)}\n`))
+      for (const [name, bytes] of ownAndKeepFiles(encoder)) files.set(name, bytes)
       expectGolden(STYLES_FOLDER, files)
-   })
+   }, 30_000)
 
    it('sets every field of every named style in some case of its base', () => {
       for (const base of BASES) {

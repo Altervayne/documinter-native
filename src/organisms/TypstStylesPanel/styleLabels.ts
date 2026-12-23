@@ -2,26 +2,16 @@
 
 // -- Utils Imports --
 import { FONT_FACES, type StyleFont, type StyleWeight } from '../../lib/typst/styles/fontFaces'
+import { styleName } from '../../lib/typst/styles/styleName'
 
 // -- Type Imports --
 import type { T } from '../../lib/i18n'
-import type { NamedStyleId } from '../../lib/typst/model/types'
-import type { StyleSource } from '../../lib/typst/styles/resolve'
+import type { StyleCardId, StyleSource } from '../../lib/typst/styles/resolve'
 
-export type StyleCardId = 'body' | NamedStyleId
+export { styleName }
+export type { StyleCardId }
 
 const GENERIC_FAMILY: Record<StyleFont, string> = { serif: 'serif', sans: 'sans-serif', mono: 'monospace' }
-
-export function styleName(t: T, styleId: StyleCardId): string {
-   switch (styleId) {
-      case 'body':  return t.typstStyleBody
-      case 'title': return t.typstStyleTitle
-      case 'h1':    return t.typstStyleHeading1
-      case 'h2':    return t.typstStyleHeading2
-      case 'h3':    return t.typstStyleHeading3
-      case 'quote': return t.typstStyleQuote
-   }
-}
 
 export function usesText(t: T, styleId: StyleCardId): string {
    if (styleId === 'body') return t.typstStyleUsesBody

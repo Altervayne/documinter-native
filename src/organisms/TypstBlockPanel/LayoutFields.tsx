@@ -1,16 +1,19 @@
 /*
- * The Layout section of a leaf: its width, its alignment, the space above and below it, and an image's height. A
- * text block in a grid cell or a placed frame with no alignment of its own follows the cell's or the frame's Align
- * content (a cell with no side of its own passes the frame's on): the toggle shows the side its lines take and says
- * so, and once it is set a Follow the cell or Follow the frame action unsets it again, the alignment's way back to
- * its default there. Each change is one undo step.
+ * The Layout section of a leaf or the title: its width, its alignment, the space above and below it, an image's
+ * height, and keeping it with the next block or on one page. A width, alignment or space it does not set is drawn
+ * dashed and names where it comes from; a text block under a justified Body shows Justify as inherited. An image keeps
+ * a plain alignment. A text block in a grid cell or a placed frame with no alignment of its own follows the cell's or
+ * the frame's Align content (a cell with no side of its own passes the frame's on): the toggle shows the side its
+ * lines take and says so, and once it is set a Follow the cell or Follow the frame action unsets it again, the
+ * alignment's way back to its default there. Each change is one undo step.
  */
 
 // -- Icon Imports --
 import { AlignCenter, AlignJustify, AlignLeft, AlignRight, Frame, Grid2x2 } from 'lucide-react'
 
 // -- Type Imports --
-import type { BlockNode, LeafAlign, NodeId, PlacedNode, TypstDocument } from '../../lib/typst/model/types'
+import type { BlockNode, LeafAlign, NodeId, PlacedNode, TitleNode, TypstDocument } from '../../lib/typst/model/types'
+import type { ResolvedBlock, ResolvedField } from '../../lib/typst/styles/resolve'
 
 // -- Lib / Context / Hook Imports --
 import { useLang } from '../../contexts/LangContext'
@@ -22,13 +25,31 @@ import { JUSTIFIABLE_LEAF_TYPES, sideOfAlign } from '../../lib/typst/model/leafB
 import { findNode } from '../../lib/typst/model/nodeIndex'
 import { contentAlignOf, contentAlignReach } from '../../lib/typst/model/placedContentAlign'
 import { isSlotEligible } from '../../lib/typst/model/slotSetting'
+import { typstPropertyUndoKind } from '../../lib/typst/model/undoKinds'
+import { updateLeaf, updateNode } from '../../lib/typst/model/operations'
+import { resolvedBlock } from '../../lib/typst/styles/resolve'
 import { storedWidthPercent } from '../../lib/typst/widthResize'
+import { styleName } from '../../lib/typst/styles/styleName'
 
 // -- Component Imports --
 import { Button } from '../../atoms/Button'
 import { NumberField } from '../../atoms/NumberField'
 import { SegmentedIconToggle } from '../../atoms/SegmentedIconToggle'
 import { TypstInspectorField } from '../../molecules/TypstInspectorField'
+import { PointsControl } from '../TypstStylesPanel/StyleControls'
+import { InsideSource, SourceTag, StyleCheckField, StyleField } from '../TypstStylesPanel/StyleField'
+
+// -- Style Imports --
+import '../TypstStylesPanel/stylesPanel.css'
+
+// #########
+// # TYPES #
+// #########
+
+type LayoutKey = 'blockWidth' | 'align' | 'spaceAbovePt' | 'spaceBelowPt' | 'keepWithNext' | 'keepTogether'
+
+/** The layout fields a leaf and the title share. */
+type LayoutPatch = Partial<Pick<TitleNode, LayoutKey>>
 
 // ###########
 // # HELPERS #
@@ -45,94 +66,156 @@ function aligningFrameOf(document: TypstDocument, nodeId: NodeId): PlacedNode | 
 // # COMPONENT #
 // #############
 
-export function LayoutFields({ leaf }: { leaf: BlockNode }) {
+export function LayoutFields({ node }: { node: BlockNode | TitleNode }) {
    const { t } = useLang()
    const editing = useTypstEditing()
-   const operations = useTypstNodeOperations(leaf.id)
+   const operations = useTypstNodeOperations(node.id)
    if (operations === null) return null
-   const cellHome = isSlotEligible(leaf) ? cellOfNode(editing.document, leaf.id) : null
-   const frameAround = isSlotEligible(leaf) ? aligningFrameOf(editing.document, leaf.id) : null
+   const leaf = node.kind === 'block' ? node : null
+   const type = node.kind === 'title' ? 'title' : node.type
+   const patch = (change: LayoutPatch, property: LayoutKey): void => {
+      if (node.kind === 'title') operations.patchNode('title', change, property)
+      else operations.patchLeaf(change, property)
+   }
+   const resolved = resolvedBlock(editing.document, type, node)
+   const cellHome = leaf !== null && isSlotEligible(leaf) ? cellOfNode(editing.document, leaf.id) : null
+   const frameAround = leaf !== null && isSlotEligible(leaf) ? aligningFrameOf(editing.document, leaf.id) : null
    const alignCell = cellHome !== null && (cellHome.cell.align !== undefined || frameAround === null) ? cellHome : null
    const alignFrame = alignCell === null ? frameAround : null
-   const followsFrame = alignFrame !== null && leaf.align === undefined
-   const followsCell = alignCell !== null && leaf.align === undefined
+   const followsFrame = alignFrame !== null && node.align === undefined
+   const followsCell = alignCell !== null && node.align === undefined
    const followed = alignCell !== null ? cellAlignOf(alignCell.cell, alignCell.grid).horizontal : alignFrame !== null ? contentAlignOf(alignFrame).horizontal : 'left'
-   const defaultAlign: LeafAlign = leaf.type === 'image' ? 'center' : followed
-   const canJustify = JUSTIFIABLE_LEAF_TYPES.has(leaf.type)
-   const align = (canJustify ? leaf.align : sideOfAlign(leaf.align)) ?? defaultAlign
+   const isText = leaf === null || JUSTIFIABLE_LEAF_TYPES.has(leaf.type)
+   const isJustified = followed === 'left' && resolvedBlock(editing.document, type, {}).align.value === 'justify'
+   const defaultAlign: LeafAlign = type === 'image' ? 'center' : isJustified ? 'justify' : followed
+   const align = (isText ? node.align : sideOfAlign(node.align)) ?? defaultAlign
    const alignLabels: Record<LeafAlign, string> = { left: t.typstCanvasAlignLeft, center: t.typstCanvasAlignCenter, right: t.typstCanvasAlignRight, justify: t.typstCanvasAlignJustify }
    const isFollowing = alignCell !== null || alignFrame !== null
    const auto = t.typstCanvasImageHeightAuto
-   const spaceField = (label: string, value: number | undefined, key: 'spaceAbovePt' | 'spaceBelowPt') => (
-      <TypstInspectorField label={label} reset={value === undefined ? null : { to: auto, onReset: () => operations.patchLeaf({ [key]: undefined }, key) }}>
-         <NumberField
-            value={value ?? null}
-            min={0}
-            unit="pt"
-            allowEmpty
-            liveCommit
-            placeholder={auto}
-            ariaLabel={label}
-            invalidHint={t.fieldNotANumber}
-            onCommit={next => operations.patchLeaf({ [key]: next ?? undefined }, key)}
-            className="w-full"
+   const followedName = isText ? styleName(t, resolved.styleId) : t.typstStyleDefault
+   const spaceField = (label: string, key: 'spaceAbovePt' | 'spaceBelowPt') => (
+      <PointsControl
+         label={label}
+         field={{
+            name:    key,
+            shown:   resolved[key],
+            follows: resolvedBlock(editing.document, type, {})[key],
+            followedName,
+            set:     points => patch({ [key]: points }, key),
+            reset:   () => patch({ [key]: undefined }, key),
+         }}
+      />
+   )
+   // A keep is one step each time it is ticked or reset. A heading always stays with the text it introduces.
+   const keepField = (label: string, key: 'keepWithNext' | 'keepTogether') => {
+      const write = (isKept: boolean): void => {
+         const change = { [key]: isKept ? true as const : undefined }
+         editing.commit(typstPropertyUndoKind(node.id, key), document => (node.kind === 'title'
+            ? updateNode(document, node.id, 'title', change)
+            : updateLeaf(document, node.id, change)), { coalesce: false })
+      }
+      const follows: ResolvedBlock[typeof key] = resolvedBlock(editing.document, type, {})[key]
+      const isAlways = key === 'keepWithNext' && follows.value
+      return (
+         <StyleCheckField
+            label={label}
+            field={{ name: key, shown: isAlways ? follows : resolved[key], follows, set: write, reset: () => write(false) }}
+            disabled={isAlways}
+            isPlain
          />
+      )
+   }
+   const widthShown: ResolvedField<number> = { value: node.blockWidth ?? 100, source: node.blockWidth === undefined ? 'default' : 'set' }
+   const alignShown: ResolvedField<LeafAlign> = { value: align, source: node.align !== undefined ? 'set' : isJustified ? 'body' : 'default' }
+   const alignToggle = (
+      <SegmentedIconToggle<LeafAlign>
+         options={[
+            { value: 'left',   label: t.typstCanvasAlignLeft,   icon: <AlignLeft size={13} /> },
+            { value: 'center', label: t.typstCanvasAlignCenter, icon: <AlignCenter size={13} /> },
+            { value: 'right',  label: t.typstCanvasAlignRight,  icon: <AlignRight size={13} /> },
+            ...isText ? [{ value: 'justify' as const, label: t.typstCanvasAlignJustify, icon: <AlignJustify size={13} /> }] : [],
+         ]}
+         iconOnly
+         value={align}
+         onChange={value => patch({ align: value }, 'align')}
+         ariaLabel={t.typstCanvasImageAlign}
+      />
+   )
+   // An image's alignment, and one a cell or a frame gives, say in words what they follow.
+   const alignField = type !== 'image' && !isFollowing ? (
+      <StyleField
+         label={t.typstCanvasImageAlign}
+         field={{
+            name:    'align',
+            shown:   alignShown,
+            follows: { value: defaultAlign, source: isJustified ? 'body' : 'default' },
+            set:     value => patch({ align: value }, 'align'),
+            reset:   () => patch({ align: undefined }, 'align'),
+         }}
+         valueText={value => alignLabels[value]}
+      >
+         {alignToggle}
+      </StyleField>
+   ) : (
+      <TypstInspectorField
+         label={t.typstCanvasImageAlign}
+         help={followsFrame ? t.typstAlignFollowsFrame : followsCell ? t.typstAlignFollowsCell : undefined}
+         reset={node.align === undefined || isFollowing ? null : { to: alignLabels[defaultAlign], onReset: () => patch({ align: undefined }, 'align') }}
+         trailing={node.align === undefined && isJustified ? <SourceTag source="body" /> : undefined}
+      >
+         {alignToggle}
+         {alignFrame !== null && !followsFrame && (
+            <div>
+               <Button variant="ghost" size="sm" onClick={() => patch({ align: undefined }, 'align')}>
+                  <Frame size={13} />{t.typstAlignFollowFrame}
+               </Button>
+            </div>
+         )}
+         {alignCell !== null && !followsCell && (
+            <div>
+               <Button variant="ghost" size="sm" onClick={() => patch({ align: undefined }, 'align')}>
+                  <Grid2x2 size={13} />{t.typstAlignFollowCell}
+               </Button>
+            </div>
+         )}
       </TypstInspectorField>
    )
 
    return (
       <>
-         <TypstInspectorField
+         <StyleField
             label={t.typstCanvasWidth}
-            help={leaf.type === 'image' && leaf.from?.image !== undefined ? t.typstFlowImageHint : t.typstCanvasWidthHint}
-            reset={leaf.blockWidth === undefined ? null : { to: '100%', onReset: () => operations.patchLeaf({ blockWidth: undefined }, 'blockWidth') }}
+            field={{
+               name:    'blockWidth',
+               shown:   widthShown,
+               follows: { value: 100, source: 'default' },
+               set:     percent => patch({ blockWidth: storedWidthPercent(percent) }, 'blockWidth'),
+               reset:   () => patch({ blockWidth: undefined }, 'blockWidth'),
+            }}
+            valueText={percent => `${percent}%`}
+            namesSource
          >
-            <NumberField
-               value={leaf.blockWidth ?? 100}
-               min={10}
-               max={100}
-               unit="%"
-               ariaLabel={t.typstCanvasWidth}
-               invalidHint={t.fieldNotANumber}
-               onCommit={next => { if (next !== null) operations.patchLeaf({ blockWidth: storedWidthPercent(next) }, 'blockWidth') }}
-               className="w-full"
-            />
-         </TypstInspectorField>
-         <TypstInspectorField
-            label={t.typstCanvasImageAlign}
-            help={followsFrame ? t.typstAlignFollowsFrame : followsCell ? t.typstAlignFollowsCell : undefined}
-            reset={leaf.align === undefined || isFollowing ? null : { to: alignLabels[defaultAlign], onReset: () => operations.patchLeaf({ align: undefined }, 'align') }}
-         >
-            <SegmentedIconToggle<LeafAlign>
-               options={[
-                  { value: 'left',   label: t.typstCanvasAlignLeft,   icon: <AlignLeft size={13} /> },
-                  { value: 'center', label: t.typstCanvasAlignCenter, icon: <AlignCenter size={13} /> },
-                  { value: 'right',  label: t.typstCanvasAlignRight,  icon: <AlignRight size={13} /> },
-                  ...canJustify ? [{ value: 'justify' as const, label: t.typstCanvasAlignJustify, icon: <AlignJustify size={13} /> }] : [],
-               ]}
-               iconOnly
-               value={align}
-               onChange={value => operations.patchLeaf({ align: value }, 'align')}
-               ariaLabel={t.typstCanvasImageAlign}
-            />
-            {alignFrame !== null && !followsFrame && (
-               <div>
-                  <Button variant="ghost" size="sm" onClick={() => operations.patchLeaf({ align: undefined }, 'align')}>
-                     <Frame size={13} />{t.typstAlignFollowFrame}
-                  </Button>
-               </div>
-            )}
-            {alignCell !== null && !followsCell && (
-               <div>
-                  <Button variant="ghost" size="sm" onClick={() => operations.patchLeaf({ align: undefined }, 'align')}>
-                     <Grid2x2 size={13} />{t.typstAlignFollowCell}
-                  </Button>
-               </div>
-            )}
-         </TypstInspectorField>
-         {spaceField(t.typstCanvasSpaceAbove, leaf.spaceAbovePt, 'spaceAbovePt')}
-         {spaceField(t.typstCanvasSpaceBelow, leaf.spaceBelowPt, 'spaceBelowPt')}
-         {leaf.type === 'image' && (
+            <span className="flex min-w-0 items-center gap-[5px]">
+               <span className="style-number">
+                  <InsideSource field={widthShown} />
+                  <NumberField
+                     unstyled
+                     value={widthShown.value}
+                     min={10}
+                     max={100}
+                     ariaLabel={t.typstCanvasWidth}
+                     invalidHint={t.fieldNotANumber}
+                     onCommit={next => { if (next !== null) patch({ blockWidth: storedWidthPercent(next) }, 'blockWidth') }}
+                  />
+               </span>
+               <span className="shrink-0 text-[11.5px] leading-4 text-muted">%</span>
+            </span>
+            <span className="text-[11px] leading-snug text-muted">{leaf?.type === 'image' && leaf.from?.image !== undefined ? t.typstFlowImageHint : t.typstCanvasWidthHint}</span>
+         </StyleField>
+         {node.align === undefined && isJustified && (type === 'image' || isFollowing) ? <div className="style-field" data-follows="">{alignField}</div> : alignField}
+         {spaceField(t.typstCanvasSpaceAbove, 'spaceAbovePt')}
+         {spaceField(t.typstCanvasSpaceBelow, 'spaceBelowPt')}
+         {leaf?.type === 'image' && (
             <TypstInspectorField
                label={t.typstCanvasImageHeight}
                reset={leaf.imageHeight === undefined ? null : { to: auto, onReset: () => operations.patchLeaf({ imageHeight: undefined }, 'imageHeight') }}
@@ -150,6 +233,12 @@ export function LayoutFields({ leaf }: { leaf: BlockNode }) {
                   className="w-full"
                />
             </TypstInspectorField>
+         )}
+         {type !== 'hr' && (
+            <div className="flex flex-col gap-1.5 pl-[9px]">
+               {keepField(t.typstKeepWithNext, 'keepWithNext')}
+               {keepField(t.typstKeepTogether, 'keepTogether')}
+            </div>
          )}
       </>
    )
