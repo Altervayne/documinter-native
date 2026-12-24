@@ -61,6 +61,7 @@ export default defineConfig([
     files: [
       'src/organisms/MainMenu/Schemas/*.tsx',
       'src/organisms/SchemaEditor/**/*.{ts,tsx}',
+      'src/organisms/SaveAsSchemaDialog/**/*.{ts,tsx}',
       'src/lib/typst/schemas/*.ts',
     ],
     ignores: ['src/**/*.test.ts'],

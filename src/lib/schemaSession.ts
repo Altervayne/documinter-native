@@ -70,6 +70,8 @@ export interface SchemaSession {
    leave:       () => Promise<void>
    /** Saves what is not saved yet. False when that failed, or waits for the question about the file on disk. */
    flush:       () => Promise<boolean>
+   /** Reads the open schema's file again after something else wrote it, as for a change made outside the app. */
+   refresh:     () => Promise<void>
    /** Closes without saving and forgets every history: the Binder's schemas were replaced. */
    forget:      () => void
    /** Edits sharing a `step` are one step of undo, each made again from the draft before the first. */
@@ -252,8 +254,8 @@ export function createSchemaSession(backend: SchemaBackend, newId: () => string 
    }
 
    // An edit made outside the app shows at once where nothing here would be lost, and asks otherwise.
-   function readAgain(): void {
-      void queued(async () => {
+   function readAgain(): Promise<void> {
+      return queued(async () => {
          const watched = work
          if (watched === null || watched.stored === null || conflict !== null) return
          const current = await backend.readSchema(watched.record.id).catch(() => null)
@@ -406,6 +408,7 @@ export function createSchemaSession(backend: SchemaBackend, newId: () => string 
       subscribe: listener => { listeners.add(listener); return () => { listeners.delete(listener) } },
       getOpen:   () => shown,
       connect, open, openNew, close, leave, flush, edit, showSample, saveVersion, keepMine,
+      refresh:   readAgain,
       forget:    () => { setWork(null); closedHistories.clear() },
       undo:      () => stepBackOrForth('undo'),
       redo:      () => stepBackOrForth('redo'),

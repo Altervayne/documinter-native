@@ -86,6 +86,7 @@ import { useBinderBackend } from './contexts/BinderBackendContext'
 import { useNativeBinderControls, type PendingLaunchOpen } from './contexts/NativeBinderContext'
 import { TypstDeferredDocument, TypstEditingProvider, type TypstCommitOptions, type TypstEditing, type TypstHistoryCaret } from './contexts/TypstEditingContext'
 import { TypstShellProvider } from './contexts/TypstShellContext'
+import { DocumentSchemaProvider } from './contexts/DocumentSchemaProvider'
 import { DocumintCanvasBridgeProvider } from './contexts/DocumintCanvasBridge'
 import type { TypstShellMenus } from './contexts/typstShell'
 import { SurfaceRecoveryContext, type SurfaceRecovery } from './contexts/SurfaceRecoveryContext'
@@ -2138,6 +2139,21 @@ export default function App() {
    const toggleRulers = canZoom ? () => changeShowRulers(!showRulers) : null
    const toggleGuides = canZoom ? () => changeShowGuides(!showGuides) : null
 
+   // The Data panel's way to a schema's page. Read through a ref, so a toast pressed later still saves the document
+   // as it is then before the page is left.
+   async function openSchemaPage(id: string, name: string): Promise<void> {
+      const fail = (error: unknown): void => { reportError('schema.open', error, { target: 'schema' }, { shown: fillShown(t.schemaOpenFailed, { name }) }) }
+      // No throw in here: the React Compiler would leave the whole of App uncompiled.
+      try {
+         if ((await schemaSession.open(id)) === 'missing') fail(new Error('The schema is gone, or its file cannot be read'))
+         else await enterMainMenu('schemas')
+      } catch (error) {
+         fail(error)
+      }
+   }
+   const openSchemaPageRef = useRef(openSchemaPage)
+   useEffect(() => { openSchemaPageRef.current = openSchemaPage })
+
    // Esc closes the open schema before it leaves the Main menu.
    function leaveSchemas(): void {
       if (schemaSession.getOpen() !== null) void schemaSession.close()
@@ -2584,6 +2600,15 @@ export default function App() {
                toggleSec:         sectionMutations.toggleSec,
             }}>
                <DocumintCanvasBridgeProvider>
+               <DocumentSchemaProvider
+                  isTypst={kind === 'typst'}
+                  session={schemaSession}
+                  documentId={documentId}
+                  documentTitle={meta.title}
+                  isReadOnly={mode === 'preview' || activeIsCopy}
+                  activeTabKeyRef={activeTabKeyRef}
+                  openSchemaRef={openSchemaPageRef}
+               >
                <TypstShellProvider revealPanel={dock.revealPanel} menus={typstMenus}>
                <TypstWorkspace editing={typstEditing} showsFooter={isPaneVisible(paneLayout, 'typst-canvas')}>
                <DockedWorkspace dock={dock} panelBodies={panelBodies}>
@@ -2666,6 +2691,7 @@ export default function App() {
                </DockedWorkspace>
                </TypstWorkspace>
                </TypstShellProvider>
+               </DocumentSchemaProvider>
                </DocumintCanvasBridgeProvider>
             </DocumentMutationsContext.Provider>
           </>

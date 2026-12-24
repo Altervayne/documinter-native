@@ -1,0 +1,80 @@
+/*
+ * Saving the document's fields into a schema: the schema file first, then the ids and the link in the document as one
+ * undo step. A write that fails leaves the document as it was.
+ */
+
+// -- Context Imports --
+import { useBinderBackend } from '../contexts/BinderBackendContext'
+import { useLang } from '../contexts/LangContext'
+import { useToast } from '../contexts/ToastContext'
+import { useTypstEditing } from '../contexts/TypstEditingContext'
+
+// -- Utils Imports --
+import { fillCounted, fillShown, reportError } from '../lib/errors'
+import { isSameSchemaName } from '../lib/schemaRecord'
+import { TYPST_STRUCTURE_UNDO_KIND } from '../lib/typst/model/undoKinds'
+import { linkToSaved } from '../lib/typst/schemas/saveFromDocument'
+import { followersBySchema } from '../lib/typst/schemas/schemaLibrary'
+import { writeSchemaFromDocument } from '../lib/writeSchemaFromDocument'
+
+// -- Type Imports --
+import type { DocumentSchemaControls } from '../contexts/DocumentSchemaContext'
+import type { SchemaRecord } from '../lib/schemaRecord'
+import type { SchemaFollower } from '../lib/typst/schemas/schemaLibrary'
+import type { SchemaFromDocument, SchemaFromDocumentResult } from '../lib/writeSchemaFromDocument'
+
+export type SaveFieldsOutcome = SchemaFromDocumentResult['status'] | 'failed'
+
+export function useSaveFieldsAsSchema({ session, documentId, activeTabKey, openSchema }: DocumentSchemaControls): (request: SchemaFromDocument) => Promise<SaveFieldsOutcome> {
+   const { t } = useLang()
+   const backend = useBinderBackend()
+   const editing = useTypstEditing()
+   const { showToast } = useToast()
+
+   /** How many other followers take an older version than the one saved. */
+   async function behindCount(schema: SchemaRecord): Promise<number> {
+      const isBehind = (follower: SchemaFollower): boolean => follower.id !== documentId && follower.revision !== schema.revision
+      try {
+         const followers = followersBySchema(await backend.listDocuments(), await backend.listTemplates())
+         return [...followers].flatMap(([id, list]) => (id === schema.id ? list.filter(isBehind) : [])).length
+      } catch (error) {
+         reportError('schema.list', error, { target: 'schema' }, { kind: 'degraded' })
+         return 0
+      }
+   }
+
+   async function announce(schema: SchemaRecord, isNew: boolean): Promise<void> {
+      const values = { name: schema.name, version: schema.version }
+      const behind = isNew ? 0 : await behindCount(schema)
+      const message = [
+         fillShown(isNew ? t.schemaFromSaved : t.schemaFromSavedNext, values),
+         ...(behind === 0 ? [] : [fillCounted(behind, t.schemaSavedBehindOne, t.schemaSavedBehind)]),
+         t.schemaFromUndo,
+      ].join(' ')
+      showToast(message, { type: 'success', action: { label: t.schemaOpen, onClick: () => openSchema(schema.id, schema.name) } })
+   }
+
+   return async request => {
+      const tabKey = activeTabKey()
+      let result: SchemaFromDocumentResult
+      try {
+         // A draft still in the editor reaches its file before the case is read from it.
+         const open = session.getOpen()?.record
+         const isFlushed = await session.flush()
+         if (!isFlushed && open !== undefined && (open.id === request.shown.target?.id || isSameSchemaName(open.name, request.name))) return 'failed'
+         result = await writeSchemaFromDocument(backend, request)
+      } catch (error) {
+         reportError('schema.save', error, { target: 'schema' }, { shown: fillShown(t.schemaFromFailed, { name: request.name.trim() }) })
+         return 'failed'
+      }
+      if (result.status !== 'saved') return result.status
+      const { schema } = result
+      await session.refresh()
+      // Never linked into a document that came to the front meanwhile.
+      if (activeTabKey() === tabKey) {
+         editing.commit(TYPST_STRUCTURE_UNDO_KIND, current => ({ document: linkToSaved(current, schema), touched: [] }), { coalesce: false })
+      }
+      await announce(schema, request.shown.target === null)
+      return 'saved'
+   }
+}

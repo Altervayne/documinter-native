@@ -15,6 +15,7 @@ import type { DragEvent, MouseEvent } from 'react'
 import { Plus, Search } from 'lucide-react'
 
 // -- Context Imports --
+import { useDocumentSchema } from '../../contexts/DocumentSchemaContext'
 import { useLang } from '../../contexts/LangContext'
 import { useTypstEditing } from '../../contexts/TypstEditingContext'
 import { useSampleWindow } from '../../contexts/SampleWindowContext'
@@ -41,10 +42,13 @@ import { useStoredChoice } from '../../hooks/useStoredChoice'
 import { ConfirmDialog } from '../../molecules/ConfirmDialog'
 import { ContextMenu } from '../../molecules/ContextMenu'
 import { PromptDialog } from '../../molecules/PromptDialog'
+import { SaveAsSchemaDialog } from '../SaveAsSchemaDialog'
 import { DataEmptyState } from './DataEmptyState'
 import { FieldList } from './FieldList'
+import { FieldsMenu } from './FieldsMenu'
 import { SampleImagesSection } from './SampleImagesSection'
 import { SampleRow } from './SampleRow'
+import { SchemaLine } from './SchemaLine'
 import { SectionHead } from './SectionHead'
 
 // -- Type Imports --
@@ -80,6 +84,8 @@ export function TypstDataPanel() {
    const actions = usePressActions()
    const sampleWindow = useSampleWindow()
    const { showToast } = useToast()
+   const schemaControls = useDocumentSchema()
+   const [isSavingSchema, setIsSavingSchema] = useState(false)
    const [expanded, setExpanded] = useState<DataPath | null>(null)
    const [collapsed, setCollapsed] = useStoredChoice(DATA_FOLDS_CHOICE)
    const [search, setSearch] = useState('')
@@ -156,7 +162,14 @@ export function TypstDataPanel() {
       return Array.from(event.dataTransfer.types).includes('Files')
    }
 
+   const link = press?.schema
+
    return (
+      <>
+      {schemaControls !== null && link !== undefined && fields.length > 0 && (
+         // Read again after a save or an undo gives the document another version.
+         <SchemaLine key={`${link.id} ${link.revision}`} controls={schemaControls} />
+      )}
       <div
          ref={scrollRef}
          className="flex min-h-0 flex-1 flex-col overflow-y-auto px-2 pb-3 pt-1.5"
@@ -191,7 +204,18 @@ export function TypstDataPanel() {
 
          {fields.length === 0 ? emptyState : (
             <>
-               <SectionHead label={t.typstDataFields} actionLabel={t.typstDataAddField} actionIcon={<Plus size={13} />} onAction={addField} />
+               <SectionHead
+                  label={t.typstDataFields}
+                  actionLabel={t.typstDataAddField}
+                  actionIcon={<Plus size={13} />}
+                  onAction={addField}
+                  menu={
+                     <FieldsMenu
+                        onSaveAsSchema={schemaControls === null || schemaControls.isReadOnly ? null : () => setIsSavingSchema(true)}
+                        onReadJson={() => void readFile(true)}
+                     />
+                  }
+               />
                <FieldList
                   rows={rows}
                   required={required}
@@ -261,6 +285,8 @@ export function TypstDataPanel() {
             />
          )}
 
+         {isSavingSchema && schemaControls !== null && <SaveAsSchemaDialog controls={schemaControls} onClose={() => setIsSavingSchema(false)} />}
+
          {pendingDelete !== null && (
             <DeleteFieldDialog
                path={pendingDelete}
@@ -273,6 +299,7 @@ export function TypstDataPanel() {
             />
          )}
       </div>
+      </>
    )
 }
 
