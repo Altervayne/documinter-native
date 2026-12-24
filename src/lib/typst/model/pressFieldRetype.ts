@@ -19,13 +19,14 @@ import { mapDocumentPaths, pathUsages, stopNestingThrough, withStoppedNesting } 
 import { clearMisplacedRecursion, formatsForField, holdsFields, printedType, updateFieldAt, valueTypeAt } from './pressFields'
 import { pressOf, unchanged, withPress } from './pressLayer'
 import { isChipPath } from './pressScope'
+import { bindingUsageProblem } from './propertyBindings'
 import { reshapeSampleValues, sampleSegments } from './sampleReshape'
 
 // -- Type Imports --
 import type { FieldUsage, PathMap } from './pressCascade'
 import type { RuleTarget } from './ruleSites'
 import type { SampleValueReshape } from './sampleReshape'
-import type { DataField, DataPath, OperationResult, TypstDocument } from './types'
+import type { DataField, DataPath, OperationResult, PressLayer, TypstDocument } from './types'
 
 // #########
 // # TYPES #
@@ -48,6 +49,8 @@ export interface RetypeConsequences {
    removedRepeats: FieldUsage[]
    /** Rule targets whose conditions read the field, or under it, at a type the change alters. */
    flaggedRules:   RuleTarget[]
+   /** Properties reading the field, or under it, that the change stops: they print their own value again. */
+   bindings:       FieldUsage[]
    /** Recursive flags cleared with the change: the field's own, and those it leaves outside every array of objects. */
    clearedRecursive: number
    /** Table ranges that stop nesting their items because the field they nest through goes, changes shape or loses its flag. */
@@ -132,6 +135,19 @@ function withRecursive(field: DataField, recursive: boolean): DataField {
    return holdsFields(rest) && rest.fields === undefined ? { ...rest, fields: [] } : rest
 }
 
+/** The property usages among `usages` that read their field before the change and no longer do once the fields are
+ *  `press`'s and the paths follow `mapPath`. */
+function stoppedBindings(document: TypstDocument, press: PressLayer, usages: readonly FieldUsage[], mapPath: PathMap): FieldUsage[] {
+   const reading = usages.flatMap(usage => {
+      const { nodeId, cellId, row, property, path } = usage
+      if (usage.kind !== 'property' || property === undefined) return []
+      return bindingUsageProblem(document, { nodeId, cellId, row, property, path }) === null ? [{ usage, binding: { nodeId, cellId, row, property, path: mapPath(path) ?? path } }] : []
+   })
+   if (reading.length === 0) return []
+   const after = withPress(mapDocumentPaths(document, mapPath, { keepBindings: true }).document, press)
+   return reading.filter(({ binding }) => bindingUsageProblem(after, binding) !== null).map(({ usage }) => usage)
+}
+
 // ########
 // # PLAN #
 // ########
@@ -192,6 +208,7 @@ function planRetype(document: TypstDocument, path: DataPath, next: DataField): R
       removedChips:   removed('chip'),
       removedRepeats: removed('repeat'),
       flaggedRules,
+      bindings:       stoppedBindings(document, nextPress, usages, mapPath),
       clearedRecursive,
       stoppedNesting,
       samples:        null,
@@ -200,7 +217,7 @@ function planRetype(document: TypstDocument, path: DataPath, next: DataField): R
    // A change of shape that clears a flag or stops a tree asks too; turning the flag off alone is its own control's step.
    const losesTree = before !== after && (clearedRecursive > 0 || stoppedNesting > 0)
    consequences.asks = consequences.removedFields > 0 || consequences.removedChips.length > 0 || consequences.removedRepeats.length > 0
-      || flaggedRules.length > 0 || losesTree
+      || flaggedRules.length > 0 || consequences.bindings.length > 0 || losesTree
    // A plain value and a list of values keep their samples; any other change of shape clears them when it asks
    // (the confirm says so). One that asks nothing leaves them for the sample window to flag.
    const valueToValues = (before === 'value' && after === 'values') || (before === 'values' && after === 'value')

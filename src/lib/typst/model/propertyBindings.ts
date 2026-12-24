@@ -140,6 +140,13 @@ export function bindingProblem(document: TypstDocument, binding: PropertyBinding
    return bindingPathProblem(pressOf(document).fields, binding.path, binding.property, arrays)
 }
 
+/** bindingProblem for a binding as a usage names it: `nodeId` is null for the accent, read from the root of the data. */
+export function bindingUsageProblem(document: TypstDocument, binding: Omit<PropertyBinding, 'nodeId'> & { nodeId: NodeId | null }): BindingProblem | null {
+   const { nodeId } = binding
+   if (nodeId === null) return bindingPathProblem(pressOf(document).fields, binding.path, binding.property, [null])
+   return bindingProblem(document, { ...binding, nodeId })
+}
+
 function withAccentPath(document: TypstDocument, path: DataPath | null): OperationResult {
    return { document: { ...document, styles: withFrom(document.styles, path === null ? undefined : { accent: path }) }, touched: [] }
 }

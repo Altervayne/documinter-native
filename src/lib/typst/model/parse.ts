@@ -28,6 +28,7 @@ import { foldForSearch } from '../../foldForSearch'
 import { FIELD_CHIP_TEXT } from '../../inline'
 import { CUSTOM_PAPER_MAX_MM, isCustomSide, isNamedPaper } from '../paperCatalog'
 import { POLYGON_SIDES_MAX, POLYGON_SIDES_MIN, STAR_POINTS_MAX, STAR_POINTS_MIN } from '../shapeGeometry'
+import { withoutSchemaIds } from '../schemas/fieldIds'
 import { PATH_GRID, PATH_NODES_MIN } from './pathModel'
 import { isDataKey, isDataPath, isRootRepeatPath } from './dataPath'
 import { isJsonObject, JSON_MAX_DEPTH, readJsonText } from './jsonText'
@@ -56,7 +57,7 @@ import { repairRanges, repairTable, validateTypstDocument } from './validate'
 // -- Type Imports --
 import type { TypstNodesParseResult } from './nodesPayload'
 import type { ComparisonOperator } from './ruleTypes'
-import type { ArrayItemType, CustomStyle, DataField, DataFieldType, FlowNode, LeafType, NamedStyleId, NodeId, PageMaster, RegionKind, TitleNode, TypstDocument, TypstStyles } from './types'
+import type { ArrayItemType, CustomStyle, DataField, DataFieldType, FlowNode, LeafType, NamedStyleId, NodeId, PageMaster, PressLayer, RegionKind, TitleNode, TypstDocument, TypstStyles } from './types'
 import type { ValidationNotice } from './validate'
 
 // #########
@@ -1172,7 +1173,7 @@ function checkAssets(value: unknown, path: string): void {
 
 function checkField(value: unknown, path: string): void {
    const field = expectObject(value, path)
-   expectKeys(field, path, ['key', 'type', 'itemType', 'label', 'format', 'required', 'digits', 'currency', 'note', 'recursive', 'fields'])
+   expectKeys(field, path, ['key', 'type', 'itemType', 'label', 'format', 'required', 'digits', 'currency', 'note', 'recursive', 'schemaFieldId', 'fields'])
    if (typeof field.key !== 'string' || !isDataKey(field.key)) fail(`${path}.key`, 'expected a data key')
    const type = expectOneOf(field.type, `${path}.type`, FIELD_TYPES) as DataFieldType
    if (type === 'array') expectOneOf(field.itemType, `${path}.itemType`, ITEM_TYPES)
@@ -1190,6 +1191,7 @@ function checkField(value: unknown, path: string): void {
    optional(field, 'recursive', path, (recursive, recursivePath) => {
       if (recursive !== true) fail(recursivePath, 'expected true')
    })
+   optional(field, 'schemaFieldId', path, expectId)
    // A recursive field reads its item fields from the enclosing array: it may lack its own (validate.ts repairs
    // a flag where it may not stand).
    const spared = field.recursive === true && !('fields' in field)
@@ -1272,9 +1274,21 @@ function checkPinnedColumns(value: unknown, path: string): void {
    })
 }
 
+/** The schema the document follows. Whether its ids are unique and the fields' ids known to it is validate.ts's to
+ *  repair. */
+function checkSchemaLink(value: unknown, path: string): void {
+   const link = expectObject(value, path)
+   expectKeys(link, path, ['id', 'name', 'version', 'revision', 'base'])
+   expectId(link.id, `${path}.id`)
+   expectString(link.name, `${path}.name`)
+   if (!Number.isInteger(link.version) || (link.version as number) < 1) fail(`${path}.version`, 'expected a version from 1')
+   expectId(link.revision, `${path}.revision`)
+   checkFields(link.base, `${path}.base`)
+}
+
 function checkPress(value: unknown, path: string): void {
    const press = expectObject(value, path)
-   expectKeys(press, path, ['fields', 'samples', 'activeSample', 'images', 'sampleTables'])
+   expectKeys(press, path, ['fields', 'samples', 'activeSample', 'images', 'sampleTables', 'schema'])
    checkFields(press.fields, `${path}.fields`)
    expectArray(press.samples, `${path}.samples`).forEach((entry, index) => {
       const samplePath = `${path}.samples[${index}]`
@@ -1289,6 +1303,25 @@ function checkPress(value: unknown, path: string): void {
    optional(press, 'activeSample', path, expectId)
    optional(press, 'images', path, checkSampleImages)
    optional(press, 'sampleTables', path, checkSampleTables)
+   optional(press, 'schema', path, checkSchemaLink)
+}
+
+export type PressParseResult =
+   | { status: 'ok'; press: PressLayer }
+   | { status: 'malformed'; path: string; reason: string }
+
+/** Reads fields and samples stored outside a document (a schema's file), as strictly as a document's Press is read,
+ *  and repairs nothing. */
+export function parsePressLayer(raw: unknown): PressParseResult {
+   try {
+      checkPress(raw, 'press')
+      return { status: 'ok', press: raw as PressLayer }
+   } catch (error) {
+      if (error instanceof MalformedPayloadError) return { status: 'malformed', path: error.path, reason: error.message }
+      // Fields nested deeper than the stack can read.
+      if (error instanceof RangeError) return { status: 'malformed', path: 'press', reason: 'nested too deeply' }
+      throw error
+   }
 }
 
 // ############
@@ -1407,7 +1440,7 @@ export function parseTypstNodes(raw: unknown): TypstNodesParseResult {
             source:  { kind: 'typst', ...source },
             nodes:   repaired.flow,
             assets:  envelope.assets as TypstDocument['assets'],
-            fields:  envelope.fields as DataField[],
+            fields:  withoutSchemaIds(envelope.fields as DataField[]),
             masters: envelope.masters as Record<NodeId, string>,
             styles:  (envelope.styles ?? []) as CustomStyle[],
          },

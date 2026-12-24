@@ -73,6 +73,22 @@ export interface PressLayer {
    /** How the Sample data window lays out each table of the samples, by the path of the array field (`exhibitors`,
     *  `exhibitors[].stands`). A view choice saved with the document, never printed; never stored empty. */
    sampleTables?: Record<DataPath, SampleTableLayout>
+   /** The schema the fields follow. Absent = none, and then no field carries a `schemaFieldId`. */
+   schema?:       SchemaLink
+}
+
+/** The schema a document follows, and what it held when it was last taken. */
+export interface SchemaLink {
+   id:       string
+   /** As last taken. */
+   name:     string
+   /** As last taken, for the text on screen. Two computers can both save a version 4, so a document is behind when
+    *  `revision` differs, never by comparing numbers. */
+   version:  number
+   /** The saved version it was taken from. */
+   revision: string
+   /** That version's fields, whole, ids included, also where the document holds something else. */
+   base:     DataField[]
 }
 
 /** One table's remembered layout: the widths the writer set and the columns pinned to the left. */
@@ -132,6 +148,9 @@ export interface DataField {
     *  enclosing array's items: a tree as deep as the data. A flag, never a reference: the field holds no `fields`, and
     *  a path through it is written in its canonical form (dataPath.ts canonicalPath). Absent = a plain field. */
    recursive?: true
+   /** The field's id in the schema the document follows: never shown, exported or copied. Absent = the document's own
+    *  field. */
+   schemaFieldId?: string
 }
 
 export interface DataSample {

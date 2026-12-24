@@ -11,6 +11,7 @@
  * Only assets some node or sample image references are written, sorted by key, so one document always saves to the same
  * bytes and a deleted image's bytes leave the file on the next save. Rules are written in their canonical key
  * order, and so are the properties a node reads from the data; a text range no run names any more is left out.
+ * The schema link and the fields' schema ids are written into a file only, never into a copy.
  * The guide categories and Uncategorized's settings are written after the preamble, only when there are some, and
  * never raise the payload version.
  */
@@ -33,8 +34,8 @@ import { mapEveryNode } from './treeUpdate'
 import type { InlineContent } from '../../../types'
 import type { TypstParseOptions, TypstParseResult } from './parse'
 import type {
-   AssetHash, DataField, DataPath, DataSample, FlowNode, GuideCategoryState, PressLayer, SampleImage, SampleTableLayout, TableRowBinding, TypstAsset,
-   TypstDocument,
+   AssetHash, DataField, DataPath, DataSample, FlowNode, GuideCategoryState, PressLayer, SampleImage, SampleTableLayout, SchemaLink, TableRowBinding,
+   TypstAsset, TypstDocument,
 } from './types'
 
 /** How the content of a stored file with kind 'typst' reads. */
@@ -62,7 +63,13 @@ function serializeSampleImage(image: SampleImage): SampleImage {
    return written
 }
 
-export function serializeField(field: DataField): DataField {
+export interface SerializeFieldOptions {
+   /** Writes the schema ids: for a document's file or a schema's, never for a copy. */
+   withSchemaIds?: boolean
+}
+
+/** A field in its fixed key order, its schema ids left out unless the options ask for them. */
+export function serializeField(field: DataField, options: SerializeFieldOptions = {}): DataField {
    const written: DataField = { key: field.key, type: field.type }
    if (field.itemType !== undefined) written.itemType = field.itemType
    if (field.label !== undefined)    written.label = field.label
@@ -72,20 +79,33 @@ export function serializeField(field: DataField): DataField {
    if (field.currency !== undefined) written.currency = field.currency
    if (field.note !== undefined)     written.note = field.note
    if (field.recursive === true)     written.recursive = true
-   if (field.fields !== undefined)   written.fields = field.fields.map(serializeField)
+   if (options.withSchemaIds === true && field.schemaFieldId !== undefined) written.schemaFieldId = field.schemaFieldId
+   if (field.fields !== undefined)   written.fields = field.fields.map(child => serializeField(child, options))
    return written
+}
+
+function serializeSchemaLink(link: SchemaLink): SchemaLink {
+   return {
+      id:       link.id,
+      name:     link.name,
+      version:  link.version,
+      revision: link.revision,
+      base:     link.base.map(field => serializeField(field, { withSchemaIds: true })),
+   }
 }
 
 /** Fixed key order everywhere; a sample's JSON is written as the text it is, so its bytes survive. */
 function serializePress(press: PressLayer): PressLayer {
+   const withSchemaIds = press.schema !== undefined
    const written: PressLayer = {
-      fields:  press.fields.map(serializeField),
+      fields:  press.fields.map(field => serializeField(field, { withSchemaIds })),
       samples: press.samples.map((sample): DataSample => ({ id: sample.id, name: sample.name, json: sample.json })),
    }
    if (press.activeSample !== undefined) written.activeSample = press.activeSample
    if (press.images !== undefined && press.images.length > 0) written.images = press.images.map(serializeSampleImage)
    const tables = serializeSampleTables(press.sampleTables)
    if (tables !== undefined) written.sampleTables = tables
+   if (press.schema !== undefined) written.schema = serializeSchemaLink(press.schema)
    return written
 }
 

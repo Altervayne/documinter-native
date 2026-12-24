@@ -22,12 +22,15 @@
  * over loses its tree keys, as does a range holding tree keys with no `nested`; a tree's indented column past the
  * table's last column is cleared; each reported. An items filter on a range that does not repeat is cleared and
  * reported; one reading a field no one declares is kept and flagged on read, as any visibility is.
+ * A field's schema id is removed when the document follows no schema, when an earlier field holds it, or when the
+ * version last taken does not know it; each reported.
  * A path no field declares is kept and reported: a chip prints nothing, or the value when the data has one; a
  * comparison reading it is flagged incomplete and reads as missing data; a property bound to it prints its own value. A rule is never rewritten here:
  * dropping one comparison would silently widen or narrow it.
  */
 
 // -- Utils Imports --
+import { clearSchemaIds, schemaIdsOf } from '../schemas/fieldIds'
 import { canonicalPath, fieldAt, reservedFieldOf } from './dataPath'
 import { mapInlineContents, rewriteNodes } from './inlineFields'
 import { mapMasterLists, walkDocument } from './nodeIndex'
@@ -68,6 +71,11 @@ export type ValidationNotice =
    | { kind: 'recursiveFlagCleared'; path: DataPath }
    /** A path stored in its long form through a recursive field, written in its canonical form. */
    | { kind: 'fieldPathFolded'; nodeId: NodeId | null; path: DataPath; canonical: DataPath }
+   /** A field's schema id removed: the document follows no schema, an earlier field holds the id, or the version last
+    *  taken from the schema does not. */
+   | { kind: 'schemaFieldIdCleared'; path: DataPath; id: string }
+   /** A schema id a second field of the version last taken holds, removed there. `path` is the path in that version. */
+   | { kind: 'schemaBaseIdCleared'; path: DataPath; id: string }
    | { kind: 'leadingBreakDropped'; nodeId: NodeId }
    | { kind: 'placedFieldDropped'; nodeId: NodeId; field: 'align' | 'lock' }
    | { kind: 'repeatUnwrapped'; nodeId: NodeId }
@@ -493,10 +501,24 @@ function repairTrees(table: BlockNode, fields: readonly DataField[], notices: Va
    }) }
 }
 
+/** The Press with every schema id a field may not carry removed, from the version last taken first. */
+function repairSchemaIds(press: PressLayer, notices: ValidationNotice[]): PressLayer {
+   let next = press
+   if (press.schema !== undefined) {
+      const base = clearSchemaIds(press.schema.base, () => true)
+      for (const { path, id } of base.cleared) notices.push({ kind: 'schemaBaseIdCleared', path, id })
+      if (base.fields !== press.schema.base) next = { ...next, schema: { ...press.schema, base: base.fields } }
+   }
+   const known = schemaIdsOf(next.schema?.base ?? [])
+   const own = clearSchemaIds(press.fields, id => known.has(id))
+   for (const { path, id } of own.cleared) notices.push({ kind: 'schemaFieldIdCleared', path, id })
+   return own.fields === press.fields ? next : { ...next, fields: own.fields }
+}
+
 function repairPress(document: TypstDocument, newId: () => NodeId, notices: ValidationNotice[]): TypstDocument {
    let next = document
    if (document.press !== undefined) {
-      const press = repairSamples(document.press, newId, notices)
+      const press = repairSchemaIds(repairSamples(document.press, newId, notices), notices)
       if (press !== document.press) next = { ...next, press }
    }
    next = repairRecursion(next, notices)

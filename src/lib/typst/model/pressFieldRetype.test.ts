@@ -1,4 +1,7 @@
 import { describe, it, expect } from 'vitest'
+import { translations } from '../../i18n'
+import { retypeMessage } from '../press/fieldMoveText'
+import { buildTextColorsDocument, JOB_TABLE_ID } from '../pressGate/textColorsDocument'
 import { fieldAt } from './dataPath'
 import { buildPressFixture, LONG_SAMPLE_JSON, SHORT_SAMPLE_JSON } from './fixtures'
 import { findNode } from './nodeIndex'
@@ -123,5 +126,44 @@ describe('any other change of shape', () => {
    it('a change within one shape is no change of shape', () => {
       expect(summary(retypeConsequences(buildPressFixture(), 'total', { type: 'string' }))).toMatchObject({ shapes: 'value -> value', asks: false, chips: [] })
       expect(retypeConsequences(buildPressFixture(), 'ghost', { type: 'string' })).toBeNull()
+   })
+})
+
+// ############
+// # BINDINGS #
+// ############
+
+describe('the properties a change of type stops', () => {
+   const document = buildTextColorsDocument()
+   const stopped = (path: string, patch: Parameters<typeof retypeConsequences>[2]) => (
+      retypeConsequences(document, path, patch)?.bindings.map(usage => `${usage.nodeId}:${usage.property}`)
+   )
+
+   it('counts each one, the accent and a repeated row included, and asks', () => {
+      expect(stopped('sheet.accent', { type: 'string' })).toEqual(['null:accent'])
+      expect(stopped('sheet.ink', { type: 'image' })).toEqual(['title:color', 'own:color', 'body:color', 'quote:color', 'ruled:color'])
+      expect(stopped('jobs[].color', { type: 'string' })).toEqual(['job-name:color', `${JOB_TABLE_ID}:color`])
+      expect(retypeConsequences(document, 'sheet.accent', { type: 'string' })).toMatchObject({ asks: true, samples: null })
+   })
+
+   it('counts those under an object that becomes a list, and none a change leaves reading', () => {
+      expect(stopped('sheet', { type: 'array' })?.length).toBe(6)
+      expect(stopped('sheet.accent', { label: 'Accent' })).toEqual([])
+      expect(stopped('jobs[].name', { type: 'number' })).toEqual([])
+   })
+
+   it('leaves out one that already read nothing', () => {
+      const broken = updateField(document, 'sheet.accent', { type: 'string' }).document
+      expect(retypeConsequences(broken, 'sheet.accent', { type: 'number' })).toMatchObject({ bindings: [], asks: false })
+   })
+
+   it('says so in both languages', () => {
+      const one = retypeConsequences(document, 'sheet.accent', { type: 'string' })!
+      const many = retypeConsequences(document, 'sheet.ink', { type: 'string' })!
+      const names = (nodeIds: readonly (string | null)[]): string => nodeIds.map(nodeId => nodeId ?? 'Accent').join(', ')
+      const said = retypeMessage(one, 'sheet.accent', 'String', names, translations.en)
+      expect(said.template).toContain('The property that reads it ({places2}) prints its own value again.')
+      expect(said.values.places2).toBe('Accent')
+      expect(retypeMessage(many, 'sheet.ink', 'Texte', names, translations.fr).template).toContain('Les 5 propriétés qui le lisent ({places3}) impriment de nouveau leur propre valeur.')
    })
 })

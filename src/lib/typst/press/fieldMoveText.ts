@@ -189,17 +189,18 @@ function distinctNodes(usages: readonly FieldUsage[]): NodeId[] {
    return [...new Set(usages.flatMap(usage => usage.nodeId ?? []))]
 }
 
-/** The confirm before a change of shape: what it removes, what it keeps, the rules it flags, the samples. The
- *  place names are values, never read as placeholders: a place's text may itself hold braces. */
+/** The confirm before a change of type: what it removes, what it keeps, the rules it flags, the properties it stops, the
+ *  samples. `placeNames` reads a null id as the document's accent. The place names are values, never read as
+ *  placeholders: a place's text may itself hold braces. */
 export function retypeMessage(
    consequences: RetypeConsequences,
    path:         DataPath,
    typeName:     string,
-   placeNames:   (nodeIds: readonly NodeId[]) => string,
+   placeNames:   (nodeIds: readonly (NodeId | null)[]) => string,
    t:            T,
 ): FieldMessage {
    const values: Record<string, string> = { name: keyOf(path), type: typeName }
-   const placesSlot = (nodeIds: readonly NodeId[]): string => {
+   const placesSlot = (nodeIds: readonly (NodeId | null)[]): string => {
       const key = `places${Object.keys(values).length}`
       values[key] = placeNames(nodeIds)
       return `{${key}}`
@@ -227,6 +228,11 @@ export function retypeMessage(
    if (rules > 0) {
       const places = placesSlot(consequences.flaggedRules.map((target: RuleTarget) => target.nodeId))
       sentences.push(counted(rules, t.typstDataRetypeRulesOne, t.typstDataRetypeRulesMany).replace('{them}', () => them).replace('{places}', () => places))
+   }
+   const bindings = consequences.bindings.length
+   if (bindings > 0) {
+      const places = placesSlot(consequences.bindings.map(usage => usage.nodeId))
+      sentences.push(counted(bindings, t.typstDataRetypeBindingsOne, t.typstDataRetypeBindingsMany).replace('{them}', () => them).replace('{places}', () => places))
    }
    if (consequences.stoppedNesting > 0) sentences.push(counted(consequences.stoppedNesting, t.typstDataRetypeStopsNestingOne, t.typstDataRetypeStopsNestingMany))
    if (consequences.clearedRecursive > 0) sentences.push(counted(consequences.clearedRecursive, t.typstDataRetypeClearsSameOne, t.typstDataRetypeClearsSameMany))

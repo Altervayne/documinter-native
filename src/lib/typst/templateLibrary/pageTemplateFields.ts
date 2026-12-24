@@ -64,7 +64,8 @@ export function reshapedSample(sample: DataSample, fields: readonly DataField[])
 }
 
 /** The Press a page template keeps on its own: the fields its page templates read, every sample reshaped to them,
- *  the same active sample, and the sample images those samples still name. The window's table layouts are not kept.
+ *  the same active sample, the schema followed (a field left out then reads as one the author deleted), and the sample
+ *  images those samples still name. The window's table layouts are not kept.
  *  Null when the page templates read no field. */
 export function pageTemplatePress(document: TypstDocument): PressLayer | null {
    const press = document.press
@@ -75,6 +76,7 @@ export function pageTemplatePress(document: TypstDocument): PressLayer | null {
       fields,
       samples: press.samples.map(sample => reshapedSample(sample, fields)),
       ...(press.activeSample !== undefined ? { activeSample: press.activeSample } : {}),
+      ...(press.schema !== undefined ? { schema: press.schema } : {}),
    }
    const named = new Set(reduced.samples.flatMap(sample => namedImagePaths({ ...reduced, images: press.images }, sample.json)))
    const images = (press.images ?? []).filter(image => named.has(image.path))

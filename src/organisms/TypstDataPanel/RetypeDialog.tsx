@@ -31,8 +31,9 @@ export function RetypeDialog({ path, type, typeName: namedAs, consequences, onCo
    const { t } = useLang()
    const editing = useTypstEditing()
    const typeName = namedAs ?? dataTypeLabel(type, t)
-   const placeNames = (nodeIds: readonly NodeId[]): string => [...new Set(nodeIds)]
+   const placeNames = (nodeIds: readonly (NodeId | null)[]): string => [...new Set(nodeIds)]
       .map(nodeId => {
+         if (nodeId === null) return t.accent
          const node = findNode(editing.document, nodeId)?.node
          return node === undefined ? '' : placeName(node, t)
       })
