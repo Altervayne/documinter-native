@@ -15,6 +15,8 @@ export interface SegmentedIconToggleOption<Value extends string> {
    /** Optional leading glyph. Omit for a text-only segment (e.g. a page-number format example, where
     *  the label itself is the glyph). */
    icon?: ReactNode
+   /** A short note after the label, such as a count. */
+   detail?: string
    /** Greyed out and unselectable (still shows its tooltip). Keyboard navigation skips it. */
    disabled?: boolean
    /** The tooltip, when it says more than the label. */
@@ -94,6 +96,7 @@ export function SegmentedIconToggle<Value extends string>({
                >
                   {option.icon && <span className="segmented-icon-toggle-icon" aria-hidden="true">{option.icon}</span>}
                   <span className={clsx('segmented-icon-toggle-label', iconOnly === true && option.icon !== undefined && 'sr-only')} style={option.labelStyle}>{option.label}</span>
+                  {option.detail !== undefined && <span className="font-mono text-[11px]">{option.detail}</span>}
                </button>
             )
          })}

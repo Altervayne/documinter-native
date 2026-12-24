@@ -83,7 +83,6 @@ export function useWrittenLine(session: SchemaSession, open: OpenSchema): Writte
    // The draft as it is now, an edit of this same key press included.
    const now = (): OpenSchema => session.getOpen() ?? open
    const rowsNow = (): DraftRow[] => draftRows(now().draft)
-   const suggestions = line === null || !line.isListOpen ? null : suggestionsAt(line.text, line.caret, listAroundOf(line))
 
    function listAroundOf({ id, place }: Pick<OpenLine, 'id' | 'place'>): string | null {
       const rows = rowsNow()
@@ -93,9 +92,16 @@ export function useWrittenLine(session: SchemaSession, open: OpenSchema): Writte
       return parent === undefined ? null : parent.field.type === 'array' ? parent.field.key : parent.listAround
    }
 
+   const suggestions = line === null || !line.isListOpen ? null : suggestionsAt(line.text, line.caret, listAroundOf(line))
+
    // ===========
    // = OPENING =
    // ===========
+
+   function close(focusId: string | null): void {
+      setLine(null)
+      setRestingId(focusId)
+   }
 
    function openRow(id: string, caret: number, isListOpen = false): void {
       const row = rowsNow().find(candidate => candidate.id === id)
@@ -112,11 +118,6 @@ export function useWrittenLine(session: SchemaSession, open: OpenSchema): Writte
          id: crypto.randomUUID(), place, before: newLineSettings(''), text: '', caret: 0,
          caretMoves: (state?.caretMoves ?? 0) + 1, isListOpen: false, choice: -1, problem: null, step: crypto.randomUUID(), replaced: now().replaced,
       })
-   }
-
-   function close(focusId: string | null): void {
-      setLine(null)
-      setRestingId(focusId)
    }
 
    function addFormat(id: string): void {
@@ -255,6 +256,10 @@ export function useWrittenLine(session: SchemaSession, open: OpenSchema): Writte
       openRow(line.id, caret)
    }
 
+   function openList(caret: number, isKeyboard: boolean): void {
+      if (line !== null) setLine({ ...line, caret, isListOpen: true, choice: isKeyboard ? 0 : -1 })
+   }
+
    function press({ key, isCtrl, isShift, caret }: LineKey): boolean {
       if (line === null) return false
       if (isCtrl) {
@@ -283,10 +288,6 @@ export function useWrittenLine(session: SchemaSession, open: OpenSchema): Writte
             return true
          default: return false
       }
-   }
-
-   function openList(caret: number, isKeyboard: boolean): void {
-      if (line !== null) setLine({ ...line, caret, isListOpen: true, choice: isKeyboard ? 0 : -1 })
    }
 
    function moveCaret(caret: number): void {

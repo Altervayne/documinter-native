@@ -66,11 +66,12 @@ export function useSchemaLibrary(refreshToken: number | string): SchemaLibrary {
    const shownName = (schema: SchemaRecord): string => (schema.name === '' ? t.schemaNew : schema.name)
 
    async function rename(schema: SchemaRecord, name: string): Promise<void> {
+      const fail = (error: unknown): void => { reportError('schema.rename', error, { target: 'schema' }, { shown: fillShown(t.schemaRenameFailed, { name }) }) }
       try {
          const result = await backend.updateSchema(schema.id, current => ({ ...current, name }))
-         if (result.status === 'unreadable') throw new Error(result.reason)
+         if (result.status === 'unreadable') fail(new Error(result.reason))
       } catch (error) {
-         reportError('schema.rename', error, { target: 'schema' }, { shown: fillShown(t.schemaRenameFailed, { name }) })
+         fail(error)
       }
       refresh()
    }

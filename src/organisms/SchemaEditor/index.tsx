@@ -12,6 +12,7 @@ import { unsavedChanges } from '../../lib/typst/schemas/saveVersion'
 import { highestUses } from '../../lib/typst/schemas/schemaLibrary'
 
 // -- Component Imports --
+import { CasesView } from './CasesView'
 import { EditorStrip } from './EditorStrip'
 import { SavedNotice } from './SavedNotice'
 import { SaveVersionDialog } from './SaveVersionDialog'
@@ -39,6 +40,15 @@ export function SchemaEditor({ session, open, followers, isNameTaken, onReadJson
    const press = sample === null ? layer : { ...layer, activeSample: sample.id }
    const changes = unsavedChanges(record)
    const canSave = record.draft.length > 0 && (record.version === 0 || changes.length > 0)
+   // Map is not a view yet: a schema left on it shows Written, and keeps its choice.
+   const view = record.view === 'cases' ? 'cases' : 'written'
+   // The field being looked at goes from one view to the other. An undo lets go of it.
+   const [selection, setSelection] = useState<{ id: string; replaced: number } | null>(null)
+   const selectedId = selection !== null && selection.replaced === open.replaced ? selection.id : null
+   const select = (id: string | null): void => {
+      const replaced = session.getOpen()?.replaced ?? open.replaced
+      setSelection(current => (id === null ? null : current?.id === id && current.replaced === replaced ? current : { id, replaced }))
+   }
 
    return (
       <div data-schema-editor={record.id} className="flex min-h-0 flex-1 flex-col bg-panel">
@@ -49,6 +59,8 @@ export function SchemaEditor({ session, open, followers, isNameTaken, onReadJson
             followers={followers}
             canSave={canSave}
             isNameTaken={isNameTaken}
+            view={view}
+            onView={session.setView}
             onRename={session.setName}
             onShowSample={session.showSample}
             onBack={() => void session.close()}
@@ -61,7 +73,9 @@ export function SchemaEditor({ session, open, followers, isNameTaken, onReadJson
                onClose={() => setSavedVersion(null)}
             />
          )}
-         <WrittenView session={session} open={open} press={press} changes={changes} uses={highestUses(followers)} onReadJson={onReadJson} />
+         {view === 'cases'
+            ? <CasesView session={session} open={open} press={layer} changes={changes} uses={highestUses(followers)} selectedId={selectedId} onSelect={select} onReadJson={onReadJson} />
+            : <WrittenView session={session} open={open} press={press} changes={changes} uses={highestUses(followers)} selectedId={selectedId} onSelect={select} onReadJson={onReadJson} />}
          {isSaving && (
             <SaveVersionDialog
                schema={record}

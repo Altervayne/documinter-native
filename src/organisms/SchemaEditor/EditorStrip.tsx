@@ -1,17 +1,18 @@
 /*
  * The strip over an open schema: the way back, its name, the sample shown, then who uses it, how it stands against its
- * saved version, and Save version. A switch between views belongs after the name once there is more than one.
+ * saved version, and Save version. The switch between the views of the draft stands after the name.
  */
 
 // -- React Imports --
 import { useState } from 'react'
 
 // -- Library Imports --
-import { ArrowLeft, ChevronRight, Database, LayoutTemplate } from 'lucide-react'
+import { ArrowLeft, ChevronRight, Database, LayoutTemplate, Table2, TextAlignStart } from 'lucide-react'
 
 // -- Atom Imports --
 import { Button } from '../../atoms/Button'
 import { KindMark } from '../../atoms/KindMark'
+import { SegmentedIconToggle } from '../../atoms/SegmentedIconToggle'
 
 // -- Molecule Imports --
 import { SelectMenu } from '../../molecules/SelectMenu'
@@ -35,6 +36,9 @@ import type { DataSample, SampleId } from '../../lib/typst/model/types'
 import type { SchemaChange } from '../../lib/typst/schemas/compareSchemas'
 import type { SchemaFollower } from '../../lib/typst/schemas/schemaLibrary'
 
+/** The views of a draft there are. */
+export type EditorView = 'written' | 'cases'
+
 interface EditorStripProps {
    schema:       SchemaRecord
    sample:       DataSample | null
@@ -42,13 +46,15 @@ interface EditorStripProps {
    followers:    readonly SchemaFollower[]
    canSave:      boolean
    isNameTaken:  (name: string) => boolean
+   view:         EditorView
+   onView:       (view: EditorView) => void
    onRename:     (name: string) => void
    onShowSample: (id: SampleId) => void
    onBack:       () => void
    onSave:       () => void
 }
 
-export function EditorStrip({ schema, sample, changes, followers, canSave, isNameTaken, onRename, onShowSample, onBack, onSave }: EditorStripProps) {
+export function EditorStrip({ schema, sample, changes, followers, canSave, isNameTaken, view, onView, onRename, onShowSample, onBack, onSave }: EditorStripProps) {
    const { t } = useLang()
    return (
       <SectionStrip>
@@ -62,7 +68,19 @@ export function EditorStrip({ schema, sample, changes, followers, canSave, isNam
                ? <SchemaNameField name={schema.name} isNameTaken={isNameTaken} onRename={onRename} />
                : <b className="truncate font-semibold" title={schema.name}>{schema.name}</b>}
          </span>
-         {sample !== null && (
+         <span className="ml-2.5 shrink-0">
+            <SegmentedIconToggle<EditorView>
+               ariaLabel={t.schemaViews}
+               value={view}
+               onChange={next => { if (next !== view) onView(next) }}
+               options={[
+                  { value: 'written', label: t.schemaViewWritten, icon: <TextAlignStart size={14} /> },
+                  { value: 'cases', label: t.schemaViewCases, icon: <Table2 size={14} /> },
+               ]}
+            />
+         </span>
+         {/* The table of cases shows every sample at once. */}
+         {view !== 'cases' && sample !== null && (
             <span className="ml-2 min-w-0 shrink">
                <SelectMenu
                   options={schema.samples.map(({ id, name }) => ({ value: id, label: name }))}

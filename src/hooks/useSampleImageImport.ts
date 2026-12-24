@@ -22,7 +22,7 @@ import { usePressActions } from './usePressActions'
 import type { SampleImageImportOptions } from '../lib/typst/model/sampleImageImport'
 
 /** What the file picker accepts: the formats Typst reads. */
-const ACCEPT = 'image/png,image/jpeg,image/gif,image/webp,image/svg+xml,.png,.jpg,.jpeg,.gif,.webp,.svg'
+export const ACCEPT = 'image/png,image/jpeg,image/gif,image/webp,image/svg+xml,.png,.jpg,.jpeg,.gif,.webp,.svg'
 
 /** Whether a dropped file looks like an image the import reads. */
 export function isImportableImage(file: File): boolean {

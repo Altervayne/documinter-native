@@ -5,7 +5,7 @@
  */
 
 // -- React Imports --
-import { useEffect, useRef } from 'react'
+import { useEffect, useEffectEvent, useRef, useState } from 'react'
 import type { ReactNode } from 'react'
 
 // -- Library Imports --
@@ -48,10 +48,13 @@ interface WrittenViewProps {
    press:      PressLayer
    changes:    readonly SchemaChange[]
    uses:       ReadonlyMap<string, FieldUses>
+   /** The field whose line is open when the view shows. */
+   selectedId: string | null
+   onSelect:   (id: string | null) => void
    onReadJson: () => void
 }
 
-export function WrittenView({ session, open, press, changes, uses, onReadJson }: WrittenViewProps) {
+export function WrittenView({ session, open, press, changes, uses, selectedId, onSelect, onReadJson }: WrittenViewProps) {
    const { t } = useLang()
    const actions = useWrittenLine(session, open)
    const { line, restingId } = actions
@@ -61,6 +64,12 @@ export function WrittenView({ session, open, press, changes, uses, onReadJson }:
       draft, folded: record.folded, published: record.published,
       newLine: line === null || line.place === null ? null : { id: line.id, place: line.place },
    })
+   const [carriedId] = useState(() => (items.some(item => item.kind === 'row' && item.id === selectedId) ? selectedId : null))
+   const openCarried = useEffectEvent(() => { if (carriedId !== null) actions.openRow(carriedId, Number.MAX_SAFE_INTEGER) })
+   useEffect(() => { openCarried() }, [])
+   const lineId = line?.id ?? null
+   const lineDraft = line?.replaced
+   useEffect(() => { onSelect(lineId) }, [lineId, lineDraft, onSelect])
    const isRestingGone = restingId !== null && !items.some(item => item.id === restingId)
    useEffect(() => { if (isRestingGone) addRef.current?.focus() }, [isRestingGone])
 

@@ -283,7 +283,7 @@ function kindOf(value: JsonValue): JsonKind {
    return typeof value as JsonKind
 }
 
-function matchesType(value: JsonValue, type: DataFieldType | ArrayItemType): boolean {
+export function matchesType(value: JsonValue, type: DataFieldType | ArrayItemType): boolean {
    switch (type) {
       case 'string':  return typeof value === 'string'
       case 'number':  return typeof value === 'number'

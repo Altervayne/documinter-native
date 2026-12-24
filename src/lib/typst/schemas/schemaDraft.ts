@@ -22,6 +22,8 @@ import { linePatch, newLineSettings } from './writtenNotation'
 import type { SchemaRecord } from '../../schemaRecord'
 import type { ResolvedField } from '../model/pressData'
 import type { FieldMovePlan } from '../model/pressFieldMoves'
+import type { RenameFieldProblem } from '../model/pressFieldOperations'
+import type { FieldPropertiesPatch } from '../model/pressFieldRetype'
 import type { DataField, DataPath, DataSample, TypstDocument } from '../model/types'
 import type { MapPoint } from './mapLayout'
 import type { LineSettings } from './writtenNotation'
@@ -113,7 +115,7 @@ export function withDraftFields(draft: SchemaDraft, fields: DataField[]): Schema
    return fields === press.fields ? draft : withDocument(draft, withPress(draft.document, { ...press, fields }))
 }
 
-function withDocument(draft: SchemaDraft, document: TypstDocument): SchemaDraft {
+export function withDocument(draft: SchemaDraft, document: TypstDocument): SchemaDraft {
    return document === draft.document ? draft : { ...draft, document }
 }
 
@@ -209,6 +211,27 @@ export function addLine(draft: SchemaDraft, parentId: string | null, index: numb
    if (parentId !== null && parentPath === null) return draft
    const added = withDocument(draft, addField(draft.document, parentPath, index, { key: settings.name, type: 'string', schemaFieldId: id }).document)
    return added === draft ? draft : applyLine(added, id, newLineSettings(settings.name), settings, true) ?? draft
+}
+
+/** A field of text at the end of the root, its presence left to the samples. */
+export function addPlainRow(draft: SchemaDraft, id: string, key: string): SchemaDraft {
+   return withDocument(draft, addField(draft.document, null, draftFieldsOf(draft).length, { key, type: 'string', schemaFieldId: id }).document)
+}
+
+export function patchRow(draft: SchemaDraft, id: string, patch: FieldPropertiesPatch): SchemaDraft {
+   const path = pathOfField(draftFieldsOf(draft), id)
+   return path === null ? draft : withDocument(draft, updateField(draft.document, path, patch).document)
+}
+
+/** Why a field cannot take a name, or null when it can. */
+export function rowNameProblem(draft: SchemaDraft, id: string, name: string): RenameFieldProblem | null {
+   const path = pathOfField(draftFieldsOf(draft), id)
+   return path === null ? 'missingField' : renameFieldProblem(draft.document, path, name)
+}
+
+export function renameRow(draft: SchemaDraft, id: string, name: string): SchemaDraft {
+   const path = pathOfField(draftFieldsOf(draft), id)
+   return path === null ? draft : withDocument(draft, renameField(draft.document, path, name).document)
 }
 
 export function removeRow(draft: SchemaDraft, id: string): SchemaDraft {
