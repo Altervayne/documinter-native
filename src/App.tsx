@@ -70,6 +70,7 @@ import { readNewDocumentDefaults } from './lib/newDocumentDefaults'
 // -- Hook Imports --
 import { useSectionMutations } from './hooks/useSectionMutations'
 import { useAppShortcuts } from './hooks/useAppShortcuts'
+import { useSaveOnLeave, useSchemaSession } from './hooks/useSchemaDraft'
 import { useTabScrollMemory } from './hooks/useTabScrollMemory'
 import { useBlockClipboard } from './hooks/useBlockClipboard'
 import { useBlockMutations } from './hooks/useBlockMutations'
@@ -147,6 +148,7 @@ import { MainMenu } from './organisms/MainMenu'
 import type { SettingsCategoryId } from './organisms/MainMenu/Settings/settingsIndex'
 import { MainMenuActions } from './organisms/MainMenu/MainMenuActions'
 import { MainMenuRowTwo } from './organisms/MainMenu/MainMenuRowTwo'
+import { SchemasSection } from './organisms/MainMenu/Schemas'
 import { TemplatesSection } from './organisms/MainMenu/Templates'
 import type { SectionVerbs } from './organisms/MainMenu/sectionVerbs'
 import type { HomeOpenTab } from './organisms/MainMenu/Home'
@@ -168,7 +170,9 @@ import { HeaderBoundary } from './organisms/errors/HeaderBoundary'
 import { EditingAreaBoundary } from './organisms/errors/EditingAreaBoundary'
 import { TabStripBoundary } from './organisms/errors/TabStripBoundary'
 import { BinderBoundary } from './organisms/errors/BinderBoundary'
+import { SchemasBoundary } from './organisms/errors/SchemasBoundary'
 import { TemplatesBoundary } from './organisms/errors/TemplatesBoundary'
+import { SchemaConflict } from './organisms/SchemaEditor/SchemaConflict'
 import { DialogBoundary } from './organisms/errors/DialogBoundary'
 import { FloatingWindowBoundary } from './organisms/errors/FloatingWindowBoundary'
 
@@ -1046,8 +1050,11 @@ export default function App() {
 
    const handleManualSave = useCallback(() => { void persistNow() }, [persistNow])
 
+   // The schema open in the Schemas section, with an undo of its own that no document shares.
+   const schemaSession = useSchemaSession(t)
+
    // Native only: a Binder switch unmounts App and its autosave cleanup only clears the timer, so the host
-   // awaits this first. The active bound tab is saved; every never-saved tab holding content is kept as a
+   // awaits this first. The open schema and the active bound tab are saved; every never-saved tab holding content is kept as a
    // recovery copy of this Binder, offered again when it opens. False (a failed save or copy, already
    // reported) cancels the switch.
    const registerSwitchFlush = nativeBinder?.registerSwitchFlush
@@ -1066,6 +1073,7 @@ export default function App() {
       if (registerSwitchFlush === undefined || binderPath === null) return
       return registerSwitchFlush({
          prepare: async () => {
+            if (!(await schemaSession.flush())) return false
             const activeTab = openDocumentsRef.current.find(document => document.tabKey === activeTabKeyRef.current)
             const activeNeedsSave = activeTab !== undefined && activeTab.documentId !== null
                && (activeTab.saveStatus === 'dirty' || activeTab.saveStatus === 'saving')
@@ -1094,7 +1102,7 @@ export default function App() {
             switchCopiesRef.current = []
          },
       })
-   }, [registerSwitchFlush, persistNow, binderPath, binderName, readOnlyTabsRef])
+   }, [registerSwitchFlush, persistNow, binderPath, binderName, readOnlyTabsRef, schemaSession])
 
    // The line the last switch left about the tabs it kept with the Binder it left.
    useEffect(() => {
@@ -1298,6 +1306,8 @@ export default function App() {
    if (askState.section !== shownSection) setAskState({ section: shownSection, asking: false })
    const setAsking = (asking: boolean) => setAskState({ section: shownSection, asking })
 
+   useSaveOnLeave(schemaSession, shownSection === 'schemas')
+
    // The error log's open state is a store (lib/errors) that the toast, the crash bars, the band's count and the
    // recovery card all call; the log is a Main menu section now, so App shows it whenever the store opens. The
    // section itself marks the failures seen while it is on screen, and closes the store when it leaves.
@@ -1313,7 +1323,7 @@ export default function App() {
    const [switcherRequested, setSwitcherRequested] = useState(false)
    // The category Settings shows: General until another is chosen, or until the Binder switcher's Manage Binders asks for Binders.
    const [settingsCategory, setSettingsCategory] = useState<SettingsCategoryId>('general')
-   // What row 2's Binder and Templates verbs do, registered by whichever of the two pages is on screen.
+   // What row 2's Binder, Templates and Schemas verbs do, registered by whichever of these pages is on screen.
    const sectionVerbsRef = useRef<Partial<SectionVerbs>>({})
    // The folder the binder should open into, the current document's folder, resolved before the
    // binder mounts so it lands there directly (no root-then-folder flash). null = root.
@@ -1399,12 +1409,15 @@ export default function App() {
 
    // Write an imported Tin, then refresh the binder list and toast the counts. A Replace also closes every open
    // tab (their ids may be gone), drops all session history, and remounts the Binder at root; a Merge just
-   // refreshes the list.
+   // refreshes the list. The open schema is saved and closed before a Replace, and opened again when that fails.
    const runTinImport = useCallback(async (tin: TinFile, mode: 'merge' | 'replace', targetFolderId: string) => {
+      const openSchemaId = schemaSession.getOpen()?.record.id
+      if (mode === 'replace' && !(await schemaSession.close())) return
       try {
          const summary = await backend.importTin(tin, mode, targetFolderId)
          if (mode === 'replace') {
             historyRef.current.clear()
+            schemaSession.forget()
             replaceTabs([], null)
             setBinderInitialFolder(null)
             binderCurrentFolderIdRef.current = '0'
@@ -1415,8 +1428,9 @@ export default function App() {
       } catch (error) {
          // No Try again: a merge run twice would graft the Tin twice.
          reportError(mode === 'replace' ? 'tin.import.replace' : 'tin.import.merge', error, { target: 'tin' }, { shown: t.tinImportFailed })
+         if (mode === 'replace' && openSchemaId !== undefined) await schemaSession.open(openSchemaId).catch(() => 'missing')
       }
-   }, [showToast, t, formatTinCounts, replaceTabs, backend])
+   }, [showToast, t, formatTinCounts, replaceTabs, backend, schemaSession])
 
    // Merge chosen: graft into the target folder straight away (non-destructive).
    const handleTinMerge = useCallback(() => {
@@ -2124,6 +2138,12 @@ export default function App() {
    const toggleRulers = canZoom ? () => changeShowRulers(!showRulers) : null
    const toggleGuides = canZoom ? () => changeShowGuides(!showGuides) : null
 
+   // Esc closes the open schema before it leaves the Main menu.
+   function leaveSchemas(): void {
+      if (schemaSession.getOpen() !== null) void schemaSession.close()
+      else if (hasDocument) leaveMainMenu()
+   }
+
    useAppShortcuts({
       hasDocument,
       mainMenuShown,
@@ -2140,7 +2160,8 @@ export default function App() {
       newDocument: handleHeaderNew,
       toggleBinder:   () => toggleMainMenuSection('binder'),
       toggleSettings: () => toggleMainMenuSection('settings'),
-      leaveMainMenu:  mainMenuShown && hasDocument ? leaveMainMenu : null,
+      leaveMainMenu:  shownSection === 'schemas' ? leaveSchemas : mainMenuShown && hasDocument ? leaveMainMenu : null,
+      sectionHistory: shownSection === 'schemas' ? schemaSession : null,
       openBinderSwitcher: nativeBinder === null ? null : () => {
          setSwitcherRequested(true)
          void enterMainMenu('home')
@@ -2426,7 +2447,7 @@ export default function App() {
                <MainMenuRowTwo
                   section={shown.section}
                   back={hasDocument ? { tabTitle: meta.title || t.untitledDoc, tabCount: openDocuments.length, onBack: leaveMainMenu } : null}
-                  actions={<MainMenuActions section={shown.section} asking={askState.asking} onAsk={setAsking} onNewDocument={handleHeaderNew} verbsRef={sectionVerbsRef} />}
+                  actions={<MainMenuActions section={shown.section} asking={askState.asking} onAsk={setAsking} onNewDocument={handleHeaderNew} verbsRef={sectionVerbsRef} schemaSession={schemaSession} />}
                />
             ) : (
                <TabStripBoundary>
@@ -2502,6 +2523,16 @@ export default function App() {
                      verbsRef={sectionVerbsRef}
                   />
                   </TemplatesBoundary>
+               }
+               schemasPage={
+                  <SchemasBoundary>
+                  <SchemasSection
+                     key={`${binderRemountKey}-schemas`}
+                     session={schemaSession}
+                     refreshToken={binderRefreshToken}
+                     verbsRef={sectionVerbsRef}
+                  />
+                  </SchemasBoundary>
                }
             />
          ) : (
@@ -2679,6 +2710,8 @@ export default function App() {
                   </DialogBoundary>
                )
             })()}
+
+            <SchemaConflict session={schemaSession} />
 
             {saveAsTemplateOpen && (
                <DialogBoundary onClose={handleCancelSaveAsTemplate}>

@@ -63,7 +63,7 @@ export interface DocumentRecordParams {
 
 /** The schema a document follows, with the places that print each of its fields. A condition reads a field and prints
  *  nothing, so it is no place. */
-function schemaFactsOf(typst: TypstDocument): DocumentSchemaFacts | undefined {
+export function schemaFactsOf(typst: TypstDocument): DocumentSchemaFacts | undefined {
    const press = typst.press
    if (press?.schema === undefined) return undefined
    const idByPath = new Map<DataPath, string>()

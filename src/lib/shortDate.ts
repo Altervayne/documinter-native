@@ -4,6 +4,9 @@
  * reports copied for a developer keep ISO dates.
  */
 
+// -- Utils Imports --
+import { formatPressDate } from './typst/model/pressFormat'
+
 // -- Type Imports --
 import type { Lang } from './i18n'
 
@@ -37,6 +40,16 @@ export function localDateAndClock(at: number): { date: string; clock: string } {
       date:  `${local.getFullYear()}-${twoDigits(local.getMonth() + 1)}-${twoDigits(local.getDate())}`,
       clock: `${twoDigits(local.getHours())}:${twoDigits(local.getMinutes())}`,
    }
+}
+
+/** The day of an instant, its month written out: "12 December", with the year when it is another one than now. Null
+ *  for today. */
+export function savedDay(at: number, now: number, lang: Lang): string | null {
+   const { date } = localDateAndClock(at)
+   const today = localDateAndClock(now).date
+   if (date === today) return null
+   const written = formatPressDate(date, lang) ?? date
+   return date.slice(0, 4) === today.slice(0, 4) ? written.replace(/ \d{4}$/, '') : written
 }
 
 /** The clock alone for an instant of the same local day as `now`, else the day, the month and the clock. */

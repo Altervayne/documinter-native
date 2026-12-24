@@ -10,6 +10,7 @@ import { BinderBackendProvider } from '../../contexts/BinderBackendContext'
 import { LangProvider } from '../../contexts/LangContext'
 import { ToastProvider } from '../../contexts/ToastContext'
 import { BINDER_VIEW_CHOICE } from '../../lib/appSettings'
+import { createSchemaSession } from '../../lib/schemaSession'
 import type { BinderDocumentRecord, BinderFolderRecord } from '../../types'
 import type { BinderBackend } from '../../lib/binderBackend'
 import type { Lang } from '../../lib/i18n'
@@ -217,7 +218,7 @@ describe('the Binder verbs in row 2', () => {
    it('are drawn by row 2 as New document, New folder and Import..., each running the registered verb', () => {
       const verbs = { newDocument: vi.fn(), newFolder: vi.fn(), importFile: vi.fn() }
       act(() => root.render(createElement(LangProvider, { lang: 'en', setLang: () => {}, children:
-         createElement(MainMenuActions, { section: 'binder', asking: false, onAsk: () => {}, onNewDocument: () => {}, verbsRef: { current: verbs } }) })))
+         createElement(MainMenuActions, { section: 'binder', asking: false, onAsk: () => {}, onNewDocument: () => {}, verbsRef: { current: verbs }, schemaSession: createSchemaSession({} as BinderBackend) }) })))
       const buttons = [...container.querySelectorAll('button')]
       expect(buttons.map(button => button.textContent)).toEqual(['New document', 'New folder', 'Import...'])
       buttons.forEach(button => act(() => button.click()))

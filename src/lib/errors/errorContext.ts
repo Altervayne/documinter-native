@@ -31,7 +31,7 @@ export type ErrorSurface =
    | 'toast'
 
 /** The format an export or a file transfer was writing or reading. */
-export type ErrorTarget = 'pdf' | 'html' | 'markdown' | 'mint' | 'typ' | 'folder' | 'tin' | 'template' | 'json' | 'png'
+export type ErrorTarget = 'pdf' | 'html' | 'markdown' | 'mint' | 'typ' | 'folder' | 'tin' | 'template' | 'schema' | 'json' | 'png'
 
 /** What started the failed operation. */
 export type ErrorTrigger = 'autosave' | 'manual' | 'shortcut' | 'menu' | 'drop' | 'launch' | 'startup' | 'retry'
@@ -64,7 +64,7 @@ const SURFACES: readonly ErrorSurface[] = [
    'app', 'header', 'tab-strip', 'binder', 'main-menu', 'welcome', 'workspace-pane', 'dock-panel', 'block-window',
    'panel-window', 'dialog', 'export-dialog', 'typst-press', 'toast',
 ]
-const TARGETS: readonly ErrorTarget[] = ['pdf', 'html', 'markdown', 'mint', 'typ', 'folder', 'tin', 'template', 'json', 'png']
+const TARGETS: readonly ErrorTarget[] = ['pdf', 'html', 'markdown', 'mint', 'typ', 'folder', 'tin', 'template', 'schema', 'json', 'png']
 const TRIGGERS: readonly ErrorTrigger[] = ['autosave', 'manual', 'shortcut', 'menu', 'drop', 'launch', 'startup', 'retry']
 const DOCUMENT_KINDS: readonly DocumentKind[] = ['documint', 'typst']
 const PANE_IDS: readonly PaneId[] = ['wysiwyg', 'markdown', 'typst', 'typst-canvas', 'typst-source']

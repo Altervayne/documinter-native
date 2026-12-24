@@ -6,7 +6,8 @@
  *   Esc             back to the documents from the Main menu, once nothing nearer is open
  *   Ctrl+S          save the active document
  *   Ctrl+E          the Export dialog
- *   Ctrl+Z, Ctrl+Shift+Z, Ctrl+Y   undo and redo, outside a text field, and from the Typst page's text input
+ *   Ctrl+Z, Ctrl+Shift+Z, Ctrl+Y   undo and redo, outside a text field, and from the Typst page's text input; on the
+ *                   Main menu, those of the section that has a history of its own (the open schema)
  *   Ctrl+Shift+O    the Binder switcher: the one on the Main menu's rail answers itself; from the workspace this
  *                   goes to Home and has the switcher open (native only)
  *   Ctrl+Shift+D / K / T / E       the workspace panes
@@ -38,12 +39,15 @@ export interface AppShortcutActions {
    togglePane:  (paneId: PaneId) => void
    undo:        () => void
    redo:        () => void
+   /** Undo and redo while the Main menu shows; null or absent in a section without a history. */
+   sectionHistory?: { undo: () => void; redo: () => void } | null
    save:        () => void
    openExport:  () => void
    newDocument: () => void
    toggleBinder:   () => void
    toggleSettings: () => void
-   /** Esc on the Main menu: back to the documents. Null while the workspace shows or nothing is open to go back to. */
+   /** Esc on the Main menu: back to the documents, or out of what the section has open. Null while the workspace
+    *  shows or nothing is open to go back to. */
    leaveMainMenu?: (() => void) | null
    /** Ctrl+Shift+O on the workspace: shows the Binder switcher, which only stands on the Main menu's rail. Null or
     *  absent off native, where there is no switcher. */
@@ -127,6 +131,7 @@ export function useAppShortcuts(actions: AppShortcutActions): void {
       const key = event.key.toLowerCase()
       // A document is on screen: the document shortcuts act. Otherwise they only keep the key from the webview.
       const documentShown = actions.hasDocument && !actions.mainMenuShown
+      const history = actions.mainMenuShown ? actions.sectionHistory ?? null : documentShown ? actions : null
 
       // Before the Shift branch: Ctrl++ is Ctrl+Shift+= on many keyboards, and an AZERTY digit is typed with Shift.
       const zoomCommand = actions.zoom ? zoomShortcutOf(event) : null
@@ -175,7 +180,7 @@ export function useAppShortcuts(actions: AppShortcutActions): void {
          }
          if (key === 'z' && !hasOwnHistory(document.activeElement)) {
             event.preventDefault()
-            if (documentShown) actions.redo()
+            history?.redo()
          }
          return
       }
@@ -196,9 +201,8 @@ export function useAppShortcuts(actions: AppShortcutActions): void {
          if (documentShown) actions.openExport()
       } else if ((key === 'z' || key === 'y') && !hasOwnHistory(document.activeElement)) {
          event.preventDefault()
-         if (!documentShown) return
-         if (key === 'y') actions.redo()
-         else actions.undo()
+         if (key === 'y') history?.redo()
+         else history?.undo()
       }
    })
 

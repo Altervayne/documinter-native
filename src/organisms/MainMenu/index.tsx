@@ -3,8 +3,8 @@
  * the section's page on the right, under the band's row 2 (the way back, the section as a tab joined to its page,
  * its verbs; see MainMenuRowTwo). Which section shows is App's view (lib/appView); this component draws it.
  *
- * The Binder and Templates pages need App's document and tab handlers, so App builds them and passes them in. Settings
- * takes the few values App holds that it shows (the theme and the view settings).
+ * The Binder, Templates and Schemas pages need what App holds (the document and tab handlers, the open schema), so App
+ * builds them and passes them in. Settings takes the few values App holds that it shows (the theme and the view settings).
  */
 
 // -- React Imports --
@@ -37,9 +37,10 @@ interface MainMenuProps {
    onOpenBinder:     () => void
    onOpenDocument:   (documentId: string) => void
    onActivateTab:    (tabKey: string) => void
-   /** The Binder page and the Templates page (each in its own error boundary), built by App. */
+   /** The Binder, Templates and Schemas pages (each in its own error boundary), built by App. */
    binderPage:       ReactNode
    templatesPage:    ReactNode
+   schemasPage:      ReactNode
    /** A Ctrl+Shift+O pressed on the workspace, waiting for the rail's Binder switcher to open. */
    switcherRequested:        boolean
    onSwitcherRequestHandled: () => void
@@ -75,6 +76,7 @@ export function MainMenu(props: MainMenuProps) {
                )}
                {section === 'binder' && props.binderPage}
                {section === 'templates' && props.templatesPage}
+               {section === 'schemas' && props.schemasPage}
                {section === 'settings' && <SettingsSection {...props.settings} />}
                {section === 'errorLog' && <ErrorLogSection asking={props.asking} onAsk={props.onAsk} />}
                {section === 'recovery' && <RecoveryCopiesSection asking={props.asking} onAsk={props.onAsk} />}

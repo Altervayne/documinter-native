@@ -9,12 +9,15 @@ interface DiskConflictDialogProps {
    title:      string
    onKeepMine: () => void
    onLoadDisk: () => void
+   /** Its own words, for something else than a document. */
+   words?:     { body: string; keepMine: string; loadDisk: string }
 }
 
-/** Shown when a document open in a tab with unsaved edits was also changed on disk. Forces a deliberate
- *  choice between the in-tab edits and the disk version. Escape keeps the in-tab edits (the safe default). */
-export function DiskConflictDialog({ title, onKeepMine, onLoadDisk }: DiskConflictDialogProps) {
+/** Shown when a document open in a tab with unsaved edits, or the open schema, was also changed on disk. Forces a
+ *  deliberate choice between the edits here and the disk version. Escape keeps the edits here (the safe default). */
+export function DiskConflictDialog({ title, onKeepMine, onLoadDisk, words }: DiskConflictDialogProps) {
    const { t } = useLang()
+   const { body, keepMine, loadDisk } = words ?? { body: t.diskConflictBody, keepMine: t.diskConflictKeepMine, loadDisk: t.diskConflictLoadDisk }
 
    useEffect(() => {
       function onKeyDown(event: KeyboardEvent) {
@@ -31,12 +34,12 @@ export function DiskConflictDialog({ title, onKeepMine, onLoadDisk }: DiskConfli
          header={<ModalHeader title={t.diskConflictTitle} />}
          footer={
             <div className="flex items-center justify-end gap-2 px-4 py-3 border-t border-border">
-               <Button size="sm" variant="ghost" onClick={onLoadDisk}>{t.diskConflictLoadDisk}</Button>
-               <Button size="sm" variant="primary" onClick={onKeepMine}>{t.diskConflictKeepMine}</Button>
+               <Button size="sm" variant="ghost" onClick={onLoadDisk}>{loadDisk}</Button>
+               <Button size="sm" variant="primary" onClick={onKeepMine}>{keepMine}</Button>
             </div>
          }
       >
-         <div className="px-4 py-3 text-sm text-muted leading-relaxed">{t.diskConflictBody.replace('{title}', title)}</div>
+         <div className="px-4 py-3 text-sm text-muted leading-relaxed">{body.replace(/\{(?:title|name)\}/, () => title)}</div>
       </ModalFrame>
    )
 }

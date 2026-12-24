@@ -11,6 +11,7 @@ import { LangProvider } from '../../../contexts/LangContext'
 import { ToastProvider } from '../../../contexts/ToastContext'
 import { buildPressFixture, buildTypstFixture, PNG_DATA_URL, sequentialIds } from '../../../lib/typst/model/fixtures'
 import { captureTypstTemplate, type TypstTemplate } from '../../../lib/typst/templateLibrary/typstTemplate'
+import { createSchemaSession } from '../../../lib/schemaSession'
 import type { BinderBackend } from '../../../lib/binderBackend'
 import type { DocumentTemplate } from '../../../lib/documentTemplate'
 import type { Lang } from '../../../lib/i18n'
@@ -187,7 +188,7 @@ describe('the Templates verb in row 2', () => {
    it('is Import template, and runs what the page registered', () => {
       const importTemplate = vi.fn()
       act(() => root.render(createElement(LangProvider, { lang: 'en', setLang: () => {}, children:
-         createElement(MainMenuActions, { section: 'templates', asking: false, onAsk: () => {}, onNewDocument: () => {}, verbsRef: { current: { importTemplate } } }) })))
+         createElement(MainMenuActions, { section: 'templates', asking: false, onAsk: () => {}, onNewDocument: () => {}, verbsRef: { current: { importTemplate } }, schemaSession: createSchemaSession({} as BinderBackend) }) })))
       const buttons = [...container.querySelectorAll('button')]
       expect(buttons.map(button => button.textContent)).toEqual(['Import template'])
       act(() => buttons[0].click())

@@ -2,7 +2,7 @@
 import type { ReactNode } from 'react'
 
 // -- Library Imports --
-import { ArrowLeft, FileX, History, House, Info, LayoutTemplate, Library, ScrollText, Settings } from 'lucide-react'
+import { ArrowLeft, FileX, History, House, Info, LayoutTemplate, Library, ScrollText, Settings, TableProperties } from 'lucide-react'
 
 // -- Context Imports --
 import { useLang } from '../../contexts/LangContext'
@@ -48,6 +48,7 @@ const SECTION_ICONS: Record<MainMenuSection, ReactNode> = {
    home:      <House size={15} />,
    binder:    <Library size={15} />,
    templates: <LayoutTemplate size={15} />,
+   schemas:   <TableProperties size={15} />,
    settings:  <Settings size={15} />,
    errorLog:  <ScrollText size={15} />,
    recovery:  <History size={15} />,
@@ -59,6 +60,7 @@ function sectionLabel(section: MainMenuSection, t: T): string {
       case 'home':      return t.home
       case 'binder':    return t.areaBinder
       case 'templates': return t.binderTemplates
+      case 'schemas':   return t.schemas
       case 'settings':  return t.settings
       case 'errorLog':  return t.logTitle
       case 'recovery':  return t.recoveryWindowTitle

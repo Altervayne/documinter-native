@@ -1,0 +1,82 @@
+/*
+ * The page of an open schema: the strip, what the last save did, and the view its draft is edited in. The draft, its
+ * undo and its saves are the session's; this page only draws them and asks before a version is saved.
+ */
+
+// -- React Imports --
+import { useState } from 'react'
+
+// -- Utils Imports --
+import { pressOf } from '../../lib/typst/model/pressLayer'
+import { unsavedChanges } from '../../lib/typst/schemas/saveVersion'
+import { highestUses } from '../../lib/typst/schemas/schemaLibrary'
+
+// -- Component Imports --
+import { EditorStrip } from './EditorStrip'
+import { SavedNotice } from './SavedNotice'
+import { SaveVersionDialog } from './SaveVersionDialog'
+import { WrittenView } from './WrittenView'
+
+// -- Type Imports --
+import type { OpenSchema, SchemaSession } from '../../lib/schemaSession'
+import type { SchemaFollower } from '../../lib/typst/schemas/schemaLibrary'
+
+interface SchemaEditorProps {
+   session:     SchemaSession
+   open:        OpenSchema
+   followers:   readonly SchemaFollower[]
+   /** Whether another schema of the Binder has this name. */
+   isNameTaken: (name: string) => boolean
+   onReadJson:  () => void
+}
+
+export function SchemaEditor({ session, open, followers, isNameTaken, onReadJson }: SchemaEditorProps) {
+   const { record, draft } = open
+   const [isSaving, setIsSaving] = useState(false)
+   const [savedVersion, setSavedVersion] = useState<number | null>(null)
+   const layer = pressOf(draft.document)
+   const sample = layer.samples.find(({ id }) => id === layer.activeSample) ?? layer.samples[0] ?? null
+   const press = sample === null ? layer : { ...layer, activeSample: sample.id }
+   const changes = unsavedChanges(record)
+   const canSave = record.draft.length > 0 && (record.version === 0 || changes.length > 0)
+
+   return (
+      <div data-schema-editor={record.id} className="flex min-h-0 flex-1 flex-col bg-panel">
+         <EditorStrip
+            schema={record}
+            sample={sample}
+            changes={changes}
+            followers={followers}
+            canSave={canSave}
+            isNameTaken={isNameTaken}
+            onRename={session.setName}
+            onShowSample={session.showSample}
+            onBack={() => void session.close()}
+            onSave={() => setIsSaving(true)}
+         />
+         {savedVersion !== null && (
+            <SavedNotice
+               version={savedVersion}
+               behindCount={followers.filter(({ revision }) => revision !== record.revision).length}
+               onClose={() => setSavedVersion(null)}
+            />
+         )}
+         <WrittenView session={session} open={open} press={press} changes={changes} uses={highestUses(followers)} onReadJson={onReadJson} />
+         {isSaving && (
+            <SaveVersionDialog
+               schema={record}
+               isNameTaken={isNameTaken}
+               onCancel={() => setIsSaving(false)}
+               onSave={async (name, renumbered) => {
+                  const outcome = await session.saveVersion(name, renumbered)
+                  if (outcome === 'saved') {
+                     setIsSaving(false)
+                     setSavedVersion(session.getOpen()?.record.version ?? null)
+                  }
+                  return outcome
+               }}
+            />
+         )}
+      </div>
+   )
+}

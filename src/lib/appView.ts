@@ -7,7 +7,7 @@
  * session, never saved.
  */
 
-export type MainMenuSection = 'home' | 'binder' | 'templates' | 'settings' | 'errorLog' | 'recovery' | 'about'
+export type MainMenuSection = 'home' | 'binder' | 'templates' | 'schemas' | 'settings' | 'errorLog' | 'recovery' | 'about'
 
 export type AppView =
    | { kind: 'workspace' }

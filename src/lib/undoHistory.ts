@@ -1,8 +1,9 @@
 /*
- * Per-tab undo/redo over a document's undoable slice: a pure reducer plus its snapshot type. No clock of
- * its own (the caller passes the time and tuning constants). A snapshot holds references to the
- * immutable model, never a deep clone, so successive snapshots share every untouched subtree. History is
- * session-only and lives outside OpenDocument, so it never reaches autosave or serialization.
+ * Per-tab undo/redo over a document's undoable slice: a pure reducer plus its snapshot type. The reducer takes any
+ * immutable snapshot, a document's by default. No clock of its own (the caller passes the time and tuning
+ * constants). A snapshot holds references to the immutable model, never a deep clone, so successive snapshots
+ * share every untouched subtree. History is session-only and lives outside OpenDocument, so it never reaches
+ * autosave or serialization.
  */
 
 // -- Type Imports --
@@ -24,8 +25,8 @@ export type DocSnapshot = DocumentChrome & {
 /** One step of history: the slice to restore, and the Typst node ids the edit it undoes touched, so the
  *  node can be handed back selected. `caret` is view state the caller wants back with the slice (where the
  *  text caret stood); the reducer never reads it. */
-export interface HistoryEntry {
-   snapshot: DocSnapshot
+export interface HistoryEntry<Snapshot = DocSnapshot> {
+   snapshot: Snapshot
    touched:  readonly NodeId[]
    caret?:   unknown
 }
@@ -35,9 +36,9 @@ export interface HistoryEntry {
  * next); `redo` holds entries undone away, ready to re-apply. `lastKind` / `lastEditAt` drive coalescing
  * so a burst of same-kind edits collapses into one entry.
  */
-export interface UndoHistory {
-   undo:       HistoryEntry[]
-   redo:       HistoryEntry[]
+export interface UndoHistory<Snapshot = DocSnapshot> {
+   undo:       HistoryEntry<Snapshot>[]
+   redo:       HistoryEntry<Snapshot>[]
    lastKind:   string | null
    lastEditAt: number
 }
@@ -55,9 +56,9 @@ export interface RecordOptions {
 }
 
 /** What an undo or redo restores, the node ids to hand back selected and the view state recorded with the step. */
-export interface HistoryStep {
-   history:  UndoHistory
-   snapshot: DocSnapshot
+export interface HistoryStep<Snapshot = DocSnapshot> {
+   history:  UndoHistory<Snapshot>
+   snapshot: Snapshot
    touched:  readonly NodeId[]
    caret?:   unknown
 }
@@ -94,15 +95,15 @@ export function historyLimitsOf(isTypst: boolean, isTypedText: boolean): { coale
 // #############
 
 /** A fresh, empty history for a new or opened tab. */
-export function emptyHistory(): UndoHistory {
+export function emptyHistory<Snapshot = DocSnapshot>(): UndoHistory<Snapshot> {
    return { undo: [], redo: [], lastKind: null, lastEditAt: 0 }
 }
 
-export function canUndo(history: UndoHistory): boolean {
+export function canUndo(history: UndoHistory<unknown>): boolean {
    return history.undo.length > 0
 }
 
-export function canRedo(history: UndoHistory): boolean {
+export function canRedo(history: UndoHistory<unknown>): boolean {
    return history.redo.length > 0
 }
 
@@ -116,15 +117,15 @@ function mergedTouched(first: readonly NodeId[], second: readonly NodeId[]): Nod
  * within the coalescing window, the existing top is kept as the single restore point and only the
  * window slides, so a burst of like edits stays one entry.
  */
-export function recordEdit(
-   history:    UndoHistory,
-   before:     DocSnapshot,
+export function recordEdit<Snapshot = DocSnapshot>(
+   history:    UndoHistory<Snapshot>,
+   before:     Snapshot,
    kind:       string,
    now:        number,
    coalesceMs: number,
    depthCap:   number,
    options:    RecordOptions = {},
-): UndoHistory {
+): UndoHistory<Snapshot> {
    const touched = options.touched ?? []
    const canCoalesce = options.coalesce !== false
    const coalesce =
@@ -147,7 +148,7 @@ export function recordEdit(
 }
 
 /** An entry holding `caret` only when there is one, so an entry without view state stays as it was. */
-function entryOf(snapshot: DocSnapshot, touched: readonly NodeId[], caret: unknown): HistoryEntry {
+function entryOf<Snapshot>(snapshot: Snapshot, touched: readonly NodeId[], caret: unknown): HistoryEntry<Snapshot> {
    return caret === undefined ? { snapshot, touched } : { snapshot, touched, caret }
 }
 
@@ -157,7 +158,7 @@ function entryOf(snapshot: DocSnapshot, touched: readonly NodeId[], caret: unkno
  * be re-applied. Returns null when there is nothing to undo. Coalescing is reset so the next edit starts a fresh
  * entry rather than merging across the undo.
  */
-export function applyUndo(history: UndoHistory, current: DocSnapshot, currentCaret?: unknown): HistoryStep | null {
+export function applyUndo<Snapshot = DocSnapshot>(history: UndoHistory<Snapshot>, current: Snapshot, currentCaret?: unknown): HistoryStep<Snapshot> | null {
    if (history.undo.length === 0) return null
    const undo = [...history.undo]
    const entry = undo.pop()!
@@ -173,7 +174,7 @@ export function applyUndo(history: UndoHistory, current: DocSnapshot, currentCar
  * Step forward one entry: pop the last redo entry as the state to restore, and push `current` back
  * onto the undo stack (respecting the depth cap). Returns null when there is nothing to redo.
  */
-export function applyRedo(history: UndoHistory, current: DocSnapshot, depthCap: number, currentCaret?: unknown): HistoryStep | null {
+export function applyRedo<Snapshot = DocSnapshot>(history: UndoHistory<Snapshot>, current: Snapshot, depthCap: number, currentCaret?: unknown): HistoryStep<Snapshot> | null {
    if (history.redo.length === 0) return null
    const redo = [...history.redo]
    const entry = redo.pop()!

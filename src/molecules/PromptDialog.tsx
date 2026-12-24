@@ -13,6 +13,8 @@ interface PromptDialogProps {
    placeholder?:  string
    confirmLabel:  string
    cancelLabel:   string
+   /** Why a value cannot be taken, said under the field; null when it can. */
+   problemOf?:    (value: string) => string | null
    onConfirm:     (value: string) => void
    onCancel:      () => void
 }
@@ -22,7 +24,7 @@ interface PromptDialogProps {
  * auto-focuses and selects its initial value, Enter confirms a non-empty trimmed value, Escape and
  * backdrop cancel, and Confirm is disabled while blank.
  */
-export function PromptDialog({ title, label, initialValue = '', placeholder, confirmLabel, cancelLabel, onConfirm, onCancel }: PromptDialogProps) {
+export function PromptDialog({ title, label, initialValue = '', placeholder, confirmLabel, cancelLabel, problemOf, onConfirm, onCancel }: PromptDialogProps) {
    const [value, setValue] = useState(initialValue)
    const inputRef = useRef<HTMLInputElement>(null)
 
@@ -40,8 +42,10 @@ export function PromptDialog({ title, label, initialValue = '', placeholder, con
    }, [onCancel])
 
    const trimmed = value.trim()
+   const problem = trimmed === '' ? null : problemOf?.(trimmed) ?? null
+   const canConfirm = trimmed !== '' && problem === null
    function confirm() {
-      if (trimmed) onConfirm(trimmed)
+      if (canConfirm) onConfirm(trimmed)
    }
 
    return (
@@ -57,7 +61,7 @@ export function PromptDialog({ title, label, initialValue = '', placeholder, con
                   size="sm"
                   variant="primary"
                   onClick={confirm}
-                  disabled={!trimmed}
+                  disabled={!canConfirm}
                   className="disabled:opacity-40 disabled:cursor-not-allowed disabled:hover:brightness-100"
                >
                   {confirmLabel}
@@ -76,6 +80,7 @@ export function PromptDialog({ title, label, initialValue = '', placeholder, con
                onKeyDown={event => { if (event.key === 'Enter') { event.preventDefault(); confirm() } }}
                className="w-full rounded border border-border bg-control px-3 py-1.5 text-sm text-text outline-none focus:border-accent-fill transition-colors"
             />
+            {problem !== null && <p role="alert" className="mt-1.5 text-xs text-yellow">{problem}</p>}
          </div>
       </ModalFrame>
    )

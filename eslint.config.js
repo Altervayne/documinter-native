@@ -57,6 +57,18 @@ export default defineConfig([
     },
   },
   {
+    // The Schemas page and the schema editor, split by job: keep each part from regrowing into one file.
+    files: [
+      'src/organisms/MainMenu/Schemas/*.tsx',
+      'src/organisms/SchemaEditor/**/*.{ts,tsx}',
+      'src/lib/typst/schemas/*.ts',
+    ],
+    ignores: ['src/**/*.test.ts'],
+    rules: {
+      'max-lines': ['error', { max: 250, skipBlankLines: true, skipComments: true }],
+    },
+  },
+  {
     // The Template items section, split by job: keep each part from regrowing into one file.
     files: ['src/organisms/TypstTemplateItemsSection/*.tsx', 'src/organisms/TypstTemplateItemsSection/use*.ts'],
     rules: {

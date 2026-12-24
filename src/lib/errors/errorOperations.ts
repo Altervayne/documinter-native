@@ -78,10 +78,12 @@ const OPERATION_DESCRIPTIONS = {
 
    // ==== Schemas ====
    'schema.list':                   'Reading the schemas',
+   'schema.open':                   'Opening a schema',
    'schema.save':                   'Saving a schema',
    'schema.rename':                 'Renaming a schema',
    'schema.duplicate':              'Duplicating a schema',
    'schema.delete':                 'Deleting a schema',
+   'schema.import':                 'Reading the fields of a schema from a JSON file',
 
    // ==== Tins ====
    'tin.open':                      'Opening a Tin',
@@ -143,6 +145,7 @@ const OPERATION_DESCRIPTIONS = {
    'render.tab-strip':              'Showing the tabs',
    'render.binder':                 'Showing the Binder',
    'render.templates':              'Showing the Templates',
+   'render.schemas':                'Showing the Schemas',
    'render.main-menu':              'Showing the Main menu',
    'render.workspace-pane':         'Showing the page',
    'render.dock-panel':             'Showing a panel',

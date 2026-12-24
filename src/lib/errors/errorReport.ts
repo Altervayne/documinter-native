@@ -71,6 +71,7 @@ const TARGET_LABELS: Record<ErrorTarget, string> = {
    folder:   'Typst folder',
    tin:      'Tin',
    template: 'template',
+   schema:   'schema',
    json:     'JSON',
    png:      'PNG',
 }

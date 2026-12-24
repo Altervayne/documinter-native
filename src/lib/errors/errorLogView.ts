@@ -78,6 +78,8 @@ export type OperationLabelKey =
    | 'opExportTemplate'
    | 'opTemplateThumbnail'
    | 'opReadSchemas'
+   | 'opOpenSchema'
+   | 'opReadSchemaJson'
    | 'opSaveSchema'
    | 'opRenameSchema'
    | 'opDuplicateSchema'
@@ -128,6 +130,7 @@ export type OperationLabelKey =
    | 'opShowTabs'
    | 'opShowBinder'
    | 'opShowTemplates'
+   | 'opShowSchemas'
    | 'opShowMainMenu'
    | 'opShowPage'
    | 'opShowPanel'
@@ -168,7 +171,7 @@ export function errorArea(entry: ErrorEntry): ErrorArea | null {
    const { operation } = entry
    if (operation === 'render.dock-panel' || operation === 'render.window' || operation === 'render.typst-press') return 'panel'
    if (operation === 'render.workspace-pane') return 'page'
-   if (operation === 'render.binder' || operation === 'render.templates') return 'binder'
+   if (operation === 'render.binder' || operation === 'render.templates' || operation === 'render.schemas') return 'binder'
    if (operation.startsWith('export.')) return 'export'
    if (PAGE_PREFIXES.some(prefix => operation.startsWith(prefix))) return 'page'
    if (BINDER_PREFIXES.some(prefix => operation.startsWith(prefix))) return 'binder'
@@ -240,10 +243,12 @@ const OPERATION_LABELS: Record<ErrorOperation, OperationLabelKey> = {
    'template.export':             'opExportTemplate',
    'template.thumbnail':          'opTemplateThumbnail',
    'schema.list':                 'opReadSchemas',
+   'schema.open':                 'opOpenSchema',
    'schema.save':                 'opSaveSchema',
    'schema.rename':               'opRenameSchema',
    'schema.duplicate':            'opDuplicateSchema',
    'schema.delete':               'opDeleteSchema',
+   'schema.import':               'opReadSchemaJson',
    'tin.open':                    'opOpenTin',
    'tin.import.merge':            'opMergeTin',
    'tin.import.replace':          'opReplaceWithTin',
@@ -293,6 +298,7 @@ const OPERATION_LABELS: Record<ErrorOperation, OperationLabelKey> = {
    'render.tab-strip':            'opShowTabs',
    'render.binder':               'opShowBinder',
    'render.templates':            'opShowTemplates',
+   'render.schemas':              'opShowSchemas',
    'render.main-menu':            'opShowMainMenu',
    'render.workspace-pane':       'opShowPage',
    'render.dock-panel':           'opShowPanel',

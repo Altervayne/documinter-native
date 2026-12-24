@@ -14,6 +14,7 @@ import { NativeBinderProvider, type NativeBinderControls } from '../../contexts/
 import { RecoveryContext, type RecoveryControls } from '../../contexts/RecoveryContext'
 import { APP_VERSION } from '../../lib/appVersion'
 import { clearErrorLog, getErrorAttention, getErrorSnapshot, reportError } from '../../lib/errors'
+import { createSchemaSession } from '../../lib/schemaSession'
 import type { MainMenuSection } from '../../lib/appView'
 import type { BinderBackend } from '../../lib/binderBackend'
 import type { Lang } from '../../lib/i18n'
@@ -66,7 +67,7 @@ function Harness({ initial, back, spies }: HarnessProps) {
       createElement(MainMenuRowTwo, {
          section,
          back: back === null ? null : { ...back, onBack: spies.onBack },
-         actions: createElement(MainMenuActions, { section, asking, onAsk: setAsking, onNewDocument: spies.onNewDocument, verbsRef: { current: {} } }),
+         actions: createElement(MainMenuActions, { section, asking, onAsk: setAsking, onNewDocument: spies.onNewDocument, verbsRef: { current: {} }, schemaSession: createSchemaSession(BACKEND) }),
       }),
       createElement(MainMenu, {
          section, onSelectSection: next => { setSection(next); setAsking(false) },
@@ -75,6 +76,7 @@ function Harness({ initial, back, spies }: HarnessProps) {
          asking, onAsk: setAsking,
          onNewDocument: () => {}, onOpenBinder: () => setSection('binder'), onOpenDocument: () => {}, onActivateTab: spies.onActivateTab,
          binderPage: createElement('div', { 'data-binder-page-stub': '' }), templatesPage: createElement('div', { 'data-templates-page-stub': '' }),
+         schemasPage: createElement('div', { 'data-schemas-page-stub': '' }),
          switcherRequested: false, onSwitcherRequestHandled: () => {}, onManageBinders: () => {},
          settings: {
             category: 'general', onCategoryChange: () => {}, theme: 'dark', onThemeChange: () => {},
@@ -148,7 +150,7 @@ describe('the rail', () => {
    it('lists the sections, with About at the foot, and marks the one showing', () => {
       render({ section: 'binder' })
       const names = [...container.querySelectorAll('[data-rail-section]')].map(element => element.getAttribute('data-rail-section'))
-      expect(names).toEqual(['home', 'binder', 'templates', 'settings', 'errorLog', 'recovery', 'about'])
+      expect(names).toEqual(['home', 'binder', 'templates', 'schemas', 'settings', 'errorLog', 'recovery', 'about'])
       expect(railItem('binder').getAttribute('aria-current')).toBe('page')
       expect(railItem('home').getAttribute('aria-current')).toBeNull()
       expect(railItem('about').textContent).toContain('About Documinter')

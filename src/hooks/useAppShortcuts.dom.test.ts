@@ -385,6 +385,31 @@ describe('Esc on the Main menu', () => {
    })
 })
 
+describe('on a section of the Main menu', () => {
+   it('undoes in the section that has a history, never in the document behind it', () => {
+      const sectionHistory = { undo: vi.fn(), redo: vi.fn() }
+      const value = mount(actions({ mainMenuShown: true, sectionHistory }))
+      press('z')
+      press('y')
+      press('Z', { shiftKey: true })
+      expect(sectionHistory.undo).toHaveBeenCalledOnce()
+      expect(sectionHistory.redo).toHaveBeenCalledTimes(2)
+      expect(value.undo).not.toHaveBeenCalled()
+      expect(value.redo).not.toHaveBeenCalled()
+   })
+
+   it('leaves the section\'s history alone from the workspace, and the document\'s on a section without one', () => {
+      const sectionHistory = { undo: vi.fn(), redo: vi.fn() }
+      const value = mount(actions({ sectionHistory }))
+      press('z')
+      expect(value.undo).toHaveBeenCalledOnce()
+      expect(sectionHistory.undo).not.toHaveBeenCalled()
+      const onHome = mount(actions({ mainMenuShown: true, sectionHistory: null }))
+      expect(press('z').defaultPrevented).toBe(true)
+      expect(onHome.undo).not.toHaveBeenCalled()
+   })
+})
+
 describe('Ctrl+Shift+O', () => {
    it('asks for the Binder switcher from the workspace, and keeps the key from the webview', () => {
       const openBinderSwitcher = vi.fn()

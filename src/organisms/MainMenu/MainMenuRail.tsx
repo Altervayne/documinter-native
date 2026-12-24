@@ -1,16 +1,15 @@
 /*
  * The Main menu's rail: the Binder switcher at its head, the places of the open Binder (Home, Binder, Templates,
- * Settings), a rule, then what needs attention (the Error log with its red count of failures not yet seen, the
- * Recovery copies with the copies waiting), and About with the version at the foot. 240 px; at the narrow window it
- * folds to a 56 px column of icons, the names kept as tooltips.
- * A section added later (Schemas is planned) is one more RailItem in the places group, above the rule.
+ * Schemas, Settings), a rule, then what needs attention (the Error log with its red count of failures not yet seen,
+ * the Recovery copies with the copies waiting), and About with the version at the foot. 240 px; at the narrow window
+ * it folds to a 56 px column of icons, the names kept as tooltips.
  */
 
 // -- React Imports --
 import type { ReactNode } from 'react'
 
 // -- Library Imports --
-import { History, House, Info, LayoutTemplate, Library, ScrollText, Settings } from 'lucide-react'
+import { History, House, Info, LayoutTemplate, Library, ScrollText, Settings, TableProperties } from 'lucide-react'
 
 // -- Context Imports --
 import { useLang } from '../../contexts/LangContext'
@@ -135,6 +134,7 @@ export function MainMenuRail({ section, onSelect, tabCount, switcherRequested, o
          <RailItem {...item} section="home" label={t.home} icon={<House size={16} />} />
          <RailItem {...item} section="binder" label={t.areaBinder} icon={<Library size={16} />} />
          <RailItem {...item} section="templates" label={t.binderTemplates} icon={<LayoutTemplate size={16} />} />
+         <RailItem {...item} section="schemas" label={t.schemas} icon={<TableProperties size={16} />} />
          <RailItem {...item} section="settings" label={t.settings} icon={<Settings size={16} />} />
 
          <div className="mx-3 my-1.5 h-px bg-border" />

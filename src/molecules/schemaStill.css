@@ -1,0 +1,24 @@
+/* The small map of a schema. Strokes keep their width whatever the scale of the drawing. */
+.schema-still { display: block; width: 100%; height: 100%; }
+
+.schema-still-card {
+   fill: var(--color-raised);
+   stroke: color-mix(in srgb, var(--color-faint) 55%, var(--color-raised));
+   stroke-width: 1;
+   vector-effect: non-scaling-stroke;
+}
+
+.schema-still-line {
+   fill: none;
+   stroke: var(--color-faint);
+   stroke-width: 1.2;
+   vector-effect: non-scaling-stroke;
+}
+
+.schema-still-head[data-kind="root"]   { fill: var(--color-text); }
+.schema-still-head[data-kind="object"] { fill: color-mix(in srgb, var(--color-faint) 45%, var(--color-raised)); }
+.schema-still-head[data-kind="list"]   { fill: var(--color-data); }
+
+.schema-still-row               { fill: var(--color-faint); opacity: .55; }
+.schema-still-row[data-holder]  { fill: var(--color-text); opacity: .7; }
+.schema-still-hit               { fill: color-mix(in srgb, var(--color-yellow) 75%, var(--color-raised)); }
