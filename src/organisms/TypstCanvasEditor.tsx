@@ -346,7 +346,12 @@ export function TypstCanvasEditor({
       const outcome: { before: FlowNode | null; turned: TypstDocument | null } = { before: null, turned: null }
       const turn = (document: TypstDocument) => {
          let next = 0
-         const result = turnLeafInto(document, target.nodeId, kind, () => (ids[next++] ??= crypto.randomUUID()))
+         const nextId = (): string => {
+            if (next === ids.length) ids.push(crypto.randomUUID())
+            next += 1
+            return ids[next - 1]
+         }
+         const result = turnLeafInto(document, target.nodeId, kind, nextId)
          outcome.before = findNode(document, target.nodeId)?.node ?? null
          outcome.turned = result.document
          return result

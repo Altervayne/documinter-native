@@ -1,4 +1,4 @@
-import { useEffect, useState, useCallback } from 'react'
+import { useEffect, useEffectEvent, useState, useCallback } from 'react'
 import type { BinderDocumentRecord } from '../types'
 import { parseDocumentBackup } from '../lib/documentBackupFile'
 import { splitLoadedDocument } from '../lib/documentRecord'
@@ -38,9 +38,11 @@ export function useBinderDocuments(filter: DocumentListFilter, dataVersion: numb
    // Bumped by a failed list's Try again.
    const [listAttempt, setListAttempt] = useState(0)
 
+   const listDocuments = useEffectEvent(() => backend.listDocuments({ folderId, sortBy, sortDir, criteria }))
+
    useEffect(() => {
       let active = true
-      backend.listDocuments({ folderId, sortBy, sortDir, criteria })
+      listDocuments()
          .then(records => { if (active) { setDocuments(records); setIsLoading(false) } })
          .catch(error => {
             if (!active) return
@@ -49,37 +51,34 @@ export function useBinderDocuments(filter: DocumentListFilter, dataVersion: numb
             reportError('binder.list-documents', error, { surface: 'binder' }, { shown: t.listDocumentsFailed, retry: () => setListAttempt(attempt => attempt + 1) })
          })
       return () => { active = false }
-      // criteria is covered by criteriaKey (its serialized form); listing it too would re-run on identity churn.
-      // eslint-disable-next-line react-hooks/exhaustive-deps
    }, [folderId, sortBy, sortDir, criteriaKey, dataVersion, listAttempt, t, backend])
 
    // Puts a deleted document back from its snapshot, under its own id. Saving the same snapshot again is
    // harmless, so a failure offers Try again.
    const restoreDeleted = useCallback(async (id: string, snapshot: LoadedDocument): Promise<void> => {
       const { state, presentation } = splitLoadedDocument(snapshot)
-      try {
-         await backend.saveDocument(state, presentation, id)
-         onChanged()
-      } catch (error) {
-         reportError('binder.document.delete-undo', error, { documentId: id, documentKind: snapshot.kind, documentTitle: snapshot.meta.title }, {
-            shown: fillShown(t.restoreDeletedFailed, { title: snapshot.meta.title || t.untitledDoc }),
-            retry: () => { void restoreDeleted(id, snapshot) },
-         })
+      const attempt = async (): Promise<void> => {
+         try {
+            await backend.saveDocument(state, presentation, id)
+            onChanged()
+         } catch (error) {
+            reportError('binder.document.delete-undo', error, { documentId: id, documentKind: snapshot.kind, documentTitle: snapshot.meta.title }, {
+               shown: fillShown(t.restoreDeletedFailed, { title: snapshot.meta.title || t.untitledDoc }),
+               retry: () => { void attempt() },
+            })
+         }
       }
+      await attempt()
    }, [onChanged, t, backend])
 
    const handleDelete = useCallback(async (id: string) => {
+      const undoOf = (snapshot: LoadedDocument | null) => (snapshot === null ? undefined : { label: t.undo, onClick: () => { void restoreDeleted(id, snapshot) } })
       try {
          // Snapshot the full document first so the toast can offer an undo (non-touching read).
          const snapshot = await backend.loadDocument(id, { touch: false })
          await backend.deleteDocument(id)
          onChanged()
-         showToast(t.binderDocumentDeleted, {
-            type: 'success',
-            action: snapshot
-               ? { label: t.undo, onClick: () => { void restoreDeleted(id, snapshot) } }
-               : undefined,
-         })
+         showToast(t.binderDocumentDeleted, { type: 'success', action: undoOf(snapshot) })
       } catch (error) {
          // No Try again: deleting is not repeated on the writer's behalf.
          reportError('binder.document.delete', error, { documentId: id }, { shown: fillShown(t.deleteDocumentFailed, { title: recordTitle(documents, id, t) }) })
@@ -155,33 +154,39 @@ export function useBinderDocuments(filter: DocumentListFilter, dataVersion: numb
    }, [onChanged, t, backend])
 
    const handleExportHtml = useCallback(async (id: string): Promise<void> => {
-      try {
-         const loaded = await backend.loadDocument(id, { touch: false })
-         if (!loaded) { showToast(t.binderOpenFailed, { type: 'error' }); return }
-         if (loaded.kind === 'typst') { showToast(t.exportTypstUnavailable, { type: 'error' }); return }
-         await downloadHTML(loaded.meta, loaded.sections, { theme: loaded.docTheme, accent: loaded.docAccent, lang })
-         showToast(t.downloaded, { type: 'success' })
-      } catch (error) {
-         reportError('export.binder.html', error, { documentId: id, target: 'html' }, {
-            shown: t.exportHtmlFailed,
-            retry: () => { void handleExportHtml(id) },
-         })
+      const attempt = async (): Promise<void> => {
+         try {
+            const loaded = await backend.loadDocument(id, { touch: false })
+            if (!loaded) { showToast(t.binderOpenFailed, { type: 'error' }); return }
+            if (loaded.kind === 'typst') { showToast(t.exportTypstUnavailable, { type: 'error' }); return }
+            await downloadHTML(loaded.meta, loaded.sections, { theme: loaded.docTheme, accent: loaded.docAccent, lang })
+            showToast(t.downloaded, { type: 'success' })
+         } catch (error) {
+            reportError('export.binder.html', error, { documentId: id, target: 'html' }, {
+               shown: t.exportHtmlFailed,
+               retry: () => { void attempt() },
+            })
+         }
       }
+      await attempt()
    }, [showToast, t, lang, backend])
 
    const handleExportMarkdown = useCallback(async (id: string): Promise<void> => {
-      try {
-         const loaded = await backend.loadDocument(id, { touch: false })
-         if (!loaded) { showToast(t.binderOpenFailed, { type: 'error' }); return }
-         if (loaded.kind === 'typst') { showToast(t.exportTypstUnavailable, { type: 'error' }); return }
-         await exportMarkdownFile(loaded.sections, loaded.meta)
-         showToast(t.markdownExported, { type: 'success' })
-      } catch (error) {
-         reportError('export.binder.markdown', error, { documentId: id, target: 'markdown' }, {
-            shown: t.exportMarkdownFailed,
-            retry: () => { void handleExportMarkdown(id) },
-         })
+      const attempt = async (): Promise<void> => {
+         try {
+            const loaded = await backend.loadDocument(id, { touch: false })
+            if (!loaded) { showToast(t.binderOpenFailed, { type: 'error' }); return }
+            if (loaded.kind === 'typst') { showToast(t.exportTypstUnavailable, { type: 'error' }); return }
+            await exportMarkdownFile(loaded.sections, loaded.meta)
+            showToast(t.markdownExported, { type: 'success' })
+         } catch (error) {
+            reportError('export.binder.markdown', error, { documentId: id, target: 'markdown' }, {
+               shown: t.exportMarkdownFailed,
+               retry: () => { void attempt() },
+            })
+         }
       }
+      await attempt()
    }, [showToast, t, backend])
 
    return {

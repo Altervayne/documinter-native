@@ -141,6 +141,11 @@ export function useTypstTextFormat({ store, field: shownField, scrollRef }: Text
       })
    }
 
+   /** Gives the focus back to the page's text input once a popover's own field is done with it. */
+   function refocusPage(): void {
+      scrollRef.current?.querySelector<HTMLElement>(`[${PAGE_TEXT_INPUT_ATTRIBUTE}]`)?.focus({ preventScroll: true })
+   }
+
    function setColor(color: StyleColor | null): void {
       const at = current()
       if (at === null) return
@@ -152,11 +157,6 @@ export function useTypstTextFormat({ store, field: shownField, scrollRef }: Text
          coalesce: false, caret: historyCaretOf(field, store.get()),
       })
       refocusPage()
-   }
-
-   /** Gives the focus back to the page's text input once a popover's own field is done with it. */
-   function refocusPage(): void {
-      scrollRef.current?.querySelector<HTMLElement>(`[${PAGE_TEXT_INPUT_ATTRIBUTE}]`)?.focus({ preventScroll: true })
    }
 
    function openLinkEditor(): boolean {

@@ -166,6 +166,41 @@ export function useTypstGuideDrag({ scrollRef, regions, snapping, onRefused }: G
       flashTimer.current = window.setTimeout(() => setFlash(null), FLASH_MS)
    }
 
+   /** Commits a released drag as one undo step. */
+   function release(source: GuideSource, released: GuideDragView): void {
+      const master = masterById(documentRef.current, released.masterId)
+      if (master === undefined) return
+      const masterId = master.id
+      const undoKind = typstMasterUndoKind(masterId, 'guides')
+      if (source.kind === 'move') {
+         const guideId = source.guideId
+         if (released.removing) {
+            editing.commit(undoKind, document => removeGuide(document, masterId, guideId), { coalesce: false })
+            return
+         }
+         const moved = guidesOf(master).find(guide => guide.id === guideId)
+         if (released.mm === null || moved === undefined) return
+         const at = guidePositionIn(guidePositionUnit(moved.at), released.mm, source.axis, masterPaperMm(master))
+         // Landing on another guide of its direction merges the two: the one landed on stays, selected.
+         const landedOn = guideLyingAt(master, source.axis, at)
+         editing.commit(undoKind, document => moveGuide(document, masterId, guideId, at), { coalesce: false })
+         selectGuide({ masterId, guideId: landedOn?.id ?? guideId })
+         return
+      }
+      const target = newGuideTarget()
+      if (released.mm === null || target.isLocked) return
+      const at = { unit: 'mm', value: released.mm } as const
+      const existing = guideLyingAt(master, source.axis, at)
+      const guideId = existing?.id ?? crypto.randomUUID()
+      if (existing === undefined) {
+         if (!target.isShown) editing.applyView(document => setGuideCategoryShown(document, target.id, true))
+         editing.commit(undoKind, document => addGuide(document, masterId, { id: guideId, axis: source.axis, at, ...categoryField(target) }), { coalesce: false })
+         editing.noteGuideCategory(target.id)
+      }
+      // The selection stays where it was: the new guide only flashes.
+      flashGuide({ masterId, guideId })
+   }
+
    function begin(source: GuideSource, event: ReactPointerEvent<Element>): void {
       const scrolling = scrollRef.current
       if (event.button !== 0 || scrolling === null) return
@@ -274,41 +309,6 @@ export function useTypstGuideDrag({ scrollRef, regions, snapping, onRefused }: G
       window.addEventListener('pointerup', handleUp)
       window.addEventListener('pointercancel', cancel)
       window.addEventListener('keydown', handleEscape, true)
-   }
-
-   /** Commits a released drag as one undo step. */
-   function release(source: GuideSource, released: GuideDragView): void {
-      const master = masterById(documentRef.current, released.masterId)
-      if (master === undefined) return
-      const masterId = master.id
-      const undoKind = typstMasterUndoKind(masterId, 'guides')
-      if (source.kind === 'move') {
-         const guideId = source.guideId
-         if (released.removing) {
-            editing.commit(undoKind, document => removeGuide(document, masterId, guideId), { coalesce: false })
-            return
-         }
-         const moved = guidesOf(master).find(guide => guide.id === guideId)
-         if (released.mm === null || moved === undefined) return
-         const at = guidePositionIn(guidePositionUnit(moved.at), released.mm, source.axis, masterPaperMm(master))
-         // Landing on another guide of its direction merges the two: the one landed on stays, selected.
-         const landedOn = guideLyingAt(master, source.axis, at)
-         editing.commit(undoKind, document => moveGuide(document, masterId, guideId, at), { coalesce: false })
-         selectGuide({ masterId, guideId: landedOn?.id ?? guideId })
-         return
-      }
-      const target = newGuideTarget()
-      if (released.mm === null || target.isLocked) return
-      const at = { unit: 'mm', value: released.mm } as const
-      const existing = guideLyingAt(master, source.axis, at)
-      const guideId = existing?.id ?? crypto.randomUUID()
-      if (existing === undefined) {
-         if (!target.isShown) editing.applyView(document => setGuideCategoryShown(document, target.id, true))
-         editing.commit(undoKind, document => addGuide(document, masterId, { id: guideId, axis: source.axis, at, ...categoryField(target) }), { coalesce: false })
-         editing.noteGuideCategory(target.id)
-      }
-      // The selection stays where it was: the new guide only flashes.
-      flashGuide({ masterId, guideId })
    }
 
    function addAt(axis: GuideAxis, clientX: number, clientY: number): void {

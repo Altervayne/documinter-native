@@ -1,5 +1,5 @@
 // -- React Imports --
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useEffectEvent, useRef, useState } from 'react'
 import type React from 'react'
 
 // -- Library Imports --
@@ -237,14 +237,13 @@ export function ImageMarkupEditor({ block, patch, readOnly, initialAnchorRect }:
    }
 
    // External changes (undo, tab switch, load, alt/caption edits) sync in only when not actively drawing.
-   useEffect(() => {
-      if (!editing.current) {
-         const next = imageBlockToMarkupSpec(block)
-         workingRef.current = next
-         setWorking(next)
-      }
-      // eslint-disable-next-line react-hooks/exhaustive-deps
-   }, [block.imageMarkup, block.src, block.alt, block.caption])
+   const syncFromBlock = useEffectEvent(() => {
+      if (editing.current) return
+      const next = imageBlockToMarkupSpec(block)
+      workingRef.current = next
+      setWorking(next)
+   })
+   useEffect(() => { syncFromBlock() }, [block.imageMarkup, block.src, block.alt, block.caption])
 
    // When the window is opened for THIS block from outside (the plain-image "Add markup" affordance),
    // capture an anchor rect from the freshly-mounted root so the window lands beside the block.
@@ -511,22 +510,21 @@ export function ImageMarkupEditor({ block, patch, readOnly, initialAnchorRect }:
 
    // Delete / Backspace removes the selected element while the editor is open (a focused form field
    // bails first, so typing a color hex is never hijacked).
+   const onKeyDown = useEffectEvent((event: KeyboardEvent) => {
+      if (event.key !== 'Delete' && event.key !== 'Backspace') return
+      const target = event.target as HTMLElement | null
+      if (target?.closest('input, textarea, select, [contenteditable="true"]')) return
+      const id = selectedIdRef.current
+      if (!id) return
+      event.preventDefault()
+      selectElement(null)
+      commit({ ...workingRef.current, elements: removeElement(workingRef.current.elements, id) })
+   })
    useEffect(() => {
       if (!isEditing) return
-      function onKeyDown(event: KeyboardEvent): void {
-         if (event.key !== 'Delete' && event.key !== 'Backspace') return
-         const target = event.target as HTMLElement | null
-         if (target?.closest('input, textarea, select, [contenteditable="true"]')) return
-         const id = selectedIdRef.current
-         if (!id) return
-         event.preventDefault()
-         selectElement(null)
-         commit({ ...workingRef.current, elements: removeElement(workingRef.current.elements, id) })
-      }
-      document.addEventListener('keydown', onKeyDown)
-      return () => document.removeEventListener('keydown', onKeyDown)
-      // commit/selectElement read refs, so only the isEditing gate matters here.
-      // eslint-disable-next-line react-hooks/exhaustive-deps
+      const handleKeyDown = (event: KeyboardEvent): void => onKeyDown(event)
+      document.addEventListener('keydown', handleKeyDown)
+      return () => document.removeEventListener('keydown', handleKeyDown)
    }, [isEditing])
 
    // ============

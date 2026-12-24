@@ -1,5 +1,5 @@
 // -- React Imports --
-import { useEffect, useRef } from 'react'
+import { useEffect, useEffectEvent, useRef } from 'react'
 import type { CSSProperties, ReactNode } from 'react'
 
 // -- Library Imports --
@@ -116,8 +116,8 @@ function LeafWindow({ request }: LeafWindowProps) {
    const { closeEditor } = editing
 
    // The window coordinator is this editor's own, so opening it once on mount is all it ever needs.
-   // eslint-disable-next-line react-hooks/exhaustive-deps
-   useEffect(() => { editorWindow.open(nodeId) }, [nodeId])
+   const openWindow = useEffectEvent(() => editorWindow.open(nodeId))
+   useEffect(() => { openWindow() }, [nodeId])
 
    // Closed by its own close button or Escape, or its node deleted (an undo, a delete elsewhere).
    const hasOpened = useRef(false)

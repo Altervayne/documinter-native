@@ -300,7 +300,7 @@ export function useTypstCompile(documentKey: string, source: TypstCompileSource)
             const compiled = await compileTypstPreview(
                document,
                envelopeOf(request.source, document, t, lang),
-               stamp => { invokeStamp ??= stamp },
+               stamp => { if (invokeStamp === null) invokeStamp = stamp },
                {
                   lastGoodNodes: history?.lastGoodNodes ?? new Map(),
                   heightsPt:     history?.heightsPt ?? new Map(),

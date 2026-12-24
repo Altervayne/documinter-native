@@ -41,14 +41,17 @@ export function useDocumintExport(body: MintBody, options: ExportOptions, onClos
    const sections = body.kind === 'documint' ? body.sections : []
 
    async function attempt(operation: ErrorOperation, target: ErrorTarget, shown: string, run: () => Promise<void>): Promise<void> {
-      try {
-         await run()
-      } catch (error) {
-         reportError(operation, error, { documentKind: body.kind, documentTitle: meta.title, target, surface: 'export-dialog' }, {
-            shown,
-            retry: () => { void attempt(operation, target, shown, run) },
-         })
+      const runOnce = async (): Promise<void> => {
+         try {
+            await run()
+         } catch (error) {
+            reportError(operation, error, { documentKind: body.kind, documentTitle: meta.title, target, surface: 'export-dialog' }, {
+               shown,
+               retry: () => { void runOnce() },
+            })
+         }
       }
+      await runOnce()
    }
 
    return {

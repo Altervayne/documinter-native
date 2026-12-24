@@ -182,7 +182,11 @@ export function useTypstClipboard(transport: ClipboardTransport = clipboardTrans
             return { document, touched: [] }
          }
          let issued = 0
-         const result = pasteNodes(document, payload, place, () => idFor(issued++), { target })
+         const nextId = (): NodeId => {
+            issued += 1
+            return idFor(issued - 1)
+         }
+         const result = pasteNodes(document, payload, place, nextId, { target })
          outcome = result.touched.length > 0
             ? { kind: 'landed', result }
             : { kind: 'refused', reason: pasteRefusal(document, payload, place, { target }) ?? 'other' }
@@ -208,7 +212,7 @@ export function useTypstClipboard(transport: ClipboardTransport = clipboardTrans
 
    return {
       copy:      nodeId => { void copyNode(nodeId) },
-      cut:       (nodeId, select = next => editing.select(next)) => { void cutNode(nodeId, select) },
+      cut:       (nodeId, select) => { void cutNode(nodeId, select ?? (next => editing.select(next))) },
       paste:     place => { void pasteAt(place) },
       pastePage: () => {
          if (editing.templateMode !== null) say(lang.t.typstClipboardSelectFirst, 'warning')

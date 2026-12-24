@@ -198,13 +198,9 @@ function OpenSampleWindow({ request, onClose }: { request: SampleWindowRequest; 
 
    async function importFile(): Promise<void> {
       setIsReading(true)
-      try {
-         const result = await actions.importSampleFile(press?.fields.length === 0)
-         if (result === 'refused') showToast(t.typstDataImportFailed, { type: 'error' })
-         else if (result !== null) sampleWindow.open(result, { problemsOpen: true })
-      } finally {
-         setIsReading(false)
-      }
+      const result = await actions.importSampleFile(press?.fields.length === 0).finally(() => setIsReading(false))
+      if (result === 'refused') showToast(t.typstDataImportFailed, { type: 'error' })
+      else if (result !== null) sampleWindow.open(result, { problemsOpen: true })
    }
 
    return (

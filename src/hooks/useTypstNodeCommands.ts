@@ -108,7 +108,7 @@ export function useTypstNodeCommands(): NodeMenuCommands {
          if (direction === 'up') operations?.moveUp()
          else operations?.moveDown()
       },
-      remove: (nodeId, select = next => editing.select(next)) => {
+      remove: (nodeId, select) => {
          const operations = operationsOf(nodeId)
          if (operations === null) return 'none'
          if (!canDelete(editing.document, nodeId, mode)) {
@@ -118,7 +118,8 @@ export function useTypstNodeCommands(): NodeMenuCommands {
          }
          const next = selectionAfterRemoval(operations.siblings, operations.location.index)
          operations.remove()
-         select(next)
+         if (select === undefined) editing.select(next)
+         else select(next)
          return 'removed'
       },
       insert: (kind, place, anchorRect, beside) => {

@@ -1,5 +1,5 @@
 // -- React Imports --
-import { useEffect, useLayoutEffect, useRef, useState } from 'react'
+import { useEffect, useEffectEvent, useLayoutEffect, useRef, useState } from 'react'
 
 // -- Lib Imports --
 import { barNeededPx, lastBarLevel, nextBarLevel, type BarItem } from '../lib/typst/canvasBarGiveWay'
@@ -33,8 +33,7 @@ export function useCanvasBarGiveWay(resetKey: string, present: readonly BarItem[
 
    // Measured every commit (no deps), so it converges: each setLevel re-measures until the level settles, and a
    // same-value setLevel bails without a re-render. A bar with no width (not laid out) keeps the full form.
-   // eslint-disable-next-line react-hooks/exhaustive-deps
-   useLayoutEffect(() => {
+   const measure = useEffectEvent(() => {
       const bar = barRef.current, left = leftRef.current, right = rightRef.current
       if (!bar || !left || !right) return
       const available = bar.clientWidth
@@ -48,6 +47,7 @@ export function useCanvasBarGiveWay(resetKey: string, present: readonly BarItem[
       widthsRef.current[level] = barNeededPx(left.offsetWidth, right.offsetWidth)
       setLevel(nextBarLevel(level, available, widthsRef.current, lastBarLevel(present)))
    })
+   useLayoutEffect(() => { measure() })
 
    return { level, barRef, leftRef, rightRef }
 }

@@ -1,5 +1,5 @@
 // -- React Imports --
-import { useEffect, useState } from 'react'
+import { useEffect, useEffectEvent, useState } from 'react'
 
 // -- Context Imports --
 import { useLang } from '../contexts/LangContext'
@@ -40,14 +40,15 @@ export function useTypstSourceBundle(
    const dataUrls = collectImageDataUrls(typstDocument)
    const key = imageAssetKey(typstDocument, dataUrls)
 
+   const preparePaths = useEffectEvent(() => sourceAssetTable.prepare(dataUrls))
+
+   // The paths follow key: they are worked out again only when the document names other images.
    useEffect(() => {
       let isCurrent = true
-      sourceAssetTable.prepare(dataUrls).then(resolve => {
+      preparePaths().then(resolve => {
          if (isCurrent) setResolved({ key, resolve })
       }).catch(error => reportError('typst.source-pane', error, { documentKind: 'typst', paneId: 'typst-source' }))
       return () => { isCurrent = false }
-      // dataUrls follows key: the effect reruns only when the document names other images.
-      // eslint-disable-next-line react-hooks/exhaustive-deps
    }, [key])
 
    if (resolved === null || resolved.key !== key) return null

@@ -156,9 +156,10 @@ export function usePressActions(): PressActions {
       const sample = pressOf(document).samples.find(candidate => candidate.id === sampleId)
       if (sample === undefined) return
       const { name, json } = sample
+      const suggestedName = `${slugify(name) || 'sample'}.json`
       const write = async (): Promise<void> => {
          try {
-            await saveTextFile({ suggestedName: `${slugify(name) || 'sample'}.json`, contents: json, filters: JSON_FILTERS })
+            await saveTextFile({ suggestedName, contents: json, filters: JSON_FILTERS })
          } catch (error) {
             reportError('typst.sample.export', error, { documentKind: 'typst', fileExtension: '.json' }, {
                shown: fillShown(t.sampleExportFailed, { name }),

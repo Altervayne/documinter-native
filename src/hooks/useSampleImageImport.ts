@@ -42,13 +42,9 @@ export function useSampleImageImport() {
       const images = files.filter(isImportableImage)
       if (images.length === 0) return []
       setIsReading(true)
-      try {
-         const imported = await actions.importSampleImages(images, options)
-         if (imported.paths.length > 0) showToast(sampleImagesImportedText(imported.paths.length, imported.scaled, t), { type: 'success' })
-         return imported.paths
-      } finally {
-         setIsReading(false)
-      }
+      const imported = await actions.importSampleImages(images, options).finally(() => setIsReading(false))
+      if (imported.paths.length > 0) showToast(sampleImagesImportedText(imported.paths.length, imported.scaled, t), { type: 'success' })
+      return imported.paths
    }
 
    return {

@@ -104,13 +104,9 @@ export function TypstDataPanel() {
 
    async function readFile(withFields: boolean): Promise<void> {
       setIsReading(true)
-      try {
-         const result = await actions.importSampleFile(withFields)
-         if (result === 'refused') showToast(t.typstDataImportFailed, { type: 'error' })
-         else if (result !== null && !withFields) sampleWindow.open(result, { problemsOpen: true })
-      } finally {
-         setIsReading(false)
-      }
+      const result = await actions.importSampleFile(withFields).finally(() => setIsReading(false))
+      if (result === 'refused') showToast(t.typstDataImportFailed, { type: 'error' })
+      else if (result !== null && !withFields) sampleWindow.open(result, { problemsOpen: true })
    }
 
    const emptyState = (

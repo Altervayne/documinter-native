@@ -55,11 +55,12 @@ export function useTemplates(dataVersion: number, onChanged: () => void) {
    // Store a Typst template Save as template composed. `replaces` says it takes the place of a template of the
    // same name (it carries that template's id), for the toast.
    const handleSaveTypst = useCallback(async (template: TypstTemplate, replaces: boolean) => {
+      const saved = replaces ? t.typstTemplateReplaced : t.templateSaved
       const attempt = async (): Promise<void> => {
          try {
             await backend.saveTemplate(template)
             onChanged()
-            showToast(replaces ? t.typstTemplateReplaced : t.templateSaved, { type: 'success' })
+            showToast(saved, { type: 'success' })
          } catch (error) {
             // Saving the same template, id included, again is harmless.
             reportError('template.save-typst', error, { target: 'template', documentKind: 'typst' }, {

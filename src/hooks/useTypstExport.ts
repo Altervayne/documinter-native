@@ -210,32 +210,39 @@ export function useTypstExport({ body, documentKey = null, isTypSelected, onExpo
       else await exportTypstFile(document, envelope, quarantine, includesSample)
    }
 
-   /** Runs one export. Without `quarantine`, a Typst document is checked first and may stop on the question;
-    *  with it, the listed nodes are left out and nothing is asked again. */
-   async function run(target: TypstExportTarget, quarantine?: ReadonlyMap<NodeId, QuarantinedNode>, known?: TypstDocument): Promise<void> {
-      startBusy(target)
-      try {
-         const document = known ?? await resolveDocument()
-         if (quarantine === undefined && body.kind === 'typst') {
-            const check = await checkTypstExport(document, envelopeOf(body, document, t, lang), quarantinePanelWording(document, t), documentKey)
-            if (check.kind === 'ask') {
-               setPending({ target, document, issues: check.issues })
-               return
-            }
+   /** Without `quarantine`, a Typst document is checked first and may stop on the question; with it, the listed
+    *  nodes are left out and nothing is asked again. */
+   async function checkAndWrite(target: TypstExportTarget, quarantine?: ReadonlyMap<NodeId, QuarantinedNode>, known?: TypstDocument): Promise<void> {
+      const document = known ?? await resolveDocument()
+      if (quarantine === undefined && body.kind === 'typst') {
+         const check = await checkTypstExport(document, envelopeOf(body, document, t, lang), quarantinePanelWording(document, t), documentKey)
+         if (check.kind === 'ask') {
+            setPending({ target, document, issues: check.issues })
+            return
          }
-         await write(target, document, quarantine)
-         onExported()
-      } catch (error) {
-         // The compiler's own diagnostics are the message of a PDF that does not compile: an export that was
-         // asked for and failed, so it is logged like any other.
-         const { operation, errorTarget, shown } = exportFailure(target, t)
-         reportError(operation, error, { documentKind: body.kind, documentTitle: meta.title, target: errorTarget, surface: 'export-dialog' }, {
-            shown,
-            retry: () => { void run(target, quarantine, known) },
-         })
-      } finally {
+      }
+      await write(target, document, quarantine)
+      onExported()
+   }
+
+   /** Runs one export, reported with a retry when it fails. */
+   async function run(target: TypstExportTarget, quarantine?: ReadonlyMap<NodeId, QuarantinedNode>, known?: TypstDocument): Promise<void> {
+      const runOnce = async (): Promise<void> => {
+         startBusy(target)
+         try {
+            await checkAndWrite(target, quarantine, known)
+         } catch (error) {
+            // The compiler's own diagnostics are the message of a PDF that does not compile: an export that was
+            // asked for and failed, so it is logged like any other.
+            const { operation, errorTarget, shown } = exportFailure(target, t)
+            reportError(operation, error, { documentKind: body.kind, documentTitle: meta.title, target: errorTarget, surface: 'export-dialog' }, {
+               shown,
+               retry: () => { void runOnce() },
+            })
+         }
          endBusy()
       }
+      await runOnce()
    }
 
    return {

@@ -233,6 +233,13 @@ export function useTypstTextInput({ store, field: shownField, inputRef, canvasRe
       requestAnimationFrame(() => noteTraceDeletion(`${detail} | ${inTask} | next frame ${caretOf(store.get())} input ${inputSelection()}`))
    }
 
+   function setPreedit(state: TextCaretState, preedit: string): void {
+      if ((state.preedit ?? '') === preedit) return
+      const next: TextCaretState = { ...state, preedit }
+      if (preedit === '') delete next.preedit
+      store.set(next)
+   }
+
    /** Puts the open composition's text (what the input holds beyond the mirror) into the caret store, for the chip. */
    function notePreedit(): void {
       const element = inputRef.current
@@ -240,13 +247,6 @@ export function useTypstTextInput({ store, field: shownField, inputRef, canvasRe
       if (state === null) return
       const text = editContext?.text ?? (element instanceof HTMLTextAreaElement ? element.value : mirrorRef.current)
       setPreedit(state, spliceBetween(mirrorRef.current, text)?.insert ?? '')
-   }
-
-   function setPreedit(state: TextCaretState, preedit: string): void {
-      if ((state.preedit ?? '') === preedit) return
-      const next: TextCaretState = { ...state, preedit }
-      if (preedit === '') delete next.preedit
-      store.set(next)
    }
 
    function originOf(timeStamp: number): number {

@@ -136,6 +136,7 @@ export function useTypstColumnDividers({ nodeId, document, drawnDocument, region
    // A drag outlived by its node (an undo, another selection) ends with nothing written.
    const isDragStale = drag !== null && (nodeId === null || drag.parts[0]?.nodeId !== nodeId)
    useEffect(() => {
+      // eslint-disable-next-line react-hooks/set-state-in-effect
       if (isDragStale) setDrag(null)
    }, [isDragStale])
 
@@ -176,7 +177,7 @@ export function useTypstColumnDividers({ nodeId, document, drawnDocument, region
       }
       function requestPreview(): void {
          const now = performance.now()
-         behindSince ??= now
+         if (behindSince === null) behindSince = now
          if (pauseTimer !== null) clearTimeout(pauseTimer)
          if (now - behindSince >= TRAIL_MS) flushPreview()
          else pauseTimer = setTimeout(flushPreview, POINTER_PAUSE_MS)

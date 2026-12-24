@@ -140,6 +140,10 @@ function partBounds(part: TableLinesPart): PageRect {
    return { x, y, width: part.columns[part.columns.length - 1] - x, height: (part.rows[part.rows.length - 1]?.bottom ?? y) - y }
 }
 
+function sameCell(first: PrintedCell | null, second: PrintedCell | null): boolean {
+   return first?.page === second?.page && first?.rowIndex === second?.rowIndex && first?.column === second?.column
+}
+
 // ########
 // # HOOK #
 // ########
@@ -320,7 +324,7 @@ export function useTypstTableLinesMode({ canvasRef, drawnDocument, regions, atom
       if (point === null) return
       if (tool === 'select') {
          const cell = cellAt(parts, page, point.x, point.y, false)
-         setHoverCell(current => (current?.page === cell?.page && current?.rowIndex === cell?.rowIndex && current?.column === cell?.column ? current : cell))
+         setHoverCell(current => (sameCell(current, cell) ? current : cell))
          return
       }
       const hit = edgeAt(parts, shape, page, point.x, point.y, EDGE_REACH_PX / point.pxPerPt)

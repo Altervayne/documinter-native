@@ -46,11 +46,10 @@ export function FrameStyleFields({ node }: { node: PlacedNode }) {
    const { t } = useLang()
    const editing = useTypstEditing()
    const stroke = node.frame?.stroke
-   const toNone = (patch: PlacedFramePatch, property: string) => ({ to: t.typstPlacedNoColor, onReset: () => setFrame(patch, property) })
-
    function setFrame(patch: PlacedFramePatch, property: string): void {
       editing.commit(typstPropertyUndoKind(node.id, `frame-${property}`), document => setPlacedFrame(document, node.id, patch))
    }
+   const toNone = (patch: PlacedFramePatch, property: string) => ({ to: t.typstPlacedNoColor, onReset: () => setFrame(patch, property) })
    const lengthField = (label: string, value: Length | undefined, onCommit: (value: EnteredLength | null) => void, onReset: () => void) => (
       <TypstInspectorField label={label} reset={value === undefined ? null : { to: t.typstPlacedNoColor, onReset }}>
          <LengthField

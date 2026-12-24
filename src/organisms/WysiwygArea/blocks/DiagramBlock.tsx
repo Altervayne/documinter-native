@@ -7,7 +7,7 @@
  */
 
 // -- React Imports --
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useEffectEvent, useRef, useState } from 'react'
 import type React from 'react'
 
 // -- Library Imports --
@@ -239,6 +239,7 @@ export function DiagramBlock({ block, patch, readOnly, initialAnchorRect }: Diag
       if (!editing.current) {
          const next = block.diagram ?? FALLBACK_SPEC
          workingRef.current = next
+         // eslint-disable-next-line react-hooks/set-state-in-effect
          setWorking(next)
       }
    }, [block.diagram])
@@ -725,83 +726,82 @@ export function DiagramBlock({ block, patch, readOnly, initialAnchorRect }: Diag
    // Keyboard while the editor is open: Space toggles pan-on-empty-drag, Delete/Backspace removes the
    // selection (nodes cascade their edges, else the selected edge), Escape clears, arrows nudge the
    // selection (Shift = larger step), Ctrl/Cmd+A selects all. A focused form field bails first.
+   function inFormField(event: KeyboardEvent): boolean {
+      const target = event.target as HTMLElement | null
+      return !!target?.closest('input, textarea, select, [contenteditable="true"]')
+   }
+   const onKeyDown = useEffectEvent((event: KeyboardEvent) => {
+      if (inFormField(event)) return
+
+      // Swallow Space so it never scrolls the page or types.
+      if (event.code === 'Space') {
+         event.preventDefault()
+         if (!spaceHeldRef.current) {
+            spaceHeldRef.current = true
+            setSpaceHeld(true)
+         }
+         return
+      }
+
+      if (event.key === 'Delete' || event.key === 'Backspace') {
+         const ids = selectedIdsRef.current
+         if (ids.size > 0) {
+            event.preventDefault()
+            let next = workingRef.current
+            for (const id of ids) next = removeNode(next, id)
+            clearNodeSelection()
+            setEditingLabel(null)
+            commit(next)
+            return
+         }
+         const edgeId = selectedEdgeIdRef.current
+         if (edgeId) {
+            event.preventDefault()
+            selectEdge(null)
+            commit(deleteEdge(workingRef.current, edgeId))
+         }
+         return
+      }
+
+      if (event.key === 'Escape') {
+         clearNodeSelection()
+         selectedEdgeIdRef.current = null
+         setSelectedEdgeId(null)
+         setEditingLabel(null)
+         return
+      }
+
+      if ((event.ctrlKey || event.metaKey) && (event.key === 'a' || event.key === 'A')) {
+         event.preventDefault()
+         selectNodes(new Set(workingRef.current.nodes.map(node => node.id)))
+         return
+      }
+
+      const direction = ARROW_NUDGE[event.key]
+      if (direction) {
+         const ids = selectedIdsRef.current
+         if (ids.size === 0) return
+         event.preventDefault()
+         const step = event.shiftKey ? NUDGE_LARGE_STEP : NUDGE_STEP
+         const nodes = translateNodes(workingRef.current.nodes, ids, direction.x * step, direction.y * step)
+         commit({ ...workingRef.current, nodes })
+      }
+   })
    useEffect(() => {
       if (!isEditing) return
-      function inFormField(event: KeyboardEvent): boolean {
-         const target = event.target as HTMLElement | null
-         return !!target?.closest('input, textarea, select, [contenteditable="true"]')
-      }
-      function onKeyDown(event: KeyboardEvent): void {
-         if (inFormField(event)) return
-
-         // Swallow Space so it never scrolls the page or types.
-         if (event.code === 'Space') {
-            event.preventDefault()
-            if (!spaceHeldRef.current) {
-               spaceHeldRef.current = true
-               setSpaceHeld(true)
-            }
-            return
-         }
-
-         if (event.key === 'Delete' || event.key === 'Backspace') {
-            const ids = selectedIdsRef.current
-            if (ids.size > 0) {
-               event.preventDefault()
-               let next = workingRef.current
-               for (const id of ids) next = removeNode(next, id)
-               clearNodeSelection()
-               setEditingLabel(null)
-               commit(next)
-               return
-            }
-            const edgeId = selectedEdgeIdRef.current
-            if (edgeId) {
-               event.preventDefault()
-               selectEdge(null)
-               commit(deleteEdge(workingRef.current, edgeId))
-            }
-            return
-         }
-
-         if (event.key === 'Escape') {
-            clearNodeSelection()
-            selectedEdgeIdRef.current = null
-            setSelectedEdgeId(null)
-            setEditingLabel(null)
-            return
-         }
-
-         if ((event.ctrlKey || event.metaKey) && (event.key === 'a' || event.key === 'A')) {
-            event.preventDefault()
-            selectNodes(new Set(workingRef.current.nodes.map(node => node.id)))
-            return
-         }
-
-         const direction = ARROW_NUDGE[event.key]
-         if (direction) {
-            const ids = selectedIdsRef.current
-            if (ids.size === 0) return
-            event.preventDefault()
-            const step = event.shiftKey ? NUDGE_LARGE_STEP : NUDGE_STEP
-            const nodes = translateNodes(workingRef.current.nodes, ids, direction.x * step, direction.y * step)
-            commit({ ...workingRef.current, nodes })
-         }
-      }
+      const handleKeyDown = (event: KeyboardEvent): void => onKeyDown(event)
       function onKeyUp(event: KeyboardEvent): void {
          if (event.code === 'Space') {
             spaceHeldRef.current = false
             setSpaceHeld(false)
          }
       }
-      document.addEventListener('keydown', onKeyDown)
+      document.addEventListener('keydown', handleKeyDown)
       document.addEventListener('keyup', onKeyUp)
       return () => {
-         document.removeEventListener('keydown', onKeyDown)
+         document.removeEventListener('keydown', handleKeyDown)
          document.removeEventListener('keyup', onKeyUp)
       }
-      // commit / selectNodes read refs, so only the isEditing gate matters here.
-      // eslint-disable-next-line react-hooks/exhaustive-deps
    }, [isEditing])
 
    // ============

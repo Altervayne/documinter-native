@@ -1,5 +1,5 @@
 // -- React Imports --
-import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react'
+import { useEffect, useEffectEvent, useLayoutEffect, useRef, useState, type ReactNode } from 'react'
 
 // -- Type Imports --
 import type { DocState, DocumentKind, Mode, PaneId, PaneNode, SaveStatus } from '../types'
@@ -163,8 +163,7 @@ function useHeaderGiveWay(resetKey: string) {
    // same-value setLevel bails without a re-render. Available width is the row-one slot (the flex-1 box between
    // the band's wordmark and its window controls), so neither is part of the budget. A bar with no width (not laid
    // out) keeps the full form.
-   // eslint-disable-next-line react-hooks/exhaustive-deps
-   useLayoutEffect(() => {
+   const measure = useEffectEvent(() => {
       const bar = barRef.current, left = leftRef.current, right = rightRef.current
       if (!bar || !left || !right) return
       const available = bar.clientWidth
@@ -178,6 +177,7 @@ function useHeaderGiveWay(resetKey: string) {
       widthsRef.current[level] = left.offsetWidth + right.offsetWidth + MIN_DRAG_SPACE_PX
       setLevel(nextGiveWayLevel(level, available, widthsRef.current))
    })
+   useLayoutEffect(() => { measure() })
 
    return { level, barRef, leftRef, rightRef }
 }

@@ -239,14 +239,18 @@ export function TypstPageImage({ page, pageIndex, renderedWidthPx, displayWidthP
             },
          }
          loads.inFlight.set(url, entry)
-         try {
-            await (png?.decoded ?? image.decode())
-         } catch (error) {
-            if (!isCancelled) reportError('typst.page-image', error)
-            return
-         } finally {
+         const decode = (): Promise<void> => png?.decoded ?? image.decode()
+         const endLoad = (): void => {
             if (loads.inFlight.get(url) === entry) loads.inFlight.delete(url)
          }
+         try {
+            await decode()
+         } catch (error) {
+            if (!isCancelled) reportError('typst.page-image', error)
+            endLoad()
+            return
+         }
+         endLoad()
          if (isCancelled) return
          if (isHeld() && !(await waitForComposition(() => png?.release()))) return
          land(image, png?.generation ?? null, png !== null)

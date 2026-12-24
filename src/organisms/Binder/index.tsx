@@ -231,10 +231,11 @@ export function Binder({ openDocumentIds, activeDocumentId, initialFolder, refre
    // Collect the folder + its whole subtree into a `.tin` bundle and download it. Carries no templates
    // (those are app-wide, not folder-scoped); the file is named from the folder.
    const handleExportFolderTin = useCallback(async (folder: BinderFolderRecord): Promise<void> => {
+      const folderName = folder.name || t.binderNewFolder
       const attempt = async (): Promise<void> => {
          try {
             const tin = await backend.collectFolderSubtreeForTin(folder.id)
-            await downloadTin(tin, tinDownloadName(folder.name || t.binderNewFolder, tin.exportedAt))
+            await downloadTin(tin, tinDownloadName(folderName, tin.exportedAt))
             showToast(t.tinFolderExported, { type: 'success' })
          } catch (error) {
             reportError('tin.export.folder', error, { target: 'tin' }, {

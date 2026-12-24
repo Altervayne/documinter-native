@@ -65,8 +65,9 @@ export function TypstGridInspector({ grid, operations }: { grid: GridNode; opera
       editing.commit(TYPST_STRUCTURE_UNDO_KIND, document => {
          let issued = 0
          return setGridColumns(document, gridId, next, () => {
-            while (ids.length <= issued) ids.push(crypto.randomUUID())
-            return ids[issued++]
+            if (issued === ids.length) ids.push(crypto.randomUUID())
+            issued += 1
+            return ids[issued - 1]
          })
       }, { coalesce: false })
    }

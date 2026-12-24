@@ -133,7 +133,8 @@ export function useBlockClipboard(host: BlockClipboardHost, transport: Clipboard
          let issued = 0
          return () => {
             if (issued === ids.length) ids.push(crypto.randomUUID())
-            return ids[issued++]
+            issued += 1
+            return ids[issued - 1]
          }
       }
       const result = pasteBlocks(sections, read.payload, place, idsFrom())

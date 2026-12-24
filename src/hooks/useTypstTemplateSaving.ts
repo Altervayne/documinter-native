@@ -3,7 +3,7 @@ import { useCallback, useState } from 'react'
 
 // -- Type Imports --
 import type { T } from '../lib/i18n'
-import type { TypstTemplateSource } from '../lib/typst/templateLibrary/typstTemplate'
+import type { TypstTemplate, TypstTemplateSource } from '../lib/typst/templateLibrary/typstTemplate'
 import type { SaveTypstTemplateChoice } from '../organisms/SaveTypstTemplateDialog'
 
 // -- Lib Imports --
@@ -18,6 +18,20 @@ import { useBinderBackend } from '../contexts/BinderBackendContext'
 export interface TypstTemplateSaveRequest {
    source: TypstTemplateSource
    title:  string
+}
+
+function templateOf(source: TypstTemplateSource, choice: SaveTypstTemplateChoice, thumbnail: Awaited<SaveTypstTemplateChoice['thumbnail']>): TypstTemplate {
+   const now = Date.now()
+   return captureTypstTemplate({
+      name:       choice.name,
+      source,
+      startsWith: choice.startsWith,
+      thumbnail,
+      id:         choice.replaces?.id ?? crypto.randomUUID(),
+      createdAt:  choice.replaces?.createdAt ?? now,
+      now,
+      newId:      () => crypto.randomUUID(),
+   })
 }
 
 /**
@@ -37,22 +51,11 @@ export function useTypstTemplateSaving(t: T, onSaved: () => void) {
       const current = request
       setRequest(null)
       if (current === null) return
+      const saved = choice.replaces !== null ? t.typstTemplateReplaced : t.templateSaved
       try {
-         const thumbnail = await choice.thumbnail
-         const now = Date.now()
-         const template = captureTypstTemplate({
-            name:       choice.name,
-            source:     current.source,
-            startsWith: choice.startsWith,
-            thumbnail,
-            id:         choice.replaces?.id ?? crypto.randomUUID(),
-            createdAt:  choice.replaces?.createdAt ?? now,
-            now,
-            newId:      () => crypto.randomUUID(),
-         })
-         await backend.saveTemplate(template)
+         await backend.saveTemplate(templateOf(current.source, choice, await choice.thumbnail))
          onSaved()
-         showToast(choice.replaces !== null ? t.typstTemplateReplaced : t.templateSaved, { type: 'success' })
+         showToast(saved, { type: 'success' })
       } catch (error) {
          reportError('template.save-typst', error, { target: 'template', documentKind: 'typst' }, {
             shown: fillShown(t.templateSaveFailed, { name: choice.name }),

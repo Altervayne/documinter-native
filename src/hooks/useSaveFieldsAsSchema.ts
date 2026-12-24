@@ -34,13 +34,14 @@ export function useSaveFieldsAsSchema({ session, documentId, activeTabKey, openS
    /** How many other followers take an older version than the one saved. */
    async function behindCount(schema: SchemaRecord): Promise<number> {
       const isBehind = (follower: SchemaFollower): boolean => follower.id !== documentId && follower.revision !== schema.revision
+      let followers: ReturnType<typeof followersBySchema>
       try {
-         const followers = followersBySchema(await backend.listDocuments(), await backend.listTemplates())
-         return [...followers].flatMap(([id, list]) => (id === schema.id ? list.filter(isBehind) : [])).length
+         followers = followersBySchema(await backend.listDocuments(), await backend.listTemplates())
       } catch (error) {
          reportError('schema.list', error, { target: 'schema' }, { kind: 'degraded' })
          return 0
       }
+      return [...followers].flatMap(([id, list]) => (id === schema.id ? list.filter(isBehind) : [])).length
    }
 
    async function announce(schema: SchemaRecord, isNew: boolean): Promise<void> {
@@ -54,19 +55,25 @@ export function useSaveFieldsAsSchema({ session, documentId, activeTabKey, openS
       showToast(message, { type: 'success', action: { label: t.schemaOpen, onClick: () => openSchema(schema.id, schema.name) } })
    }
 
+   /** The write's result, or null when the editor still holds a draft of the same schema it could not save. */
+   async function flushAndWrite(request: SchemaFromDocument): Promise<SchemaFromDocumentResult | null> {
+      // A draft still in the editor reaches its file before the case is read from it.
+      const open = session.getOpen()?.record
+      const isFlushed = await session.flush()
+      if (!isFlushed && open !== undefined && (open.id === request.shown.target?.id || isSameSchemaName(open.name, request.name))) return null
+      return writeSchemaFromDocument(backend, request)
+   }
+
    return async request => {
       const tabKey = activeTabKey()
-      let result: SchemaFromDocumentResult
+      let result: SchemaFromDocumentResult | null
       try {
-         // A draft still in the editor reaches its file before the case is read from it.
-         const open = session.getOpen()?.record
-         const isFlushed = await session.flush()
-         if (!isFlushed && open !== undefined && (open.id === request.shown.target?.id || isSameSchemaName(open.name, request.name))) return 'failed'
-         result = await writeSchemaFromDocument(backend, request)
+         result = await flushAndWrite(request)
       } catch (error) {
          reportError('schema.save', error, { target: 'schema' }, { shown: fillShown(t.schemaFromFailed, { name: request.name.trim() }) })
          return 'failed'
       }
+      if (result === null) return 'failed'
       if (result.status !== 'saved') return result.status
       const { schema } = result
       await session.refresh()
