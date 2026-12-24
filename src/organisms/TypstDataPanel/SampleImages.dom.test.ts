@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 
-import { afterEach, beforeEach, describe, expect, it } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { act, createElement, useState } from 'react'
 import { createRoot, type Root } from 'react-dom/client'
 
@@ -133,7 +133,16 @@ async function importFiles(...files: File[]): Promise<void> {
    const input = fileInput()
    Object.defineProperty(input, 'files', { value: files, configurable: true })
    await act(async () => { input.dispatchEvent(new Event('change', { bubbles: true })) })
-   await settled()
+   await imported()
+}
+
+/** Waits for the message that ends an import. Its reads and decodes take as long as the machine is busy, and one left
+ *  running would commit into the next test. */
+async function imported(): Promise<void> {
+   await vi.waitFor(async () => {
+      await settled()
+      expect(toasts()).not.toBe('')
+   }, { timeout: 4000 })
 }
 
 /** Lets the file reads and decodes finish (the reader answers on a later task than a microtask). */
@@ -242,7 +251,7 @@ describe('Import...', () => {
       await settled()
       expect(commits).toHaveLength(0)
       drop(pngFile('Dropped.png'))
-      await settled()
+      await imported()
       // A photo scaled down is stored re-encoded, so its path takes the stored type's extension.
       expect(scene.document.press!.images!.at(-1)!.path).toBe('samples/dropped.jpg')
       expect(toasts()).toContain('1 image added')
