@@ -77,6 +77,11 @@ export type OperationLabelKey =
    | 'opImportTemplate'
    | 'opExportTemplate'
    | 'opTemplateThumbnail'
+   | 'opReadSchemas'
+   | 'opSaveSchema'
+   | 'opRenameSchema'
+   | 'opDuplicateSchema'
+   | 'opDeleteSchema'
    | 'opOpenTin'
    | 'opMergeTin'
    | 'opReplaceWithTin'
@@ -156,7 +161,7 @@ export function logHeadline(entry: ErrorEntry, names?: OperationNames): string {
 // # AREA             #
 // ####################
 
-const BINDER_PREFIXES = ['binder.', 'document.', 'session.', 'template.', 'tin.', 'launch.', 'import.', 'recovery.']
+const BINDER_PREFIXES = ['binder.', 'document.', 'session.', 'template.', 'schema.', 'tin.', 'launch.', 'import.', 'recovery.']
 const PAGE_PREFIXES = ['typst.', 'pagination.']
 
 export function errorArea(entry: ErrorEntry): ErrorArea | null {
@@ -234,6 +239,11 @@ const OPERATION_LABELS: Record<ErrorOperation, OperationLabelKey> = {
    'template.import':             'opImportTemplate',
    'template.export':             'opExportTemplate',
    'template.thumbnail':          'opTemplateThumbnail',
+   'schema.list':                 'opReadSchemas',
+   'schema.save':                 'opSaveSchema',
+   'schema.rename':               'opRenameSchema',
+   'schema.duplicate':            'opDuplicateSchema',
+   'schema.delete':               'opDeleteSchema',
    'tin.open':                    'opOpenTin',
    'tin.import.merge':            'opMergeTin',
    'tin.import.replace':          'opReplaceWithTin',

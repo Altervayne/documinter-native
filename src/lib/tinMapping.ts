@@ -24,6 +24,7 @@ export interface TinImportSummary {
    templates: number
    folders:   number
    documents: number
+   schemas:   number
 }
 
 /** Mints ids for the merge remap. Injected in tests as a sequential counter; defaults to UUIDs. */

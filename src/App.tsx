@@ -1346,12 +1346,13 @@ export default function App() {
    // one of the records the wipe just removed, so re-seeding to root avoids a stale breadcrumb.
    const [binderRemountKey, setBinderRemountKey] = useState(0)
 
-   // Compose the "N templates, N folders, N documents" fragment shared by the mode dialog's summary
+   // Compose the "N templates, N folders, N documents, N schemas" fragment shared by the mode dialog's summary
    // and the post-import toast, filling the translated pattern's placeholders.
    const formatTinCounts = useCallback((counts: TinImportSummary) => t.tinImportModeCounts
       .replace('{templates}', String(counts.templates))
       .replace('{folders}',   String(counts.folders))
-      .replace('{documents}', String(counts.documents)), [t])
+      .replace('{documents}', String(counts.documents))
+      .replace('{schemas}',   String(counts.schemas)), [t])
 
    // File -> Save binder as Tin...: collect the whole binder and download it, stamped with today.
    const handleSaveBinderTin = useCallback((): Promise<void> => {
@@ -2731,6 +2732,7 @@ export default function App() {
                   templates={tinModeRequest.tin.templates.length}
                   folders={tinModeRequest.tin.folders.length}
                   documents={tinModeRequest.tin.documents.length}
+                  schemas={tinModeRequest.tin.schemas?.length ?? 0}
                   onMerge={handleTinMerge}
                   onReplace={handleTinReplaceStep}
                   onCancel={() => setTinModeRequest(null)}

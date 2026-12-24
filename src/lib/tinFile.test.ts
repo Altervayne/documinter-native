@@ -1,6 +1,6 @@
 import { describe, it, expect } from 'vitest'
 import {
-   TIN_SCHEMA_VERSION, TIN_SCHEMA_VERSION_TYPST,
+   TIN_SCHEMA_VERSION, TIN_SCHEMA_VERSION_SCHEMAS, TIN_SCHEMA_VERSION_TYPST,
    serializeTin, parseTin, gzipString, gunzipToString, tinSchemaVersionFor,
    type TinFile,
 } from './tinFile'
@@ -9,6 +9,7 @@ import { freshTemplateCopy, isTypstTemplate } from './libraryTemplate'
 import { captureTypstTemplate } from './typst/templateLibrary/typstTemplate'
 import { buildPressFixture, PNG_DATA_URL, sequentialIds } from './typst/model/fixtures'
 import type { Section } from '../types'
+import { newSchemaRecord } from './schemaRecord'
 import { buildTypstFixture } from './typst/model/fixtures'
 import { serializeTypstDocument } from './typst/model/serialize'
 
@@ -65,7 +66,7 @@ describe('serializeTin / parseTin', () => {
    })
 
    it('rejects a schemaVersion above what this build knows', () => {
-      expect(parseTin(serializeTin(makeTin({ schemaVersion: TIN_SCHEMA_VERSION_TYPST + 1 })))).toBeNull()
+      expect(parseTin(serializeTin(makeTin({ schemaVersion: TIN_SCHEMA_VERSION_SCHEMAS + 1 })))).toBeNull()
    })
 
    it('rejects a non-finite schemaVersion', () => {
@@ -129,6 +130,13 @@ describe('serializeTin / parseTin', () => {
       const broken = { name: 'Broken', kind: 'typst', startsWith: 'pageTemplate', typst: { version: 99 }, docTheme: 'light', docAccent: '#2dcea8' }
       const text = JSON.stringify({ ...makeTin({ schemaVersion: TIN_SCHEMA_VERSION_TYPST }), templates: [broken] })
       expect(parseTin(text)?.templates).toEqual([])
+   })
+
+   it('leaves out a schema this build cannot read and the second of two with one id, and refuses a list that is none', () => {
+      const schema = newSchemaRecord('one', 'One', '2026-08-11T00:00:00.000Z')
+      const withSchemas = (schemas: unknown): string => JSON.stringify({ ...makeTin({ schemaVersion: TIN_SCHEMA_VERSION_SCHEMAS }), schemas })
+      expect(parseTin(withSchemas([schema, { ...schema, name: 'Two' }, { id: 'broken' }]))?.schemas).toEqual([schema])
+      expect(parseTin(withSchemas({}))).toBeNull()
    })
 
    it('rejects a manifest whose collections are not arrays', () => {

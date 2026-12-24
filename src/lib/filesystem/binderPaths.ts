@@ -16,8 +16,11 @@ import { ROOT_FOLDER_ID } from '../binderConstants'
 export const DOCUMINTER_DIR = '.documinter'
 /** Template source folder (`*.mintplate`), also dot-prefixed and excluded from the tree. */
 export const TEMPLATES_DIR = '.templates'
+/** Schema source folder (`*.mintschema`), created by the first schema saved. */
+export const SCHEMAS_DIR = '.schemas'
 export const MINT_EXTENSION = '.mint'
 export const MINTPLATE_EXTENSION = '.mintplate'
+export const MINTSCHEMA_EXTENSION = '.mintschema'
 export const INDEX_FILE = 'index.sqlite'
 /** Stored page-one images, `<documentId>.png` each, inside the cache folder (Binder-relative). */
 export const PREVIEWS_DIR = '.documinter/previews'
@@ -145,14 +148,23 @@ export function nextAvailableTitle(desiredTitle: string, takenStems: ReadonlySet
 /** The `.mintplate` file name for a template. Templates keep the slug scheme (slug + `-2` on collision),
  *  not the document title-projection: they are few and named by id, outside the title-uniqueness policy. */
 export function mintplateFileName(name: string, taken: ReadonlySet<string>): string {
+   return slugFileName(name, MINTPLATE_EXTENSION, taken)
+}
+
+/** The `.mintschema` file name for a schema, on the templates' slug scheme. */
+export function mintschemaFileName(name: string, taken: ReadonlySet<string>): string {
+   return slugFileName(name, MINTSCHEMA_EXTENSION, taken)
+}
+
+function slugFileName(name: string, extension: string, taken: ReadonlySet<string>): string {
    const stem = name.trim() === '' ? slugify(UNTITLED_FILE_STEM) : slugify(name)
    const takenLower = new Set<string>()
    for (const existing of taken) takenLower.add(existing.toLowerCase())
-   const base = stem + MINTPLATE_EXTENSION
+   const base = stem + extension
    if (!takenLower.has(base.toLowerCase())) return base
    let suffix = 2
    for (;;) {
-      const candidate = `${stem}-${suffix}${MINTPLATE_EXTENSION}`
+      const candidate = `${stem}-${suffix}${extension}`
       if (!takenLower.has(candidate.toLowerCase())) return candidate
       suffix += 1
    }

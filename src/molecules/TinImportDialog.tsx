@@ -10,6 +10,7 @@ interface TinImportDialogProps {
    templates:  number
    folders:    number
    documents:  number
+   schemas:    number
    onMerge:    () => void
    onReplace:  () => void
    onCancel:   () => void
@@ -20,7 +21,7 @@ interface TinImportDialogProps {
  * restore). Replace is destructive, so it hands off to a second confirmation rather than acting
  * here. Backdrop click and Escape cancel.
  */
-export function TinImportDialog({ templates, folders, documents, onMerge, onReplace, onCancel }: TinImportDialogProps) {
+export function TinImportDialog({ templates, folders, documents, schemas, onMerge, onReplace, onCancel }: TinImportDialogProps) {
    const { t } = useLang()
 
    useEffect(() => {
@@ -35,6 +36,7 @@ export function TinImportDialog({ templates, folders, documents, onMerge, onRepl
       .replace('{templates}', String(templates))
       .replace('{folders}',   String(folders))
       .replace('{documents}', String(documents))
+      .replace('{schemas}',   String(schemas))
 
    return (
       <ModalFrame

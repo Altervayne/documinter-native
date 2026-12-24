@@ -76,6 +76,13 @@ const OPERATION_DESCRIPTIONS = {
    'template.export':               'Exporting a template',
    'template.thumbnail':            'Drawing a template thumbnail',
 
+   // ==== Schemas ====
+   'schema.list':                   'Reading the schemas',
+   'schema.save':                   'Saving a schema',
+   'schema.rename':                 'Renaming a schema',
+   'schema.duplicate':              'Duplicating a schema',
+   'schema.delete':                 'Deleting a schema',
+
    // ==== Tins ====
    'tin.open':                      'Opening a Tin',
    'tin.import.merge':              'Merging a Tin into the Binder',

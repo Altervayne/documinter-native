@@ -216,6 +216,6 @@ describe('Tin with a Typst document', () => {
    })
 
    it('refuses a Tin from a newer build', () => {
-      expect(parseTin(JSON.stringify({ documinterTin: true, schemaVersion: 3, exportedAt: '', templates: [], folders: [], documents: [] }))).toBeNull()
+      expect(parseTin(JSON.stringify({ documinterTin: true, schemaVersion: 4, exportedAt: '', templates: [], folders: [], documents: [] }))).toBeNull()
    })
 })

@@ -10,11 +10,14 @@ import { normalizePresentation, type DocPresentationExtras } from './presentatio
 import { normalizeFormat, type DocFormat } from './format'
 import { cloneBlock } from './document'
 import { typstHeadingTitles, typstSearchText } from './typst/model/text'
+import { canonicalPath, walkFields } from './typst/model/dataPath'
+import { pathUsages } from './typst/model/pressCascade'
 import { isPressDocument } from './typst/press/isPressDocument'
 import type {
    DocMeta, DocState, Section, DocumentChrome, DocumentContent,
-   BinderDocumentRecord, PreviewSection,
+   BinderDocumentRecord, DocumentSchemaFacts, PreviewSection,
 } from '../types'
+import type { DataPath, TypstDocument } from './typst/model/types'
 
 export const RECORD_SCHEMA_VERSION = 4   // v4: field zones (position) + color on freeform meta
 
@@ -43,7 +46,7 @@ export interface DocPresentation {
 // ####################
 
 /** The caller-supplied identity + placement + presentation fields. Everything derived (sectionTitles,
- *  contentText, previewSections, press, schemaVersion) comes from `content`, so save and duplicate can never
+ *  contentText, previewSections, press, schema, schemaVersion) comes from `content`, so save and duplicate can never
  *  drift there. `meta` is taken verbatim; the caller chooses live-state vs migrated. */
 export interface DocumentRecordParams {
    id:           string
@@ -58,17 +61,37 @@ export interface DocumentRecordParams {
    sortOrder:    number
 }
 
+/** The schema a document follows, with the places that print each of its fields. A condition reads a field and prints
+ *  nothing, so it is no place. */
+function schemaFactsOf(typst: TypstDocument): DocumentSchemaFacts | undefined {
+   const press = typst.press
+   if (press?.schema === undefined) return undefined
+   const idByPath = new Map<DataPath, string>()
+   walkFields(press.fields, (field, path) => {
+      if (field.schemaFieldId !== undefined) idByPath.set(path, field.schemaFieldId)
+   })
+   const uses: Record<string, number> = {}
+   for (const usage of pathUsages(typst, () => true)) {
+      if (usage.kind === 'visibility' || usage.kind === 'style') continue
+      const id = idByPath.get(canonicalPath(press.fields, usage.path))
+      if (id !== undefined) uses[id] = (uses[id] ?? 0) + 1
+   }
+   return { id: press.schema.id, revision: press.schema.revision, version: press.schema.version, uses }
+}
+
 /** The derived card fields: a Documint document reads its sections, a Typst document its level-1
  *  headings and every text leaf (its card draws the stored page, so it keeps no mini preview).
  *  `press` is the one list fact a card shows beyond the kind: a Documint document is never Press, a Typst document
  *  is when it is filled from data. */
-function derivedRecordFields(content: DocumentContent): { sectionTitles: string[]; contentText: string; previewSections: PreviewSection[]; press: boolean } {
+function derivedRecordFields(content: DocumentContent): { sectionTitles: string[]; contentText: string; previewSections: PreviewSection[]; press: boolean; schema?: DocumentSchemaFacts } {
    if (content.kind === 'typst') {
+      const schema = schemaFactsOf(content.typst)
       return {
          sectionTitles:   typstHeadingTitles(content.typst),
          contentText:     typstSearchText(content.typst),
          previewSections: [],
          press:           isPressDocument(content.typst),
+         ...(schema === undefined ? {} : { schema }),
       }
    }
    return {

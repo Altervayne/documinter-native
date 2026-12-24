@@ -1,6 +1,6 @@
 /*
  * The `.tin` format: a gzip-compressed UTF-8 JSON manifest capturing a full binder (or one folder
- * subtree) as one portable file: user templates, every folder (flat, tree rebuilt from parentId), and
+ * subtree) as one portable file: user templates, schemas, every folder (flat, tree rebuilt from parentId), and
  * every self-contained document (images are already inline base64, so no side asset bundle). This is
  * the PURE format layer (manifest shape, marker + version envelope, gzip helpers); the collect / import
  * glue lives in binderBackup.ts.
@@ -9,6 +9,8 @@
 // -- Lib Imports --
 import { slugify } from './text'
 import { saveBinaryFile } from './platform/fileTransfer'
+import { readStoredSchema } from './filesystem/schemaFile'
+import { followedSchema } from './tinSchemas'
 
 // -- Model Imports --
 import { parseTypstDocument } from './typst/model/parse'
@@ -17,6 +19,7 @@ import { readTypstTemplateBody } from './typst/templateLibrary/typstTemplate'
 // -- Type Imports --
 import type { DocMeta, DocumentChrome } from '../types'
 import type { ImportedTemplate } from './libraryTemplate'
+import type { SchemaRecord } from './schemaRecord'
 
 // #########
 // # TYPES #
@@ -26,14 +29,18 @@ import type { ImportedTemplate } from './libraryTemplate'
 export const TIN_SCHEMA_VERSION = 1
 
 /** The version of a Tin holding at least one Typst document or Typst template. A build that knows only version 1
- *  refuses such a Tin instead of importing what it cannot read; a Documint-only Tin keeps version 1, unchanged.
- *  A file whose schemaVersion is higher than this is refused rather than mis-parsed. */
+ *  refuses such a Tin instead of importing what it cannot read; a Documint-only Tin keeps version 1, unchanged. */
 export const TIN_SCHEMA_VERSION_TYPST = 2
+
+/** The version of a Tin holding a schema, or a document or template that follows one: a build that knows only version 2
+ *  would leave such a document out without a word. Any other Tin keeps the version it had.
+ *  A file whose schemaVersion is higher than this is refused rather than mis-parsed. */
+export const TIN_SCHEMA_VERSION_SCHEMAS = 3
 
 /** A user template inside a Tin: its display name plus the Documint chrome, or `kind: 'typst'` and the Typst
  *  template body. No id / timestamps, those are per-install and re-minted on import (like the single-template
  *  `.template` file). */
-export type TinTemplate = ImportedTemplate
+export type TinTemplate = ImportedTemplate & { skippedRevision?: string }
 
 /** A folder inside a Tin: the BinderFolderRecord fields, flat. The tree is rebuilt from parentId
  *  on import ('0' = the root sentinel, which is never itself a record). */
@@ -49,7 +56,7 @@ export interface TinFolder {
 /** A document inside a Tin: its binder placement (folderId / sortOrder / timestamps) plus the full
  *  self-contained body, by kind. Every image is already inside the body (inline base64 in Documint
  *  `sections` / `presentation`, the asset table of a Typst payload), so a document needs no separate asset
- *  payload. */
+ *  payload. `skippedRevision` is the version of its schema it is not to be told about again, on a template too. */
 export type TinDocument = DocumentChrome & {
    id:        string
    meta:      DocMeta
@@ -59,10 +66,12 @@ export type TinDocument = DocumentChrome & {
    updatedAt: string
    docTheme:  'light' | 'dark'
    docAccent: string
+   skippedRevision?: string
 }
 
 /** The whole manifest, before gzip. `templates` is empty for a folder-subtree export (a subtree
- *  Tin carries structure + documents, never the app-wide templates). */
+ *  Tin carries structure + documents, never the app-wide templates). `schemas` is absent when there are none: a
+ *  subtree Tin holds those its documents follow. */
 export interface TinFile {
    documinterTin: true
    schemaVersion: number
@@ -70,6 +79,7 @@ export interface TinFile {
    templates:     TinTemplate[]
    folders:       TinFolder[]
    documents:     TinDocument[]
+   schemas?:      SchemaRecord[]
 }
 
 // #####################
@@ -82,8 +92,9 @@ export function serializeTin(tin: TinFile): string {
    return JSON.stringify(tin)
 }
 
-/** The schemaVersion a Tin holding these documents and templates is written with. */
-export function tinSchemaVersionFor(documents: readonly TinDocument[], templates: readonly TinTemplate[] = []): number {
+/** The schemaVersion a Tin holding these documents, templates and schemas is written with. */
+export function tinSchemaVersionFor(documents: readonly TinDocument[], templates: readonly TinTemplate[] = [], schemas: readonly SchemaRecord[] = []): number {
+   if (schemas.length > 0 || [...documents, ...templates].some(item => followedSchema(item) !== null)) return TIN_SCHEMA_VERSION_SCHEMAS
    const holdsTypst = documents.some(document => document.kind === 'typst') || templates.some(template => 'kind' in template)
    return holdsTypst ? TIN_SCHEMA_VERSION_TYPST : TIN_SCHEMA_VERSION
 }
@@ -100,22 +111,37 @@ function readTinDocument(raw: Record<string, unknown>): TinDocument | null {
    if ('sections' in raw) return null
    const parsed = parseTypstDocument(raw.typst)
    if (parsed.status !== 'ok') return null
-   return { ...(raw as TinDocument), kind: 'typst', typst: parsed.document } as TinDocument
+   const { skippedRevision: _skipped, ...rest } = raw
+   return { ...(rest as TinDocument), kind: 'typst', typst: parsed.document, ...readSkippedRevision(raw) } as TinDocument
+}
+
+function readSkippedRevision(raw: Record<string, unknown>): { skippedRevision?: string } {
+   return typeof raw.skippedRevision === 'string' && raw.skippedRevision !== '' ? { skippedRevision: raw.skippedRevision } : {}
 }
 
 /** One manifest template: a Documint one as it is (the import re-captures it), a Typst one read strictly. Null
  *  for a Typst template this build cannot open, which the import leaves out. */
 function readTinTemplate(raw: Record<string, unknown>): TinTemplate | null {
-   if (raw.kind === undefined) return raw as TinTemplate
+   if (raw.kind === undefined) return raw as unknown as TinTemplate
    const body = readTypstTemplateBody(raw)
    if (body === null) return null
-   return { name: typeof raw.name === 'string' ? raw.name : '', kind: 'typst', ...body }
+   return { name: typeof raw.name === 'string' ? raw.name : '', kind: 'typst', ...body, ...readSkippedRevision(raw) }
+}
+
+/** The manifest's schemas, one per id. One this build cannot read is left out, like such a document. */
+function readTinSchemas(raw: readonly unknown[]): SchemaRecord[] {
+   const byId = new Map<string, SchemaRecord>()
+   for (const entry of raw) {
+      const read = readStoredSchema(entry)
+      if (read.status === 'ok' && !byId.has(read.schema.id)) byId.set(read.schema.id, read.schema)
+   }
+   return [...byId.values()]
 }
 
 /**
  * Parse a manifest string, or null if it is not a valid Tin (never throws). Rejects non-JSON, a missing
  * `documinterTin` marker, a schemaVersion above what this build knows, and a non-array templates /
- * folders / documents. A document or a Typst template this build cannot open is left out; per-record healing of
+ * folders / documents / schemas. A document or a Typst template this build cannot open is left out; per-record healing of
  * the rest happens later on import.
  */
 export function parseTin(text: string): TinFile | null {
@@ -123,8 +149,9 @@ export function parseTin(text: string): TinFile | null {
       const raw = JSON.parse(text) as Partial<TinFile>
       if (raw.documinterTin !== true) return null
       if (typeof raw.schemaVersion !== 'number' || !Number.isFinite(raw.schemaVersion)) return null
-      if (raw.schemaVersion > TIN_SCHEMA_VERSION_TYPST) return null
+      if (raw.schemaVersion > TIN_SCHEMA_VERSION_SCHEMAS) return null
       if (!Array.isArray(raw.templates) || !Array.isArray(raw.folders) || !Array.isArray(raw.documents)) return null
+      if (raw.schemas !== undefined && !Array.isArray(raw.schemas)) return null
       const documents = (raw.documents as unknown[])
          .filter((document): document is Record<string, unknown> => document !== null && typeof document === 'object')
          .map(readTinDocument)
@@ -133,7 +160,8 @@ export function parseTin(text: string): TinFile | null {
          .filter((template): template is Record<string, unknown> => template !== null && typeof template === 'object')
          .map(readTinTemplate)
          .filter((template): template is TinTemplate => template !== null)
-      return { ...(raw as TinFile), templates, documents }
+      const manifest = { ...(raw as TinFile), templates, documents }
+      return raw.schemas === undefined ? manifest : { ...manifest, schemas: readTinSchemas(raw.schemas) }
    } catch {
       // Text that is not a Tin reads as none; the caller says so.
       return null

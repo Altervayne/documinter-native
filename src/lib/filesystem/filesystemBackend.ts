@@ -24,12 +24,13 @@ import { DocumentIndex } from './documentIndex'
 import { serializeMint, parseMint, buildMintFile, mintBodyFromState, type ParsedMint, type MintFile } from './mintFile'
 import { serializeTemplateFile, parseTemplateFile } from './templateFile'
 import { planTinMerge } from './tinMergePlan'
+import { createSchemaStore, schemaFilesFor } from './schemaStore'
 import {
    reconcileDocuments, nextSortOrder,
    type ExistingDocumentRow, type ScannedDocument,
 } from './indexReconcile'
 import {
-   DOCUMINTER_DIR, TEMPLATES_DIR, INDEX_FILE, PREVIEWS_DIR, PREVIEW_EXTENSION, MINT_EXTENSION, MINTPLATE_EXTENSION,
+   DOCUMINTER_DIR, TEMPLATES_DIR, SCHEMAS_DIR, INDEX_FILE, PREVIEWS_DIR, PREVIEW_EXTENSION, MINT_EXTENSION, MINTPLATE_EXTENSION,
    isSystemFolderName, folderIdForRelativePath, relativeDirForFolderId,
    parentFolderId, folderName, joinRelative, relativePathForDocument,
    sanitizeForFilename, mintFileName, nextAvailableTitle, mintplateFileName,
@@ -42,6 +43,7 @@ import { matchesCriteria, documentComparator } from '../binderSearch'
 import { freshTemplateCopy, isTypstTemplate } from '../libraryTemplate'
 import { remapTinForMerge, toTinFolder, toTinDocument, toTinTemplate } from '../tinMapping'
 import { tinSchemaVersionFor } from '../tinFile'
+import { followedSchema, importedSkips, linkedToSchemaHere, toTinSchema, withSkippedRevision } from '../tinSchemas'
 import { ROOT_FOLDER_ID } from '../binderConstants'
 import { reportError } from '../errors'
 
@@ -51,7 +53,8 @@ import type { DocPresentation, LoadedDocument } from '../documentRecord'
 import type { DocumentListFilter } from '../binderSearch'
 import type { LibraryTemplate } from '../libraryTemplate'
 import type { TinImportSummary } from '../tinMapping'
-import type { TinFile, TinDocument } from '../tinFile'
+import type { TinFile, TinDocument, TinTemplate } from '../tinFile'
+import type { SchemaRecord } from '../schemaRecord'
 
 /**
  * A rename was rejected because the new title's sanitized stem is already taken by a SIBLING document in
@@ -65,13 +68,13 @@ export class NameTakenError extends Error {
    }
 }
 
-/** A Tin export stopped because some documents could not be read: writing the others would make a backup
+/** A Tin export stopped because some documents or schemas could not be read: writing the others would make a backup
  *  that looks whole and is not. `unreadable` names each file, Binder-relative. */
 export class TinIncompleteError extends Error {
    readonly unreadable: readonly string[]
 
    constructor(unreadable: readonly string[], causes: readonly unknown[]) {
-      super(`Could not read ${unreadable.length} document${unreadable.length === 1 ? '' : 's'} for the Tin: ${unreadable.join(', ')}`, { cause: causes[0] })
+      super(`Could not read ${unreadable.length} file${unreadable.length === 1 ? '' : 's'} for the Tin: ${unreadable.join(', ')}`, { cause: causes[0] })
       this.name = 'TinIncompleteError'
       this.unreadable = unreadable
    }
@@ -110,10 +113,11 @@ export async function createFilesystemBackend(binderRoot: string): Promise<Binde
    if (!(await exists(rootPosix))) throw new Error(`Binder folder not found: ${binderRoot}`)
 
    await mkdir(absolutePath(DOCUMINTER_DIR), { recursive: true })
-   // Hide the system folders on Windows. The cache folder always exists; the templates folder is hidden too
-   // whenever it is present, which also retroactively hides it in Binders created before this.
+   // Hide the system folders on Windows. The cache folder always exists; the templates and schemas folders are
+   // hidden too whenever they are present, which also retroactively hides them in Binders created before this.
    hideSystemFolder(DOCUMINTER_DIR)
    if (await exists(absolutePath(TEMPLATES_DIR))) hideSystemFolder(TEMPLATES_DIR)
+   if (await exists(absolutePath(SCHEMAS_DIR))) hideSystemFolder(SCHEMAS_DIR)
    const index = await DocumentIndex.open(absolutePath(joinRelative(DOCUMINTER_DIR, INDEX_FILE)))
 
    // ====
@@ -1065,6 +1069,12 @@ export async function createFilesystemBackend(binderRoot: string): Promise<Binde
    }
 
    // ####################
+   // # SCHEMAS          #
+   // ####################
+
+   const schemas = createSchemaStore({ absolutePath, readDirOrNone, readFailure, hideSystemFolder, mute: () => mute() })
+
+   // ####################
    // # TIN (BULK)       #
    // ####################
 
@@ -1131,22 +1141,41 @@ export async function createFilesystemBackend(binderRoot: string): Promise<Binde
       return documents
    }
 
+   /** The schemas a Tin carries: all of them, or those the documents follow. One whose file would not open stops the
+    *  export like a document's, unless every schema the documents follow was found without it. */
+   const readTinSchemas = async (followedBy?: readonly TinDocument[]): Promise<SchemaRecord[]> => {
+      const { schemas: found, locked } = await schemas.listWithLocked()
+      const wanted = followedBy === undefined ? null : new Set(followedBy.flatMap(document => followedSchema(document)?.id ?? []))
+      const carried = wanted === null ? found : found.filter(schema => wanted.has(schema.id))
+      const isWhole = wanted !== null && carried.length === wanted.size
+      if (locked.length > 0 && !isWhole) throw new TinIncompleteError(locked.map(file => file.path), locked.map(file => file.error))
+      return carried
+   }
+
+   /** The `schemas` key of a Tin, left out when it carries none. */
+   const tinSchemasKey = (carried: readonly SchemaRecord[]): Pick<TinFile, 'schemas'> =>
+      carried.length === 0 ? {} : { schemas: carried.map(toTinSchema) }
+
    const collectBinderForTin = async (): Promise<TinFile> => {
       const folderRecords   = await index.getAllFolders()
       const documentRecords = await index.queryDocuments({})
-      const templates       = (await listTemplates()).filter(template => isTypstTemplate(template) || !template.builtIn).map(toTinTemplate)
+      const carried         = await readTinSchemas()
+      const templates       = (await listTemplates())
+         .filter(template => isTypstTemplate(template) || !template.builtIn)
+         .map(template => withSkippedRevision(toTinTemplate(template), template.id, carried))
 
-      const documents = await readTinDocuments(documentRecords)
+      const documents = (await readTinDocuments(documentRecords)).map(document => withSkippedRevision(document, document.id, carried))
 
       return {
          documinterTin: true,
-         schemaVersion: tinSchemaVersionFor(documents, templates),
+         schemaVersion: tinSchemaVersionFor(documents, templates, carried),
          exportedAt:    new Date().toISOString(),
          templates,
          // A system-named folder never reaches the tree scan, so the index never holds one; filter anyway
          // so a system name can never leak into a Tin regardless of how the index was built.
          folders:       folderRecords.filter(folder => !isSystemFolderName(folder.name)).map(toTinFolder),
          documents,
+         ...tinSchemasKey(carried),
       }
    }
 
@@ -1177,17 +1206,20 @@ export async function createFilesystemBackend(binderRoot: string): Promise<Binde
       }
 
       const documentRecords = await index.queryDocuments({})
-      const documents = await readTinDocuments(documentRecords.filter(record => folderIds.has(record.folderId)))
+      const read      = await readTinDocuments(documentRecords.filter(record => folderIds.has(record.folderId)))
+      const carried   = await readTinSchemas(read)
+      const documents = read.map(document => withSkippedRevision(document, document.id, carried))
 
-      // A subtree Tin carries structure + documents only, never the app-wide templates.
+      // A subtree Tin carries structure + documents and the schemas they follow, never the app-wide templates.
       return {
          documinterTin: true,
-         schemaVersion: tinSchemaVersionFor(documents),
+         schemaVersion: tinSchemaVersionFor(documents, [], carried),
          exportedAt:    new Date().toISOString(),
          templates:     [],
          // Guard against a system-named folder leaking into a Tin (see collectBinderForTin).
          folders:       subtree.filter(folder => !isSystemFolderName(folder.name)).map(toTinFolder),
          documents,
+         ...tinSchemasKey(carried),
       }
    }
 
@@ -1219,13 +1251,28 @@ export async function createFilesystemBackend(binderRoot: string): Promise<Binde
     * reused verbatim) mints fresh ids + re-homes every folder under the target with a sortOrder offset;
     * planTinMerge (pure) then turns that graph into concrete directory path ids (parents first). Folders
     * are mkdir'd + indexed, documents written as fresh-id `.mint` files + indexed, templates written as
-    * `.mintplate` files. Nothing already in the Binder is touched.
+    * `.mintplate` files. Nothing already in the Binder is touched. Schemas are written before the documents that
+    * follow them, so a stop between leaves no document without its schema; one that is here already stays as it is,
+    * and the incoming documents are linked to it.
     */
    const mergeTin = async (rawTin: TinFile, targetFolderId: string): Promise<TinImportSummary> => {
       const tin      = withoutSystemFolders(rawTin)
       const offset   = await nextTopLevelSort(targetFolderId)
       const remapped = remapTinForMerge(tin, targetFolderId, offset)
       const plan     = planTinMerge(remapped, targetFolderId)
+
+      // The new ids are minted first: a schema keeps the versions its documents skipped by their ids here.
+      const documents = plan.documents.map(planned => ({ ...planned, id: crypto.randomUUID() }))
+      const templates = tin.templates.map(template => ({ template, id: crypto.randomUUID() }))
+      const holdsSchemas = tin.schemas !== undefined || [...tin.documents, ...tin.templates].some(item => followedSchema(item) !== null)
+      const merged = holdsSchemas
+         ? await schemas.merge(tin.schemas ?? [], importedSkips([
+              ...documents.map(({ id, document }) => ({ id, item: document })),
+              ...templates.map(({ id, template }) => ({ id, item: template })),
+           ]))
+         : { here: [], written: 0 }
+      const linked = <Item extends TinDocument | TinTemplate>(item: Item): Item =>
+         ('kind' in item && item.kind === 'typst' ? { ...item, typst: linkedToSchemaHere(item.typst, merged.here) } : item)
 
       for (const folder of plan.folders) {
          await mkdir(absolutePath(relativeDirForFolderId(folder.pathId)), { recursive: true })
@@ -1239,8 +1286,8 @@ export async function createFilesystemBackend(binderRoot: string): Promise<Binde
          })
       }
 
-      for (const { document, folderPathId } of plan.documents) {
-         const id        = crypto.randomUUID()
+      for (const { id, document: planned, folderPathId } of documents) {
+         const document  = linked(planned)
          const directory = relativeDirForFolderId(folderPathId)
          // Bump the title on a stem collision in the target folder (a graft may land beside a same-named
          // document); the bumped title is what the file + record store, keeping the invariant exact. The
@@ -1267,11 +1314,11 @@ export async function createFilesystemBackend(binderRoot: string): Promise<Binde
 
       // Each Tin template is stored as a fresh copy (new id + timestamps); the format carries only a name and
       // the content, so it is always re-captured, never written verbatim.
-      for (const template of tin.templates) {
-         await saveTemplate(freshTemplateCopy(template, crypto.randomUUID(), Date.now()))
+      for (const { id, template } of templates) {
+         await saveTemplate(freshTemplateCopy(linked(template), id, Date.now()))
       }
 
-      return { templates: tin.templates.length, folders: remapped.folders.length, documents: remapped.documents.length }
+      return { templates: tin.templates.length, folders: remapped.folders.length, documents: remapped.documents.length, schemas: merged.written }
    }
 
    /**
@@ -1279,7 +1326,7 @@ export async function createFilesystemBackend(binderRoot: string): Promise<Binde
     *
     * A single database transaction could do this atomically, rolling back on failure. A filesystem has no
     * such transaction, so this uses a build-then-swap: the ENTIRE new tree is materialized in a staging
-    * area first (folders, verbatim-id `.mint` documents, `.mintplate` templates), touching nothing live,
+    * area first (folders, verbatim-id `.mint` documents, `.mintplate` templates, `.mintschema` schemas), touching nothing live,
     * then the swap moves the existing Binder content ASIDE into a backup area (rename, not delete) and
     * moves the staged tree into place.
     *
@@ -1287,7 +1334,8 @@ export async function createFilesystemBackend(binderRoot: string): Promise<Binde
     * live Binder is untouched, and during the swap the old content is moved aside rather than deleted, so
     * a crash at any point leaves BOTH the old content (under `.documinter/import-backup/`) and the new
     * content (under `.documinter/import-staging/`) recoverable. Each individual `rename` is atomic on one
-    * filesystem, so no single entry is ever half-moved.
+    * filesystem, so no single entry is ever half-moved. A rename that FAILS during the swap (a file open in
+    * another program) puts back what was moved and throws, so the live Binder is as it was.
     *
     * RESIDUAL RISK: the swap (move-aside then move-in) is a sequence of renames, NOT one all-or-nothing
     * operation, because the Binder root interleaves user content with the preserved `.documinter/` cache
@@ -1355,14 +1403,27 @@ export async function createFilesystemBackend(binderRoot: string): Promise<Binde
          })
       }
 
-      if (tin.templates.length > 0) {
+      const templates = tin.templates.map(template => ({ template, id: crypto.randomUUID() }))
+      if (templates.length > 0) {
          await mkdir(stagingPath(TEMPLATES_DIR), { recursive: true })
          const takenTemplates = new Set<string>()
-         for (const template of tin.templates) {
-            const captured = freshTemplateCopy(template, crypto.randomUUID(), Date.now())
+         for (const { template, id } of templates) {
+            const captured = freshTemplateCopy(template, id, Date.now())
             const fileName = mintplateFileName(captured.name, takenTemplates)
             takenTemplates.add(fileName)
             await writeTextFile(stagingPath(joinRelative(TEMPLATES_DIR, fileName)), serializeTemplateFile(captured))
+         }
+      }
+
+      const tinSchemas = tin.schemas ?? []
+      if (tinSchemas.length > 0) {
+         const skips = importedSkips([
+            ...tin.documents.map(document => ({ id: document.id, item: document })),
+            ...templates.map(({ id, template }) => ({ id, item: template })),
+         ])
+         await mkdir(stagingPath(SCHEMAS_DIR), { recursive: true })
+         for (const { fileName, text } of schemaFilesFor(tinSchemas.map(schema => ({ ...schema, skipped: skips.get(schema.id) ?? {} })))) {
+            await writeTextFile(stagingPath(joinRelative(SCHEMAS_DIR, fileName)), text)
          }
       }
 
@@ -1370,17 +1431,36 @@ export async function createFilesystemBackend(binderRoot: string): Promise<Binde
       //       `.documinter/` cache, which also hosts the staging + backup dirs), then move each staged
       //       top-level entry into the root. --
       await mkdir(absolutePath(IMPORT_BACKUP_DIR), { recursive: true })
-      for (const entry of await readDir(rootPosix)) {
-         if (entry.name === DOCUMINTER_DIR) continue
-         try {
-            await rename(absolutePath(entry.name), absolutePath(joinRelative(IMPORT_BACKUP_DIR, entry.name)))
-         } catch { /* entry vanished under us, keep going */ }
+      const moved: Array<{ from: string; to: string }> = []
+      const move = async (from: string, to: string): Promise<void> => {
+         await rename(from, to)
+         moved.push({ from, to })
       }
-      for (const entry of await readDir(absolutePath(IMPORT_STAGING_DIR))) {
-         await rename(stagingPath(entry.name), absolutePath(entry.name))
+      mute()
+      try {
+         for (const entry of await readDir(rootPosix)) {
+            if (entry.name === DOCUMINTER_DIR) continue
+            const live = absolutePath(entry.name)
+            try {
+               await move(live, absolutePath(joinRelative(IMPORT_BACKUP_DIR, entry.name)))
+            } catch (error) {
+               // An entry that vanished under us needs no moving. One that is still there would mix with the new tree.
+               if (await exists(live).catch(() => true)) throw error
+            }
+         }
+         for (const entry of await readDir(absolutePath(IMPORT_STAGING_DIR))) {
+            await move(stagingPath(entry.name), absolutePath(entry.name))
+         }
+      } catch (error) {
+         for (const { from, to } of moved.reverse()) {
+            // What cannot go back stays whole in the backup or staging folder.
+            try { await rename(to, from) } catch { /* the failure thrown below is the one to report */ }
+         }
+         throw error
       }
-      // A moved-in `.templates` needs its hidden flag set fresh: a rename does not carry the attribute.
+      // A moved-in system folder needs its hidden flag set fresh: a rename does not carry the attribute.
       if (await exists(absolutePath(TEMPLATES_DIR))) hideSystemFolder(TEMPLATES_DIR)
+      if (await exists(absolutePath(SCHEMAS_DIR))) hideSystemFolder(SCHEMAS_DIR)
 
       // -- 4. Drop the scaffolding, then rebuild the index from the collected rows (verbatim ids +
       //       sortOrders, no rescan). A crash before this leaves a stale index that the open-time
@@ -1391,13 +1471,14 @@ export async function createFilesystemBackend(binderRoot: string): Promise<Binde
       for (const folder of folderUpserts) await index.upsertFolder(folder)
       for (const item of documentUpserts) await index.upsertDocument(item.record, item.path)
 
-      return { templates: tin.templates.length, folders: tin.folders.length, documents: tin.documents.length }
+      return { templates: tin.templates.length, folders: tin.folders.length, documents: tin.documents.length, schemas: tinSchemas.length }
    }
 
    const importTin = async (
       tin: TinFile, mode: 'merge' | 'replace', targetFolderId?: string,
    ): Promise<TinImportSummary> => {
-      if (mode === 'replace') return replaceFromTin(tin)
+      // A schema save that was waiting runs on the restored files, never into the middle of the swap.
+      if (mode === 'replace') return schemas.exclusive(() => replaceFromTin(tin))
       return mergeTin(tin, targetFolderId ?? ROOT_FOLDER_ID)
    }
 
@@ -1508,6 +1589,14 @@ export async function createFilesystemBackend(binderRoot: string): Promise<Binde
       renameTemplate: muteThen(renameTemplate),
       deleteTemplate: muteThen(deleteTemplate),
 
+      // Schemas (the store mutes the watcher at each write, which can come long after the call)
+      listSchemas:     schemas.list,
+      readSchema:      schemas.read,
+      createSchema:    schemas.create,
+      updateSchema:    schemas.update,
+      duplicateSchema: schemas.duplicate,
+      deleteSchema:    schemas.remove,
+
       // Bulk / Tin
       collectBinderForTin, collectFolderSubtreeForTin,
       importTin: muteThen(importTin),
@@ -1530,6 +1619,8 @@ export async function createFilesystemBackend(binderRoot: string): Promise<Binde
          disposed = true
          if (reconcileTimer !== null) clearTimeout(reconcileTimer)
          if (unwatch) { try { unwatch() } catch { /* the watch is already gone */ } }
+         // Let the schema writes already asked for land before the folder may be deleted or handed on.
+         await schemas.exclusive(async () => undefined)
          await index.close()
       },
    }

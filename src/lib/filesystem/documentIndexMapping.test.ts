@@ -42,7 +42,7 @@ describe('SCHEMA_STATEMENTS', () => {
       expect(joined).toContain('CREATE TABLE IF NOT EXISTS folders')
       expect(joined).toContain('CREATE TABLE IF NOT EXISTS meta')
       expect(joined).toContain('CREATE TABLE IF NOT EXISTS previews')
-      expect(INDEX_SCHEMA_VERSION).toBe(4)
+      expect(INDEX_SCHEMA_VERSION).toBe(5)
    })
 
    it('declares the kind column on the documents table', () => {

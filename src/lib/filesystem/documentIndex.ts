@@ -36,7 +36,7 @@ import {
  *  returned object keys are deterministic and match DocumentRow). rowid is deliberately absent, the
  *  mappers never need it. */
 const DOCUMENT_COLUMNS =
-   'id, kind, press, path, folderId, sortOrder, createdAt, updatedAt, lastOpenedAt, title, docTheme, docAccent, schemaVersion, meta_json, sectionTitles_json, preview_json'
+   'id, kind, press, schema_id, schema_revision, schema_version, schema_uses, path, folderId, sortOrder, createdAt, updatedAt, lastOpenedAt, title, docTheme, docAccent, schemaVersion, meta_json, sectionTitles_json, preview_json'
 
 /** The record read: every `documents` column plus the LEFT JOINed `previews` facts, aliased `preview_*` to
  *  match DocumentRow. A document with no stored preview reads NULL in all five, which maps to "unknown". */
@@ -113,6 +113,12 @@ export class DocumentIndex {
       if (!(await DocumentIndex.columnExists(database, 'documents', 'press'))) {
          await database.execute(`ALTER TABLE documents ADD COLUMN press INTEGER`)
       }
+      // v5: the schema a document follows (absent on a v4 cache). NULL means none, true of every document saved before.
+      for (const [column, type] of [['schema_id', 'TEXT'], ['schema_revision', 'TEXT'], ['schema_version', 'INTEGER'], ['schema_uses', 'TEXT']]) {
+         if (!(await DocumentIndex.columnExists(database, 'documents', column))) {
+            await database.execute(`ALTER TABLE documents ADD COLUMN ${column} ${type}`)
+         }
+      }
       await database.execute(
          `INSERT INTO meta (key, value) VALUES ($1, $2)
           ON CONFLICT(key) DO UPDATE SET value = excluded.value`,
@@ -154,8 +160,9 @@ export class DocumentIndex {
       await this.database.execute(
          `INSERT INTO documents (
             id, kind, press, path, folderId, sortOrder, createdAt, updatedAt, lastOpenedAt,
-            title, docTheme, docAccent, schemaVersion, meta_json, sectionTitles_json, preview_json
-         ) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16)
+            title, docTheme, docAccent, schemaVersion, meta_json, sectionTitles_json, preview_json,
+            schema_id, schema_revision, schema_version, schema_uses
+         ) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17, $18, $19, $20)
          ON CONFLICT(id) DO UPDATE SET
             kind = excluded.kind,
             press = excluded.press,
@@ -171,10 +178,15 @@ export class DocumentIndex {
             schemaVersion = excluded.schemaVersion,
             meta_json = excluded.meta_json,
             sectionTitles_json = excluded.sectionTitles_json,
-            preview_json = excluded.preview_json`,
+            preview_json = excluded.preview_json,
+            schema_id = excluded.schema_id,
+            schema_revision = excluded.schema_revision,
+            schema_version = excluded.schema_version,
+            schema_uses = excluded.schema_uses`,
          [
             row.id, row.kind, row.press, row.path, row.folderId, row.sortOrder, row.createdAt, row.updatedAt, row.lastOpenedAt,
             row.title, row.docTheme, row.docAccent, row.schemaVersion, row.meta_json, row.sectionTitles_json, row.preview_json,
+            row.schema_id, row.schema_revision, row.schema_version, row.schema_uses,
          ],
       )
       const rowid = await this.documentRowid(record.id)

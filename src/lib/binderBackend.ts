@@ -11,6 +11,7 @@ import type { DocState, BinderDocumentRecord, BinderFolderRecord, DocumentPrevie
 import type { DocPresentation, LoadedDocument } from './documentRecord'
 import type { DocumentListFilter } from './binderSearch'
 import type { LibraryTemplate } from './libraryTemplate'
+import type { SchemaRecord, SchemaUpdateOptions, SchemaUpdateResult } from './schemaRecord'
 import type { TinFile } from './tinFile'
 import type { TinImportSummary } from './tinMapping'
 
@@ -80,6 +81,22 @@ export interface BinderBackend {
    listTemplates(): Promise<LibraryTemplate[]>
    renameTemplate(id: string, name: string, now: number): Promise<void>
    deleteTemplate(id: string): Promise<void>
+
+   // ===== SCHEMAS =====
+   /** Every readable schema, newest-updated first. A file that cannot be read is reported and left as it is. */
+   listSchemas(): Promise<SchemaRecord[]>
+   /** One schema, null when it is gone or its file no longer reads as one. */
+   readSchema(id: string): Promise<SchemaRecord | null>
+   /** Store a new schema under its own id, `updatedAt` set. Throws SchemaNameTakenError when the name is taken. */
+   createSchema(schema: SchemaRecord): Promise<SchemaRecord>
+   /** Read, change and write one schema, after every operation asked for before it. `change` gets what is stored now
+    *  and hands back the same object to write nothing; the id and dates are not its to set. Throws
+    *  SchemaNameTakenError for a taken name. With `basedOn`, an outside change is reported instead of overwritten. */
+   updateSchema(id: string, change: (current: SchemaRecord) => SchemaRecord, options?: SchemaUpdateOptions): Promise<SchemaUpdateResult>
+   /** A copy with ids of its own and no saved version, named `name` or its next free form. */
+   duplicateSchema(id: string, name: string): Promise<SchemaRecord>
+   /** Delete the file. Idempotent. Documents keep their fields and their link. */
+   deleteSchema(id: string): Promise<void>
 
    // ===== BULK (Tin) =====
    collectBinderForTin(): Promise<TinFile>

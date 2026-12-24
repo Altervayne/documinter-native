@@ -5,7 +5,7 @@ import { TinIncompleteError } from './filesystem/filesystemBackend'
 // -- Type Imports --
 import type { T } from './i18n'
 
-/** The words a failed Tin export shows: how many documents kept it from being written, when that is why. */
+/** The words a failed Tin export shows: how many files kept it from being written, when that is why. */
 export function tinExportFailureText(error: unknown, t: T): string {
    if (!(error instanceof TinIncompleteError)) return t.tinExportFailed
    const count = error.unreadable.length

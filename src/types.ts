@@ -252,6 +252,16 @@ export interface DocumentPreviewFacts {
    renderVersion: number
 }
 
+/** What the lists need of the schema a document follows, so none opens the document to count or to tell it is behind. */
+export interface DocumentSchemaFacts {
+   id:       string
+   /** The saved version its fields were last taken from. Behind = another revision than the schema's. */
+   revision: string
+   version:  number
+   /** Schema field id -> how many places of the document print the field. A field printed nowhere is not listed. */
+   uses:     Record<string, number>
+}
+
 /** Lightweight binder record (the `documents` store), returned by listDocuments(): everything a card
  *  needs WITHOUT the heavy sections array. lastOpenedAt / folderId / sortOrder are binder-only, never
  *  serialized to any export (exports operate on DocState only). */
@@ -270,6 +280,8 @@ export interface BinderDocumentRecord {
    /** A Typst document filled from data (isPressDocument), derived from the content on every record build, never set
     *  by hand. Absent on a record written before the fact existed: unknown, shown as not Press until the record is rebuilt. */
    press?:          boolean
+   /** The schema a Typst document follows, derived like `press`. Absent = it follows none. */
+   schema?:         DocumentSchemaFacts
    /** The stored page-one image facts. Absent = unknown (never "zero pages"): no image was captured yet, or the
     *  index was rebuilt. Filled only by the index join, never by the record builder. */
    preview?:        DocumentPreviewFacts

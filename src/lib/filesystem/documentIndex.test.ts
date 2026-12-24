@@ -32,6 +32,10 @@ import { INDEX_SCHEMA_VERSION } from './documentIndexMapping'
 
 const alterStatements = (): string[] => cache.statements.map(statement => statement.sql).filter(sql => sql.startsWith('ALTER TABLE'))
 
+// What every cache before version 5 gains.
+const SCHEMA_COLUMN_STATEMENTS = ['schema_id TEXT', 'schema_revision TEXT', 'schema_version INTEGER', 'schema_uses TEXT']
+   .map(column => `ALTER TABLE documents ADD COLUMN ${column}`)
+
 beforeEach(() => {
    closeSpy.mockClear()
    cache.columns = []
@@ -62,32 +66,32 @@ describe('DocumentIndex schema migration', () => {
 
       await DocumentIndex.open('C:/Binders/old/.documinter/index.sqlite')
 
-      expect(alterStatements()).toEqual(['ALTER TABLE documents ADD COLUMN press INTEGER'])
+      expect(alterStatements()).toEqual(['ALTER TABLE documents ADD COLUMN press INTEGER', ...SCHEMA_COLUMN_STATEMENTS])
       const stamp = cache.statements.find(statement => statement.sql.includes('INSERT INTO meta'))
       expect(stamp?.binds).toEqual(['indexSchemaVersion', String(INDEX_SCHEMA_VERSION)])
-      expect(INDEX_SCHEMA_VERSION).toBe(4)
+      expect(INDEX_SCHEMA_VERSION).toBe(5)
    })
 
-   it('adds both columns to a version 1 cache, and nothing to a current one', async () => {
+   it('adds the kind and press columns to a version 1 cache, and nothing to a current one', async () => {
       cache.columns = ['id', 'path']
       await DocumentIndex.open('C:/Binders/older/.documinter/index.sqlite')
-      expect(alterStatements()).toEqual(['ALTER TABLE documents ADD COLUMN kind TEXT', 'ALTER TABLE documents ADD COLUMN press INTEGER'])
+      expect(alterStatements()).toEqual(['ALTER TABLE documents ADD COLUMN kind TEXT', 'ALTER TABLE documents ADD COLUMN press INTEGER', ...SCHEMA_COLUMN_STATEMENTS])
 
       cache.statements = []
-      cache.columns = ['id', 'kind', 'press', 'path']
+      cache.columns = ['id', 'kind', 'press', 'schema_id', 'schema_revision', 'schema_version', 'schema_uses', 'path']
       await DocumentIndex.open('C:/Binders/current/.documinter/index.sqlite')
       expect(alterStatements()).toEqual([])
    })
 
-   it('creates the previews table on a version 3 cache and stamps version 4, with no ALTER', async () => {
+   it('creates the previews table on a version 3 cache and stamps the current version', async () => {
       cache.columns = ['id', 'kind', 'press', 'path']   // a v3 cache: no previews table yet
 
       await DocumentIndex.open('C:/Binders/v3/.documinter/index.sqlite')
 
       expect(cache.statements.some(statement => statement.sql.includes('CREATE TABLE IF NOT EXISTS previews'))).toBe(true)
-      expect(alterStatements()).toEqual([])
+      expect(alterStatements()).toEqual(SCHEMA_COLUMN_STATEMENTS)
       const stamp = cache.statements.find(statement => statement.sql.includes('INSERT INTO meta'))
-      expect(stamp?.binds).toEqual(['indexSchemaVersion', '4'])
+      expect(stamp?.binds).toEqual(['indexSchemaVersion', '5'])
    })
 
    it('binds the Press fact when it writes a document', async () => {

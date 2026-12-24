@@ -8,11 +8,11 @@
  * mirrors the LIGHT record only (no base64, no heavy sections), so the binder card grid stays cheap.
  */
 
-import type { BinderDocumentRecord, BinderFolderRecord, DocumentPreviewFacts } from '../../types'
+import type { BinderDocumentRecord, BinderFolderRecord, DocumentPreviewFacts, DocumentSchemaFacts } from '../../types'
 
 /** Bumped when the on-disk index shape changes; stored in the `meta` table so a future rebuild can
  *  detect a stale cache and regenerate from the files (the files are the truth, this is a cache). */
-export const INDEX_SCHEMA_VERSION = 4
+export const INDEX_SCHEMA_VERSION = 5
 
 /** The `meta` key holding INDEX_SCHEMA_VERSION. */
 export const INDEX_SCHEMA_VERSION_KEY = 'indexSchemaVersion'
@@ -40,6 +40,10 @@ export const SCHEMA_STATEMENTS: string[] = [
       id TEXT PRIMARY KEY,
       kind TEXT,
       press INTEGER,
+      schema_id TEXT,
+      schema_revision TEXT,
+      schema_version INTEGER,
+      schema_uses TEXT,
       path TEXT UNIQUE,
       folderId TEXT,
       sortOrder INTEGER,
@@ -94,6 +98,12 @@ export interface DocumentRow {
    kind:               string
    /** 1 = Press, 0 = not, NULL = unknown (a row written before the column). */
    press:              number | null
+   /** The schema the document follows, all NULL when it follows none (every row written before the columns). */
+   schema_id:          string | null
+   schema_revision:    string | null
+   schema_version:     number | null
+   /** JSON: places per schema field id. */
+   schema_uses:        string | null
    path:               string
    folderId:           string
    sortOrder:          number
@@ -125,6 +135,10 @@ export function documentRecordToRow(record: BinderDocumentRecord, path: string):
       id:                 record.id,
       kind:               record.kind,
       press:              record.press === undefined ? null : record.press ? 1 : 0,
+      schema_id:          record.schema?.id ?? null,
+      schema_revision:    record.schema?.revision ?? null,
+      schema_version:     record.schema?.version ?? null,
+      schema_uses:        record.schema === undefined ? null : JSON.stringify(record.schema.uses),
       path,
       folderId:           record.folderId,
       sortOrder:          record.sortOrder,
@@ -153,6 +167,7 @@ export function rowToDocumentRecord(row: DocumentRow): BinderDocumentRecord {
       kind:            row.kind === 'typst' ? 'typst' : 'documint',
       // NULL (a row from before the column) stays unknown: the next rebuild of the record states it.
       press:           row.press === null || row.press === undefined ? undefined : row.press === 1,
+      schema:          rowToSchemaFacts(row),
       meta:            JSON.parse(row.meta_json),
       createdAt:       row.createdAt,
       updatedAt:       row.updatedAt,
@@ -166,6 +181,16 @@ export function rowToDocumentRecord(row: DocumentRow): BinderDocumentRecord {
       docAccent:       row.docAccent,
       schemaVersion:   row.schemaVersion,
       preview:         rowToPreviewFacts(row),
+   }
+}
+
+function rowToSchemaFacts(row: DocumentRow): DocumentSchemaFacts | undefined {
+   if (row.schema_id === null || row.schema_id === undefined) return undefined
+   return {
+      id:       row.schema_id,
+      revision: row.schema_revision ?? '',
+      version:  row.schema_version ?? 0,
+      uses:     JSON.parse(row.schema_uses ?? '{}'),
    }
 }
 
