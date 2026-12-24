@@ -23,6 +23,7 @@ import { fitsType, isEmptyValue } from '../../../lib/typst/schemas/caseTable'
 import { patchRow, renameRow, rowNameProblem } from '../../../lib/typst/schemas/schemaDraft'
 import { PAPER_FONT } from '../WrittenView/lineLayout'
 import { usesText } from '../WrittenView/writtenWords'
+import { FIELD_TYPES, formatLabel, nameProblemText, typedName } from '../fieldWords'
 import { presenceText, printedCase } from './caseWords'
 
 // -- Component Imports --
@@ -33,14 +34,11 @@ import { CommitInput } from './CommitInput'
 
 // -- Type Imports --
 import type { SchemaSession } from '../../../lib/schemaSession'
-import type { T } from '../../../lib/i18n'
 import type { JsonValue } from '../../../lib/typst/model/jsonText'
 import type { DataField, DataFieldFormat, DataFieldType } from '../../../lib/typst/model/types'
 import type { Presence } from '../../../lib/typst/schemas/caseTable'
 import type { DraftRow, SchemaDraft } from '../../../lib/typst/schemas/schemaDraft'
 import type { FieldUses } from '../../../lib/typst/schemas/schemaLibrary'
-
-const TYPES: readonly DataFieldType[] = ['string', 'number', 'boolean', 'date', 'color', 'image', 'array', 'object']
 
 /** A path the page accepts is any safe text, so the count of an Image asks for one that names an image. */
 function couldHold(value: JsonValue | undefined, type: DataFieldType): boolean {
@@ -62,25 +60,6 @@ interface CaseSettingsProps {
    onDelete:    () => void
 }
 
-function formatLabel(format: DataFieldFormat, t: T): string {
-   switch (format) {
-      case 'text':
-      case 'number':    return t.typstDataFormatPlain
-      case 'amount':    return t.schemaFormatAmount
-      case 'money':     return t.typstDataFormatCurrency
-      case 'percent':   return t.typstDataFormatPercent
-      case 'date':      return t.typstDataDateLong
-      case 'shortDate': return t.typstDataDateShort
-      case 'isoDate':   return t.typstDataDateIso
-   }
-}
-
-function nameProblemText(problem: ReturnType<typeof rowNameProblem>, t: T): string | null {
-   if (problem === 'takenKey') return t.typstDataFieldNameTaken
-   if (problem === 'sampleConflict') return t.typstDataFieldNameConflict
-   return problem === null ? null : t.typstDataFieldNameHint
-}
-
 export function CaseSettings({ session, draft, row, presence, uses, sampleNames, values, takesFocus, onDelete }: CaseSettingsProps) {
    const { t, lang } = useLang()
    const rowRef = useRef<HTMLTableRowElement>(null)
@@ -94,7 +73,7 @@ export function CaseSettings({ session, draft, row, presence, uses, sampleNames,
    const printed = uses === undefined ? t.schemaCasesPrintedNowhere : uses.count === 1 ? t.schemaCasesPrintedOne : fillShown(t.schemaCasesPrinted, { count: uses.count })
 
    function rename(text: string): string | null {
-      const name = text.trim().replace(/[^\w-]+/g, '_')
+      const name = typedName(text)
       if (name === field.key) return null
       const problem = nameProblemText(rowNameProblem(session.getOpen()?.draft ?? draft, id, name), t)
       if (problem === null) session.edit(current => renameRow(current, id, name))
@@ -117,7 +96,7 @@ export function CaseSettings({ session, draft, row, presence, uses, sampleNames,
                      ariaLabel={t.typstDataFieldType}
                      value={field.type}
                      onChange={type => session.edit(current => patchRow(current, id, { type }), `${typeStep}:${id}`)}
-                     options={TYPES.map(type => ({
+                     options={FIELD_TYPES.map(type => ({
                         value: type,
                         label: dataTypeLabel(type, t),
                         icon:  <DataTypeIcon type={type} />,

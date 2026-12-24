@@ -172,6 +172,7 @@ describe('saving a document\'s fields as a schema', () => {
       expect(fieldRows()).toEqual(['number', 'client', 'field'])
 
       await click(() => document.querySelector<HTMLElement>('[data-schema-line]'))
+      await click(named('Written'))
       expect(document.querySelectorAll('[data-line]')).toHaveLength(3)
       expect(document.body.textContent).not.toContain('was changed on disk')
    })
@@ -180,6 +181,7 @@ describe('saving a document\'s fields as a schema', () => {
       await openSaveDialog()
       await click(named('Save'))
       await click(() => document.querySelector<HTMLElement>('[data-schema-line]'))
+      await click(named('Written'))
       await click(named('Add field'))
       write(document.querySelector<HTMLInputElement>('[data-active] input')!, 'due')
       await click(backToDocument)

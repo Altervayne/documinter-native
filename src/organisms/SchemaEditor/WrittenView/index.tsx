@@ -27,6 +27,8 @@ import { misfitText } from './writtenWords'
 import { useWrittenLine } from './useWrittenLine'
 
 // -- Component Imports --
+import { EditorFoot } from '../EditorFoot'
+import { TextLink } from '../TextLink'
 import { ActiveLine } from './ActiveLine'
 import { EmptyWritten } from './EmptyWritten'
 import { ChangeBar, FoldButton, Guides, LineNote, UsesCell } from './LineParts'
@@ -174,26 +176,7 @@ export function WrittenView({ session, open, press, changes, uses, selectedId, o
                <span />
             </button>
          </div>
-         <KeyHints />
-      </div>
-   )
-}
-
-function TextLink({ label, onClick }: { label: string; onClick: () => void }) {
-   return <button type="button" onClick={onClick} className="cursor-pointer font-sans text-xs font-medium text-accent-text underline decoration-accent-text/40 underline-offset-2 hover:decoration-current">{label}</button>
-}
-
-function KeyHints() {
-   const { t } = useLang()
-   const hints = [['Enter', t.schemaKeyNewLine], ['Tab', t.schemaKeyInto], ['Shift Tab', t.schemaKeyOut], ['Ctrl Space', t.schemaKeyTypes]]
-   return (
-      <div className="flex shrink-0 flex-wrap items-center gap-x-[18px] border-t border-border bg-footer px-5 py-1.5 font-sans text-xs leading-5 text-muted">
-         {hints.map(([key, text]) => (
-            <span key={key} className="inline-flex items-center gap-2">
-               <kbd className="rounded border border-border bg-control px-1.5 font-mono text-[10.5px] text-text">{key}</kbd>
-               {text}
-            </span>
-         ))}
+         <EditorFoot hints={[['Enter', t.schemaKeyNewLine], ['Tab', t.schemaKeyInto], ['Shift Tab', t.schemaKeyOut], ['Ctrl Space', t.schemaKeyTypes]]} />
       </div>
    )
 }

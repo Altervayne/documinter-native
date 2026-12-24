@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { ROOT_CARD_ID } from '../../schemaRecord'
-import { boxAround, cardBoxes, linePath, mapCards } from './mapLayout'
+import { boxAround, cardBoxes, cardHeight, cardLine, cardRowMiddle, loopLine, mapCards } from './mapLayout'
 import { list, object, text } from './schemaFixtures'
 import type { DataField } from '../model/types'
 import type { MapBox } from './mapLayout'
@@ -78,8 +78,26 @@ describe('the layout', () => {
 
    it('draws the line from the row to the head, on the side the card stands', () => {
       const [root, client] = [...cardBoxes(mapCards(EIGHT, []), {}).values()]
-      expect(linePath(root, 2, client)).toBe(`M288 ${root.y + 38 + 5 + 27 * 2.5} C330 ${root.y + 110.5} ${client.x - 42} ${client.y + 19} ${client.x} ${client.y + 19}`)
-      expect(linePath(client, 0, root).startsWith(`M${client.x} `)).toBe(true)
+      expect(cardLine(root, cardRowMiddle(2), client).path).toBe(`M288 ${root.y + 38 + 5 + 27 * 2.5} C330 ${root.y + 110.5} ${client.x - 42} ${client.y + 19} ${client.x} ${client.y + 19}`)
+      expect(cardLine(client, cardRowMiddle(0), root).x).toBe(client.x)
       expect(boxAround([root, client])).toMatchObject({ x: 0, width: client.x + client.width })
+   })
+
+   it('leaves and comes back on one side between cards that stand one above the other', () => {
+      const above = { x: 0, y: 0, width: 288, height: 100 }
+      const line = cardLine(above, 50, { ...above, y: 200 })
+      expect(line.path.startsWith('M288 50')).toBe(true)
+      expect(line.path.endsWith('288 219')).toBe(true)
+   })
+
+   it('returns to the head of the list a field repeats', () => {
+      const box = { x: 0, y: 0, width: 288, height: 200 }
+      expect(loopLine(box, 150, box)).toMatchObject({ x: 318, y: 84.5 })
+   })
+
+   it('counts a removed field as a row of its card', () => {
+      const saved = [object('client', text('name'), text('fax'))]
+      const client = (published: DataField[]): number => cardHeight(mapCards([object('client', text('name'))], [], published)[1])
+      expect(client(saved) - client([])).toBe(27)
    })
 })

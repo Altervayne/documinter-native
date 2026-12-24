@@ -7,6 +7,7 @@
 // -- Utils Imports --
 import { ROOT_CARD_ID } from '../../schemaRecord'
 import { holdsFields } from '../model/pressFields'
+import { removedRows } from './schemaDraft'
 
 // -- Type Imports --
 import type { DataField } from '../model/types'
@@ -35,6 +36,8 @@ export interface MapCard {
    row:      number
    fields:   readonly DataField[]
    isFolded: boolean
+   /** Fields of the saved version gone from this card, each a row of its own under the others. */
+   removed:  readonly DataField[]
 }
 
 // #############
@@ -47,6 +50,8 @@ export const CARD_HEAD_HEIGHT = 38
 export const CARD_ROW_HEIGHT = 27
 /** Above the first row, then under the last one. */
 export const CARD_ROWS_PADDING = { top: 5, bottom: 7 }
+/** What a card without a field shows in place of its rows: the ways to begin, or the choice between object and list. */
+export const CARD_START_HEIGHT = { root: 124, other: 74 }
 
 /** The cards of the root stand on both of its sides once one column of them would be taller than this. */
 const TALLEST_COLUMN = 900
@@ -57,15 +62,18 @@ const CLEARANCE = { across: 16, down: 20 }
 // # CARDS #
 // #########
 
-/** The cards on screen, parents first. A folded card keeps its head and hides its rows and the cards under it. */
-export function mapCards(fields: readonly DataField[], folded: readonly string[]): MapCard[] {
-   const cards: MapCard[] = [{ id: ROOT_CARD_ID, parentId: null, field: null, row: 0, fields, isFolded: false }]
+/** The cards on screen, parents first. A folded card keeps its head and hides its rows and the cards under it.
+ *  `published` is the saved version, for the rows of what the draft took away. */
+export function mapCards(fields: readonly DataField[], folded: readonly string[], published: readonly DataField[] = []): MapCard[] {
+   const gone = published.length === 0 ? [] : removedRows(published, fields)
+   const removedFrom = (parentId: string | null): DataField[] => gone.filter(row => row.parentId === parentId).map(row => row.field)
+   const cards: MapCard[] = [{ id: ROOT_CARD_ID, parentId: null, field: null, row: 0, fields, isFolded: false, removed: removedFrom(null) }]
    function visit(level: readonly DataField[], parentId: string): void {
       level.forEach((field, row) => {
          const id = field.schemaFieldId
          if (id === undefined || !holdsFields(field) || field.recursive === true) return
          const isFolded = folded.includes(id)
-         cards.push({ id, parentId, field, row, fields: field.fields ?? [], isFolded })
+         cards.push({ id, parentId, field, row, fields: field.fields ?? [], isFolded, removed: removedFrom(id) })
          if (!isFolded) visit(field.fields ?? [], id)
       })
    }
@@ -75,7 +83,8 @@ export function mapCards(fields: readonly DataField[], folded: readonly string[]
 
 export function cardHeight(card: MapCard): number {
    if (card.isFolded) return CARD_HEAD_HEIGHT
-   return CARD_HEAD_HEIGHT + CARD_ROWS_PADDING.top + CARD_ROWS_PADDING.bottom + CARD_ROW_HEIGHT * Math.max(1, card.fields.length)
+   const start = card.fields.length > 0 ? 0 : CARD_START_HEIGHT[card.id === ROOT_CARD_ID ? 'root' : 'other']
+   return CARD_HEAD_HEIGHT + CARD_ROWS_PADDING.top + CARD_ROWS_PADDING.bottom + start + CARD_ROW_HEIGHT * (card.fields.length + card.removed.length)
 }
 
 /** The top of a row under the card's own top. */
@@ -164,14 +173,54 @@ export function boxAround(boxes: readonly MapBox[]): MapBox {
    }
 }
 
-// A line leaves its row and reaches its card flat, this far at the least.
-const LEAST_BEND = 28
+// #########
+// # LINES #
+// #########
 
-/** The line from the row a card hangs from to the head of the card, as an SVG path. */
-export function linePath(parent: MapBox, row: number, child: MapBox): string {
+/** A line leaves its row and reaches its card flat, this far at the least. */
+const LEAST_BEND = 28
+/** How far out a line goes between two cards that stand one above the other. */
+const SIDE_BEND = 56
+/** The line of a list that repeats the one around it runs this far beside both cards. */
+const LOOP_REACH = 30
+const LOOP_CORNER = 10
+/** Kept for that line and its sign at the right of the card it returns to. */
+export const LOOP_WIDTH = 44
+
+export interface MapLine extends MapPoint {
+   path: string
+}
+
+/** The middle of a row, under the card's own top. */
+export function cardRowMiddle(row: number): number {
+   return cardRowTop(row) + CARD_ROW_HEIGHT / 2
+}
+
+/** The line from the row a card hangs from to the head of the card, as an SVG path, with the point it leaves from. The
+ *  row is given by its middle under the parent's top. */
+export function cardLine(parent: MapBox, rowMiddle: number, child: MapBox): MapLine {
    const isRight = child.x + child.width / 2 >= parent.x + parent.width / 2
-   const from = { x: isRight ? parent.x + parent.width : parent.x, y: parent.y + cardRowTop(row) + CARD_ROW_HEIGHT / 2 }
-   const to = { x: isRight ? child.x : child.x + child.width, y: child.y + CARD_HEAD_HEIGHT / 2 }
-   const bend = Math.max(LEAST_BEND, Math.abs(to.x - from.x) / 2) * (isRight ? 1 : -1)
-   return `M${from.x} ${from.y} C${from.x + bend} ${from.y} ${to.x - bend} ${to.y} ${to.x} ${to.y}`
+   const isFacing = isRight ? child.x >= parent.x + parent.width : child.x + child.width <= parent.x
+   const out = isRight ? 1 : -1
+   const x = isRight ? parent.x + parent.width : parent.x
+   const y = parent.y + rowMiddle
+   const endY = child.y + CARD_HEAD_HEIGHT / 2
+   // One above the other, the line leaves and comes back on the same side.
+   const endX = isFacing === isRight ? child.x : child.x + child.width
+   const bend = isFacing ? Math.max(LEAST_BEND, Math.abs(endX - x) / 2) : SIDE_BEND + Math.abs(endX - x) / 3
+   return { x, y, path: `M${x} ${y} C${x + out * bend} ${y} ${endX + (isFacing ? -out : out) * bend} ${endY} ${endX} ${endY}` }
+}
+
+/** The line of a list that repeats the one around it: out of its row, beside the cards and back to the head it
+ *  repeats, with the point its sign stands on. */
+export function loopLine(parent: MapBox, rowMiddle: number, target: MapBox): MapLine & { arrow: string } {
+   const from = { x: parent.x + parent.width, y: parent.y + rowMiddle }
+   const to = { x: target.x + target.width, y: target.y + CARD_HEAD_HEIGHT / 2 }
+   const edge = Math.max(from.x, to.x) + LOOP_REACH
+   const turn = to.y < from.y ? -LOOP_CORNER : LOOP_CORNER
+   return {
+      x: edge, y: (from.y + to.y) / 2,
+      path:  `M${from.x} ${from.y} H${edge - LOOP_CORNER} Q${edge} ${from.y} ${edge} ${from.y + turn} V${to.y - turn} Q${edge} ${to.y} ${edge - LOOP_CORNER} ${to.y} H${to.x + 15}`,
+      arrow: `M${to.x + 9} ${to.y} l9 -5.5 v11 z`,
+   }
 }

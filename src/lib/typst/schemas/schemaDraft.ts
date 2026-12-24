@@ -213,9 +213,17 @@ export function addLine(draft: SchemaDraft, parentId: string | null, index: numb
    return added === draft ? draft : applyLine(added, id, newLineSettings(settings.name), settings, true) ?? draft
 }
 
-/** A field of text at the end of the root, its presence left to the samples. */
-export function addPlainRow(draft: SchemaDraft, id: string, key: string): SchemaDraft {
-   return withDocument(draft, addField(draft.document, null, draftFieldsOf(draft).length, { key, type: 'string', schemaFieldId: id }).document)
+/** A field at the end of the root or of another one, its presence left to the samples. */
+export function appendRow(draft: SchemaDraft, parentId: string | null, field: DataField): SchemaDraft {
+   const fields = draftFieldsOf(draft)
+   const parentPath = parentId === null ? null : pathOfField(fields, parentId)
+   if (parentId !== null && parentPath === null) return draft
+   return withDocument(draft, addField(draft.document, parentPath, siblingsAt(fields, parentPath)?.length ?? 0, field).document)
+}
+
+/** A field of text at the end of the root or of another one. */
+export function addPlainRow(draft: SchemaDraft, id: string, key: string, parentId: string | null = null): SchemaDraft {
+   return appendRow(draft, parentId, { key, type: 'string', schemaFieldId: id })
 }
 
 export function patchRow(draft: SchemaDraft, id: string, patch: FieldPropertiesPatch): SchemaDraft {

@@ -9,6 +9,7 @@
 import { serializeSchemaFile, storedSchema } from './filesystem/schemaFile'
 import { SchemaNameTakenError, newSchemaRecord, nextFreeSchemaName, isSameSchemaName } from './schemaRecord'
 import { keepPressView, setActiveSample } from './typst/model/pressSampleOperations'
+import { settleCards } from './typst/schemas/mapPlaces'
 import { withNextVersion, withRenumberedIds } from './typst/schemas/saveVersion'
 import { draftFieldsOf, draftOf, recordWithDraft, withDraftFields, withIdentifiedFields } from './typst/schemas/schemaDraft'
 import { applyRedo, applyUndo, canRedo, canUndo, emptyHistory, recordEdit } from './undoHistory'
@@ -329,12 +330,12 @@ export function createSchemaSession(backend: SchemaBackend, newId: () => string 
 
    function edit(change: SessionEdit, step?: string): EditOutcome {
       if (work === null) return 'refused'
-      const { draft, history } = work
+      const { record, draft, history } = work
       const isSameStep = step !== undefined && history.lastKind === step && history.undo.length > 0
       const before = isSameStep ? shownAs(history.undo[history.undo.length - 1].snapshot, draft) : draft
       const changed = change(before)
       if (changed === null) return 'refused'
-      const next = withIdentifiedFields(changed, newId)
+      const next = settleCards(before, withIdentifiedFields(changed, newId), record)
       if (next === before) {
          if (!isSameStep) return 'same'
          // Back to where the step began: there is no step.

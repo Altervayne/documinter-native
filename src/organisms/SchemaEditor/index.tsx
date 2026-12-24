@@ -11,9 +11,13 @@ import { pressOf } from '../../lib/typst/model/pressLayer'
 import { unsavedChanges } from '../../lib/typst/schemas/saveVersion'
 import { highestUses } from '../../lib/typst/schemas/schemaLibrary'
 
+// -- Molecule Imports --
+import { createMapStage } from '../../molecules/SchemaMapStage/mapStage'
+
 // -- Component Imports --
 import { CasesView } from './CasesView'
 import { EditorStrip } from './EditorStrip'
+import { MapView } from './MapView'
 import { SavedNotice } from './SavedNotice'
 import { SaveVersionDialog } from './SaveVersionDialog'
 import { WrittenView } from './WrittenView'
@@ -40,8 +44,9 @@ export function SchemaEditor({ session, open, followers, isNameTaken, onReadJson
    const press = sample === null ? layer : { ...layer, activeSample: sample.id }
    const changes = unsavedChanges(record)
    const canSave = record.draft.length > 0 && (record.version === 0 || changes.length > 0)
-   // Map is not a view yet: a schema left on it shows Written, and keeps its choice.
-   const view = record.view === 'cases' ? 'cases' : 'written'
+   const { view } = record
+   const [stage] = useState(createMapStage)
+   const uses = highestUses(followers)
    // The field being looked at goes from one view to the other. An undo lets go of it.
    const [selection, setSelection] = useState<{ id: string; replaced: number } | null>(null)
    const selectedId = selection !== null && selection.replaced === open.replaced ? selection.id : null
@@ -74,8 +79,10 @@ export function SchemaEditor({ session, open, followers, isNameTaken, onReadJson
             />
          )}
          {view === 'cases'
-            ? <CasesView session={session} open={open} press={layer} changes={changes} uses={highestUses(followers)} selectedId={selectedId} onSelect={select} onReadJson={onReadJson} />
-            : <WrittenView session={session} open={open} press={press} changes={changes} uses={highestUses(followers)} selectedId={selectedId} onSelect={select} onReadJson={onReadJson} />}
+            ? <CasesView session={session} open={open} press={layer} changes={changes} uses={uses} selectedId={selectedId} onSelect={select} onReadJson={onReadJson} />
+            : view === 'map'
+            ? <MapView session={session} open={open} stage={stage} press={press} changes={changes} uses={uses} selectedId={selectedId} onSelect={select} onReadJson={onReadJson} />
+            : <WrittenView session={session} open={open} press={press} changes={changes} uses={uses} selectedId={selectedId} onSelect={select} onReadJson={onReadJson} />}
          {isSaving && (
             <SaveVersionDialog
                schema={record}

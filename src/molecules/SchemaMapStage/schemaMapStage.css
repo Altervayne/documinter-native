@@ -1,0 +1,177 @@
+/* The map of a schema. Lengths inside the world are in its own units; --map-scale is how large one is on screen. */
+.map-canvas {
+   --map-shadow: 0 1px 2px #000000b0, 0 6px 16px #00000080;
+   --map-lift: 0 3px 8px #000000c0, 0 20px 40px #000000b0;
+   --map-guide: #ff5cb0;
+   --map-edge: #45484f;
+   --map-line: #6f737b;
+   --map-head-root: #e8e9eb;
+   --map-head-object: #484b53;
+   --map-head-list: #a583e6;
+   --map-on-root: #1b1c1f;
+   --map-on-object: #ffffff;
+   --map-on-list: #16101f;
+   position: relative;
+   overflow: hidden;
+   background: var(--color-canvas);
+   color: var(--color-text);
+   cursor: grab;
+   touch-action: none;
+   user-select: none;
+   outline: none;
+}
+
+html[data-theme="light"] .map-canvas {
+   --map-shadow: 0 1px 2px #1b1c1f2e, 0 5px 14px #1b1c1f24;
+   --map-lift: 0 3px 6px #1b1c1f33, 0 18px 36px #1b1c1f3d;
+   --map-guide: #e0218a;
+   --map-edge: #b9bcc5;
+   --map-line: #8f939c;
+   --map-head-root: #1b1c1f;
+   --map-head-object: #c9ccd4;
+   --map-head-list: #7c3aed;
+   --map-on-root: #ffffff;
+   --map-on-object: #1b1c1f;
+   --map-on-list: #ffffff;
+}
+
+.map-canvas[data-space] * { cursor: grab !important; }
+.map-canvas[data-panning],
+.map-canvas[data-panning] * { cursor: grabbing !important; }
+
+.map-world { position: absolute; left: 0; top: 0; transform-origin: 0 0; }
+.map-world[data-gliding] { transition: transform .2s ease-out; }
+
+/* ========= */
+/*  Lines    */
+/* ========= */
+.map-lines { position: absolute; left: 0; top: 0; width: 1px; height: 1px; overflow: visible; fill: none; pointer-events: none; }
+.map-lines [data-map-line] path { stroke: var(--map-line); }
+.map-lines [data-map-line] circle { fill: var(--map-line); }
+.map-lines [data-map-loop] { stroke: var(--map-head-list); stroke-width: 2; }
+.map-lines [data-map-loop] [data-part="arrow"] { fill: var(--map-head-list); stroke: none; }
+.map-lines [data-map-loop] circle { fill: var(--color-raised); }
+
+/* ========= */
+/*  Cards    */
+/* ========= */
+.map-card {
+   --head: var(--map-head-object);
+   --on-head: var(--map-on-object);
+   --sheets: 0 0 0 1px var(--map-edge);
+   --under: var(--map-shadow);
+   position: absolute;
+   left: 0;
+   top: 0;
+   z-index: 1;
+   width: 288px;
+   border-radius: 9px;
+   background: var(--color-raised);
+   box-shadow: var(--sheets), var(--under);
+   cursor: default;
+}
+.map-card[data-kind="root"] { --head: var(--map-head-root); --on-head: var(--map-on-root); }
+.map-card[data-kind="list"] {
+   --head: var(--map-head-list);
+   --on-head: var(--map-on-list);
+   --sheets: 0 0 0 1px var(--map-edge), 5px 5px 0 -1px var(--color-raised), 5px 5px 0 0 var(--map-edge), 10px 10px 0 -1px var(--color-raised), 10px 10px 0 0 var(--map-edge);
+}
+.map-card[data-top] { z-index: 3; }
+.map-card[data-picked]::after {
+   content: '';
+   position: absolute;
+   inset: -4px;
+   border: 2.5px solid var(--color-accent-fill);
+   border-radius: 13px;
+   pointer-events: none;
+}
+
+.map-head {
+   position: relative;
+   display: flex;
+   align-items: center;
+   gap: 7px;
+   height: 38px;
+   padding: 0 6px 0 12px;
+   border-radius: 9px 9px 0 0;
+   background: var(--head);
+   color: var(--on-head);
+}
+.map-card[data-folded] .map-head { border-radius: 9px; }
+.map-title {
+   min-width: 0;
+   overflow: hidden;
+   text-overflow: ellipsis;
+   white-space: nowrap;
+   font-weight: 600;
+   font-size: clamp(14px, calc(12.5px / var(--map-scale)), 22px);
+   line-height: 24px;
+}
+.map-count { flex: none; font-size: 12px; font-weight: 500; line-height: 18px; opacity: .85; }
+
+.map-body { padding: 5px 0 7px; }
+.map-row { position: relative; display: flex; align-items: center; gap: 8px; height: 27px; padding: 0 12px; }
+.map-row:hover,
+.map-row[data-open] { background: var(--color-hover); }
+.map-row[data-marked] { background: var(--color-selected); }
+.map-type { flex: none; color: var(--color-data); }
+.map-name {
+   flex: none;
+   max-width: 100%;
+   overflow: hidden;
+   text-overflow: ellipsis;
+   white-space: nowrap;
+   font-family: var(--font-mono);
+   font-weight: 500;
+   font-size: clamp(13px, calc(11px / var(--map-scale)), 18px);
+   line-height: 24px;
+   letter-spacing: -.01em;
+}
+.map-value {
+   flex: 1;
+   min-width: 0;
+   overflow: hidden;
+   text-overflow: ellipsis;
+   white-space: nowrap;
+   color: var(--color-muted);
+   font-family: 'Libertinus Serif', Georgia, serif;
+   font-size: clamp(13.5px, calc(10.8px / var(--map-scale)), 15.5px);
+   line-height: 22px;
+   text-align: right;
+}
+.map-uses { flex: none; min-width: 16px; color: var(--color-muted); font-family: var(--font-mono); font-size: 11.5px; line-height: 18px; text-align: right; }
+.map-row[data-unused] :is(.map-name, .map-uses) { color: var(--color-muted); font-style: italic; font-weight: 400; }
+.map-row[data-unused] .map-type { color: var(--color-faint); }
+.map-row[data-wrong] .map-value { color: var(--color-yellow); }
+
+.map-world[data-far] :is(.map-value, .map-count) { display: none; }
+.map-world[data-far] .map-uses { margin-left: auto; font-size: 14px; }
+
+/* ============== */
+/*  Over the map  */
+/* ============== */
+.map-panel { border: 1px solid var(--color-border); border-radius: 8px; background: var(--color-raised); box-shadow: var(--map-shadow); }
+.map-corner-left,
+.map-corner-right { position: absolute; bottom: 14px; z-index: 10; cursor: default; }
+.map-corner-left { left: 14px; }
+.map-corner-right { left: 14px; right: 14px; display: flex; flex-direction: column; align-items: flex-end; gap: 8px; pointer-events: none; }
+.map-corner-right > * { pointer-events: auto; }
+.map-corner-left,
+.map-corner-right > * { transition: opacity .15s; }
+
+.map-overview { display: block; cursor: grab; touch-action: none; }
+.map-overview [data-kind="root"] { fill: var(--map-head-root); }
+.map-overview [data-kind="object"] { fill: var(--color-faint); }
+.map-overview [data-kind="list"] { fill: var(--map-head-list); }
+.map-overview [data-part="seen"] {
+   fill: color-mix(in srgb, var(--color-accent-fill) 12%, transparent);
+   stroke: var(--color-accent-fill);
+   stroke-width: 1.5;
+   vector-effect: non-scaling-stroke;
+}
+
+@media (prefers-reduced-motion: reduce) {
+   .map-world[data-gliding],
+   .map-corner-left,
+   .map-corner-right > * { transition: none; }
+}

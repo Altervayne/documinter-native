@@ -145,10 +145,10 @@ afterEach(() => {
 vi.setConfig({ testTimeout: 20_000 })
 
 describe('the switch between the views', () => {
-   it('shows the two views there are, stores the choice and hides the sample picker over the table', async () => {
+   it('shows the three views, stores the choice and hides the sample picker over the table', async () => {
       await render()
       await openWithSample()
-      expect(all('[role="radiogroup"][aria-label="View"] button').map(option => option.textContent)).toEqual(['Written', 'Cases'])
+      expect(all('[role="radiogroup"][aria-label="View"] button').map(option => option.textContent)).toEqual(['Map', 'Written', 'Cases'])
       expect(document.querySelector('[aria-label="Sample shown"]')).not.toBeNull()
       await press('Cases')
       expect(document.querySelector('[aria-label="Sample shown"]')).toBeNull()
@@ -156,22 +156,28 @@ describe('the switch between the views', () => {
       expect(schemaOnDisk('invoice').view).toBe('cases')
    })
 
-   it('shows Written for a schema left on the map, without rewriting it', async () => {
+   it('opens a new schema on its map, and one that was left on another view there', async () => {
       await render()
       await openWithSample()
+      expect(all('[data-map-card]')).toHaveLength(3)
+      await press('Written')
+      await press('Schemas')
+      await act(async () => { await session.open(schemaOnDisk('invoice').id) })
+      await settle()
+      expect(document.querySelector('[data-written-lines]')).not.toBeNull()
       await press('Schemas')
       changeSchemaOnDisk('invoice', schema => ({ ...schema, view: 'map' }))
       await act(async () => { await session.open(schemaOnDisk('invoice').id) })
       await settle()
-      expect(document.querySelector('[data-written-lines]')).not.toBeNull()
-      await press('Written')
+      expect(document.querySelector('[data-map-card]')).not.toBeNull()
+      await press('Map')
       expect(session.isSaved()).toBe(true)
-      expect(session.getOpen()?.record.view).toBe('map')
    })
 
    it('keeps the line being written, as one step, and opens its field in the table', async () => {
       await render()
       await openWithSample()
+      await press('Written')
       await click(document.querySelector<HTMLElement>('[data-line][aria-label="total"]')!)
       writeIn(document.querySelector<HTMLInputElement>('[data-active] input')!, 'total number, EUR')
       await press('Cases')

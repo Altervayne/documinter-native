@@ -101,6 +101,7 @@ async function openSchemaWithField(): Promise<void> {
    await click(() => document.querySelector<HTMLElement>('[data-rail-section="schemas"]'))
    await click(named('New schema'))
    write(document.querySelector<HTMLInputElement>('input[aria-label="Name"]')!, 'Invoice')
+   await click(named('Written'))
    await click(named('Add field'))
    write(document.querySelector<HTMLInputElement>('[data-active] input')!, 'number')
 }

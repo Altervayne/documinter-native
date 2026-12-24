@@ -110,8 +110,10 @@ function shape(fields: readonly DataField[] = session.getOpen()?.record.draft ??
 
 const lineTexts = (): string[] => all('[data-line]').map(line => (line.querySelector('input')?.value ?? line.getAttribute('aria-label')) ?? '')
 
+/** A new schema, on its Written view. */
 async function openNew(name: string): Promise<void> {
    await press('New schema')
+   await press('Written')
    writeIn(document.querySelector<HTMLInputElement>('input[aria-label="Name"]')!, name)
 }
 
@@ -119,6 +121,7 @@ async function openWithSample(): Promise<void> {
    vi.mocked(openTextFile).mockResolvedValue({ name: 'lumen.json', text: INVOICE_JSON })
    await press('Read fields from a JSON...')
    writeIn(document.querySelector<HTMLInputElement>('input[aria-label="Name"]')!, 'Invoice')
+   await press('Written')
 }
 
 beforeEach(async () => {
@@ -351,6 +354,8 @@ describe('the Written view', () => {
       await render('fr')
       expect(container.textContent).toContain('Aucun sch\u00E9ma pour l\'instant')
       await press('Nouveau sch\u00E9ma')
+      expect(container.textContent).toContain('Un sch\u00E9ma part d\'une carte.')
+      await press('Texte')
       expect(container.textContent).toContain('Un sch\u00E9ma est une liste de champs, un par ligne.')
    })
 })

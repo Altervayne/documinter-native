@@ -5,7 +5,7 @@
 
 // -- Utils Imports --
 import { ROOT_CARD_ID } from '../lib/schemaRecord'
-import { CARD_HEAD_HEIGHT, boxAround, cardBoxes, cardRowTop, linePath, mapCards } from '../lib/typst/schemas/mapLayout'
+import { CARD_HEAD_HEIGHT, boxAround, cardBoxes, cardLine, cardRowMiddle, cardRowTop, mapCards } from '../lib/typst/schemas/mapLayout'
 import { holdsFields } from '../lib/typst/model/pressFields'
 
 // -- Type Imports --
@@ -15,7 +15,7 @@ import type { MapBox, MapCard } from '../lib/typst/schemas/mapLayout'
 import './schemaStill.css'
 
 interface SchemaStillProps {
-   schema: Pick<SchemaRecord, 'draft' | 'cards' | 'folded'>
+   schema: Pick<SchemaRecord, 'draft' | 'published' | 'cards' | 'folded'>
    /** The fields to point out, by their schema id. */
    hits?:  ReadonlySet<string>
 }
@@ -28,7 +28,7 @@ const SHEET_OFFSET = 14
 const SMALLEST = { width: 1020, height: 440 }
 
 export function SchemaStill({ schema, hits }: SchemaStillProps) {
-   const cards = mapCards(schema.draft, schema.folded)
+   const cards = mapCards(schema.draft, schema.folded, schema.published)
    const boxes = cardBoxes(cards, schema.cards)
    const whole = boxAround([...boxes.values()])
    const width = Math.max(whole.width + MARGIN, SMALLEST.width)
@@ -40,7 +40,7 @@ export function SchemaStill({ schema, hits }: SchemaStillProps) {
          {cards.map(card => {
             const parent = card.parentId === null ? undefined : boxes.get(card.parentId)
             const box = boxes.get(card.id)
-            return parent === undefined || box === undefined ? null : <path key={card.id} className="schema-still-line" d={linePath(parent, card.row, box)} />
+            return parent === undefined || box === undefined ? null : <path key={card.id} className="schema-still-line" d={cardLine(parent, cardRowMiddle(card.row), box).path} />
          })}
          {cards.map(card => <StillCard key={card.id} card={card} box={boxes.get(card.id)!} hits={hits} />)}
       </svg>

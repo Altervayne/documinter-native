@@ -7,7 +7,7 @@
 import { useState } from 'react'
 
 // -- Library Imports --
-import { ArrowLeft, ChevronRight, Database, LayoutTemplate, Table2, TextAlignStart } from 'lucide-react'
+import { ArrowLeft, ChevronRight, Database, LayoutTemplate, Table2, TextAlignStart, Workflow } from 'lucide-react'
 
 // -- Atom Imports --
 import { Button } from '../../atoms/Button'
@@ -31,13 +31,10 @@ import { SchemaNameField } from './SchemaNameField'
 import { StripMenu } from './StripMenu'
 
 // -- Type Imports --
-import type { SchemaRecord } from '../../lib/schemaRecord'
+import type { SchemaRecord, SchemaView } from '../../lib/schemaRecord'
 import type { DataSample, SampleId } from '../../lib/typst/model/types'
 import type { SchemaChange } from '../../lib/typst/schemas/compareSchemas'
 import type { SchemaFollower } from '../../lib/typst/schemas/schemaLibrary'
-
-/** The views of a draft there are. */
-export type EditorView = 'written' | 'cases'
 
 interface EditorStripProps {
    schema:       SchemaRecord
@@ -46,8 +43,8 @@ interface EditorStripProps {
    followers:    readonly SchemaFollower[]
    canSave:      boolean
    isNameTaken:  (name: string) => boolean
-   view:         EditorView
-   onView:       (view: EditorView) => void
+   view:         SchemaView
+   onView:       (view: SchemaView) => void
    onRename:     (name: string) => void
    onShowSample: (id: SampleId) => void
    onBack:       () => void
@@ -69,11 +66,12 @@ export function EditorStrip({ schema, sample, changes, followers, canSave, isNam
                : <b className="truncate font-semibold" title={schema.name}>{schema.name}</b>}
          </span>
          <span className="ml-2.5 shrink-0">
-            <SegmentedIconToggle<EditorView>
+            <SegmentedIconToggle<SchemaView>
                ariaLabel={t.schemaViews}
                value={view}
                onChange={next => { if (next !== view) onView(next) }}
                options={[
+                  { value: 'map', label: t.schemaViewMap, icon: <Workflow size={14} /> },
                   { value: 'written', label: t.schemaViewWritten, icon: <TextAlignStart size={14} /> },
                   { value: 'cases', label: t.schemaViewCases, icon: <Table2 size={14} /> },
                ]}
