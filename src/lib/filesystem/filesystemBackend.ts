@@ -1321,6 +1321,14 @@ export async function createFilesystemBackend(binderRoot: string): Promise<Binde
       return { templates: tin.templates.length, folders: remapped.folders.length, documents: remapped.documents.length, schemas: merged.written }
    }
 
+   /** A backup with something in it means an earlier Replace never finished, and may hold the only copy of what was here:
+    *  it gets a dated name no import touches. If it cannot be moved, the Replace stops before changing anything. */
+   const keepLeftoverBackup = async (): Promise<void> => {
+      const backup = absolutePath(IMPORT_BACKUP_DIR)
+      if ((await readDirOrNone(backup)).length === 0) return
+      await rename(backup, `${backup}-${new Date().toISOString().replace(/[:.]/g, '-')}`)
+   }
+
    /**
     * Wipe the Binder and restore a Tin verbatim, as crash-safely as plugin-fs primitives allow.
     *
@@ -1341,7 +1349,7 @@ export async function createFilesystemBackend(binderRoot: string): Promise<Binde
     * operation, because the Binder root interleaves user content with the preserved `.documinter/` cache
     * and cannot be swapped as a single directory. A crash mid-swap can therefore leave the VISIBLE root
     * with a partial mix (or momentarily empty). Recovery from the backup / staging areas is manual; the
-    * next import clears leftover scaffolding. The index is rebuilt from the swapped-in files,
+    * next Replace keeps a leftover backup under a dated name and clears only the staging area. The index is rebuilt from the swapped-in files,
     * and even if a crash skips that rebuild the open-time reconcile heals it (the index is disposable).
     */
    const replaceFromTin = async (rawTin: TinFile): Promise<TinImportSummary> => {
@@ -1350,9 +1358,9 @@ export async function createFilesystemBackend(binderRoot: string): Promise<Binde
       const tin = withoutSystemFolders(rawTin)
       const stagingPath = (relative: string): string => absolutePath(joinRelative(IMPORT_STAGING_DIR, relative))
 
-      // -- 1. Clear crash debris from any aborted prior import, then open a clean staging root. --
+      // -- 1. Set aside what an unfinished Replace left, then open a clean staging root. --
+      await keepLeftoverBackup()
       try { await remove(absolutePath(IMPORT_STAGING_DIR), { recursive: true }) } catch { /* absent */ }
-      try { await remove(absolutePath(IMPORT_BACKUP_DIR),  { recursive: true }) } catch { /* absent */ }
       await mkdir(absolutePath(IMPORT_STAGING_DIR), { recursive: true })
 
       // -- 2. Build the full new tree in staging. No live file is touched here. planTinMerge rebuilds the

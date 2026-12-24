@@ -464,6 +464,37 @@ describeWithIndex('Replace', () => {
       expect(new Map(liveFiles().map(path => [path, disk.files.get(path)]))).toEqual(before)
    })
 
+   describe('with the backup of a Replace that never finished', () => {
+      const LEFTOVER = `${ROOT}/.documinter/import-backup`
+
+      async function withLeftover(): Promise<{ backend: BinderBackend; tin: TinFile }> {
+         const prepared = await replaceable()
+         disk.directories.add(LEFTOVER)
+         disk.files.set(`${LEFTOVER}/Lost.mint`, 'the only copy')
+         return prepared
+      }
+
+      const keptCopies = (): string[] => disk.under(`${ROOT}/.documinter`).filter(path => path.endsWith('/Lost.mint'))
+
+      it('keeps it under a dated name, through later Replaces too', async () => {
+         const { backend, tin } = await withLeftover()
+         await backend.importTin(tin, 'replace')
+         await backend.importTin(tin, 'replace')
+         expect(keptCopies()).toEqual([expect.stringMatching(/\/import-backup-\d{4}-\d{2}-\d{2}T[\d-]+Z\/Lost\.mint$/)])
+         expect(disk.files.get(keptCopies()[0])).toBe('the only copy')
+         expect(disk.directories.has(LEFTOVER)).toBe(false)
+      })
+
+      it('changes nothing when it cannot be kept', async () => {
+         const { backend, tin } = await withLeftover()
+         const before = liveFiles()
+         disk.failOn = (call, from) => call === 'rename' && from === LEFTOVER
+         await expect(backend.importTin(tin, 'replace')).rejects.toMatch('refused')
+         expect(liveFiles()).toEqual(before)
+         expect(keptCopies()).toEqual([`${LEFTOVER}/Lost.mint`])
+      })
+   })
+
    it('runs a save that was waiting on the restored files, without bringing the old schema back', async () => {
       const { backend, tin } = await replaceable()
       const [, late] = await Promise.all([
