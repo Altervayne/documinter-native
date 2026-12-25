@@ -19,10 +19,13 @@ import { useLang } from '../../../contexts/LangContext'
 
 // -- Utils Imports --
 import { clsx } from '../../../lib/clsx'
-import { fillCounted } from '../../../lib/errors'
+import { fillCounted, fillShown } from '../../../lib/errors'
 import { fieldCount } from '../../../lib/typst/press/dataPanelRows'
 import { unsavedChanges } from '../../../lib/typst/schemas/saveVersion'
 import { shownFieldsOf } from '../../../lib/typst/schemas/schemaLibrary'
+
+// -- Component Imports --
+import { TextLink } from '../../SchemaEditor/TextLink'
 
 // -- Type Imports --
 import type { SchemaMatch } from '../../../lib/typst/schemas/schemaLibrary'
@@ -33,13 +36,16 @@ const SHOWN_PATHS = 2
 interface SchemaCardProps {
    match:         SchemaMatch
    followerCount: number
+   /** The followers a newer version waits for. */
+   behindCount:   number
    onOpen:        () => void
    onRename:      () => void
    onDuplicate:   () => void
    onDelete:      () => void
+   onReview:      () => void
 }
 
-export function SchemaCard({ match: { schema, found }, followerCount, onOpen, onRename, onDuplicate, onDelete }: SchemaCardProps) {
+export function SchemaCard({ match: { schema, found }, followerCount, behindCount, onOpen, onRename, onDuplicate, onDelete, onReview }: SchemaCardProps) {
    const { t } = useLang()
    const [menuPosition, setMenuPosition] = useState<{ x: number; y: number } | null>(null)
    const name = schema.name === '' ? t.schemaNew : schema.name
@@ -100,6 +106,7 @@ export function SchemaCard({ match: { schema, found }, followerCount, onOpen, on
                {found.length === 0
                   ? followerCount === 0 ? t.schemaUsedByNone : fillCounted(followerCount, t.schemaUsedByOne, t.schemaUsedByMany, {})
                   : <span className="font-mono">{found.slice(0, SHOWN_PATHS).map(field => field.path).join(', ')}{found.length > SHOWN_PATHS ? '...' : ''}</span>}
+               {found.length === 0 && behindCount > 0 && <> {'\u00B7'} <TextLink label={fillShown(t.schemaBehind, { count: behindCount })} onClick={onReview} /></>}
             </div>
          </div>
          {menuPosition !== null && <ContextMenu position={menuPosition} entries={entries} onClose={() => setMenuPosition(null)} className="w-[220px]" />}

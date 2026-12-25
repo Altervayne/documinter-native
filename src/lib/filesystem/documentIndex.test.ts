@@ -119,11 +119,11 @@ describe('DocumentIndex previews', () => {
    }
    const lastSql = (): string => cache.statements[cache.statements.length - 1].sql
 
-   it('leaves the previews table alone when the index is cleared', async () => {
+   it('leaves the previews table alone when the contents are replaced', async () => {
       const index = await open()
-      await index.clear()
-      const sql = cache.statements.map(statement => statement.sql)
-      expect(sql).toEqual(['DELETE FROM documents_fts', 'DELETE FROM documents', 'DELETE FROM folders'])
+      await index.replaceContents([{ id: 'a', name: 'a', parentId: '0', sortOrder: 0, createdAt: '', updatedAt: '' }], [])
+      expect(cache.statements.length).toBeGreaterThan(0)
+      expect(cache.statements.filter(statement => statement.sql.includes('previews'))).toEqual([])
    })
 
    it('joins the previews table onto every record read, so no row reads NULL = unknown', async () => {

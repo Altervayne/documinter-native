@@ -79,6 +79,11 @@ export function followersBySchema(documents: readonly BinderDocumentRecord[], te
    return followers
 }
 
+/** Whether a schema has a version its follower did not take, and was not told to leave alone. */
+export function isBehind({ id, revision }: Pick<SchemaFollower, 'id' | 'revision'>, schema: SchemaRecord): boolean {
+   return schema.revision !== null && revision !== schema.revision && schema.skipped[id] !== schema.revision
+}
+
 /** Where each field is printed the most, by field id. A field no document prints is not listed. */
 export function highestUses(followers: readonly SchemaFollower[]): Map<string, FieldUses> {
    const highest = new Map<string, FieldUses>()

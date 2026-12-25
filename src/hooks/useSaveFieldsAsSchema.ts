@@ -14,7 +14,7 @@ import { fillCounted, fillShown, reportError } from '../lib/errors'
 import { isSameSchemaName } from '../lib/schemaRecord'
 import { TYPST_STRUCTURE_UNDO_KIND } from '../lib/typst/model/undoKinds'
 import { linkToSaved } from '../lib/typst/schemas/saveFromDocument'
-import { followersBySchema } from '../lib/typst/schemas/schemaLibrary'
+import { followersBySchema, isBehind } from '../lib/typst/schemas/schemaLibrary'
 import { writeSchemaFromDocument } from '../lib/writeSchemaFromDocument'
 
 // -- Type Imports --
@@ -25,7 +25,7 @@ import type { SchemaFromDocument, SchemaFromDocumentResult } from '../lib/writeS
 
 export type SaveFieldsOutcome = SchemaFromDocumentResult['status'] | 'failed'
 
-export function useSaveFieldsAsSchema({ session, documentId, activeTabKey, openSchema }: DocumentSchemaControls): (request: SchemaFromDocument) => Promise<SaveFieldsOutcome> {
+export function useSaveFieldsAsSchema({ session, documentId, activeTabKey, openSchema, openReview, onSchemaWritten }: DocumentSchemaControls): (request: SchemaFromDocument) => Promise<SaveFieldsOutcome> {
    const { t } = useLang()
    const backend = useBinderBackend()
    const editing = useTypstEditing()
@@ -33,7 +33,7 @@ export function useSaveFieldsAsSchema({ session, documentId, activeTabKey, openS
 
    /** How many other followers take an older version than the one saved. */
    async function behindCount(schema: SchemaRecord): Promise<number> {
-      const isBehind = (follower: SchemaFollower): boolean => follower.id !== documentId && follower.revision !== schema.revision
+      const isOtherBehind = (follower: SchemaFollower): boolean => follower.id !== documentId && isBehind(follower, schema)
       let followers: ReturnType<typeof followersBySchema>
       try {
          followers = followersBySchema(await backend.listDocuments(), await backend.listTemplates())
@@ -41,18 +41,21 @@ export function useSaveFieldsAsSchema({ session, documentId, activeTabKey, openS
          reportError('schema.list', error, { target: 'schema' }, { kind: 'degraded' })
          return 0
       }
-      return [...followers].flatMap(([id, list]) => (id === schema.id ? list.filter(isBehind) : [])).length
+      return [...followers].flatMap(([id, list]) => (id === schema.id ? list.filter(isOtherBehind) : [])).length
    }
 
    async function announce(schema: SchemaRecord, isNew: boolean): Promise<void> {
       const values = { name: schema.name, version: schema.version }
       const behind = isNew ? 0 : await behindCount(schema)
+      const action = behind === 0
+         ? { label: t.schemaOpen, onClick: () => openSchema(schema.id, schema.name) }
+         : { label: t.schemaReview, onClick: () => openReview(schema.id, false) }
       const message = [
          fillShown(isNew ? t.schemaFromSaved : t.schemaFromSavedNext, values),
          ...(behind === 0 ? [] : [fillCounted(behind, t.schemaSavedBehindOne, t.schemaSavedBehind)]),
          t.schemaFromUndo,
       ].join(' ')
-      showToast(message, { type: 'success', action: { label: t.schemaOpen, onClick: () => openSchema(schema.id, schema.name) } })
+      showToast(message, { type: 'success', action })
    }
 
    /** The write's result, or null when the editor still holds a draft of the same schema it could not save. */
@@ -77,6 +80,7 @@ export function useSaveFieldsAsSchema({ session, documentId, activeTabKey, openS
       if (result.status !== 'saved') return result.status
       const { schema } = result
       await session.refresh()
+      onSchemaWritten()
       // Never linked into a document that came to the front meanwhile.
       if (activeTabKey() === tabKey) {
          editing.commit(TYPST_STRUCTURE_UNDO_KIND, current => ({ document: linkToSaved(current, schema), touched: [] }), { coalesce: false })

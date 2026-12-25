@@ -29,7 +29,7 @@ vi.mock('./documentIndex', () => ({
          queryDocuments: fakes.queryDocuments,
          getPathById:    vi.fn(async () => null),
          getAllFolders:  vi.fn(async () => []),
-         clear:          vi.fn(async () => undefined),
+         replaceContents: vi.fn(async () => undefined),
          upsertFolder:   vi.fn(async () => undefined),
          upsertDocument: vi.fn(async () => undefined),
          deleteOrphanPreviews: vi.fn(async () => undefined),

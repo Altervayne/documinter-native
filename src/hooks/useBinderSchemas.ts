@@ -12,8 +12,8 @@ import { reportError } from '../lib/errors'
 import type { SchemaRecord } from '../lib/schemaRecord'
 
 /** The schemas of the Binder, read once and again when something changes on disk. `refresh` reads them after a write
- *  the app made itself. */
-export function useBinderSchemas(): { schemas: SchemaRecord[]; refresh: () => void } {
+ *  the app made itself; `refreshToken` changes after one made elsewhere. */
+export function useBinderSchemas(refreshToken: number): { schemas: SchemaRecord[]; refresh: () => void } {
    const { t } = useLang()
    const backend = useBinderBackend()
    const [schemas, setSchemas] = useState<SchemaRecord[]>([])
@@ -28,7 +28,7 @@ export function useBinderSchemas(): { schemas: SchemaRecord[]; refresh: () => vo
          error => { if (isCurrent) reportError('schema.list', error, { target: 'schema' }, { shown: t.schemaListFailed, retry: refresh }) },
       )
       return () => { isCurrent = false }
-   }, [backend, version, refresh, t])
+   }, [backend, version, refreshToken, refresh, t])
 
    return { schemas, refresh }
 }

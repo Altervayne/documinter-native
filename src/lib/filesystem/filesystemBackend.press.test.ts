@@ -49,7 +49,10 @@ vi.mock('./documentIndex', () => ({
          getDocumentById: vi.fn(async (id: string) => indexState.documents.get(id)?.record ?? null),
          touchLastOpened: vi.fn(async () => undefined),
          getAllFolders:   vi.fn(async () => []),
-         clear:           vi.fn(async () => { indexState.documents.clear() }),
+         replaceContents: vi.fn(async (_folders: unknown, documents: Array<{ record: Record<string, unknown>; path: string }>) => {
+            indexState.documents.clear()
+            for (const { record, path } of documents) indexState.documents.set(String(record.id), { record, path })
+         }),
          upsertFolder:    vi.fn(async () => undefined),
          upsertDocument:  vi.fn(async (record: Record<string, unknown>, path: string) => { indexState.documents.set(String(record.id), { record, path }) }),
          deleteOrphanPreviews: vi.fn(async () => undefined),

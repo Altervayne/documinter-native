@@ -15,6 +15,7 @@ import type { SchemaRecord, SchemaUpdateOptions, SchemaUpdateResult } from './sc
 import type { TinFile } from './tinFile'
 import type { TinImportSummary } from './tinMapping'
 import type { SchemaTakes } from './tinSchemas'
+import type { TypstDocument } from './typst/model/types'
 
 /** An external content change the UI reconciles by re-querying. The filesystem backend fires on
  *  Explorer add / change / delete / move / rename. Coarse on purpose. */
@@ -23,6 +24,26 @@ export type BinderChange =
    | { kind: 'folders' }
    | { kind: 'templates' }
    | { kind: 'all' }
+
+/** A stored document or template, as a schema's updates name it. */
+export interface FollowerRef {
+   kind: 'document' | 'template'
+   id:   string
+}
+
+/** `hasCopy`: the text from before its last update is kept, and it was not changed since. */
+export type FollowerRead =
+   | { status: 'ok'; title: string; updatedAt: string; typst: TypstDocument; hasCopy: boolean }
+   | { status: 'gone' | 'unreadable' }
+
+/** `refused`: the change handed back nothing. `changed`: the file is no longer the one it was. `open`: `mayWrite` said no. */
+export type RewriteResult =
+   | { status: 'written'; updatedAt: string }
+   | { status: 'refused' | 'changed' | 'open' | 'gone' | 'unreadable' }
+
+export type RestoreResult =
+   | { status: 'written'; updatedAt: string }
+   | { status: 'changed' | 'open' | 'gone' | 'unreadable' | 'no-copy' }
 
 /**
  * The persistence surface every backend implements. Operations are whole and atomic; no transaction,
@@ -98,6 +119,20 @@ export interface BinderBackend {
    duplicateSchema(id: string, name: string): Promise<SchemaRecord>
    /** Delete the file. Idempotent. Documents keep their fields and their link. */
    deleteSchema(id: string): Promise<void>
+
+   // ===== REWRITES (documents and templates that are open nowhere) =====
+   /** The content as stored now. Never counts as opening it. Throws when the file is there and cannot be read. */
+   readFollower(target: FollowerRef): Promise<FollowerRead>
+   /** Replace the Typst content of a stored document or template by what `change` makes of the one stored now, null to
+    *  write nothing. The text from before is kept first. `mayWrite` is asked right before the file is replaced. Title,
+    *  file name, folder and order stay. A failure throws, and leaves the file whole. */
+   rewriteFollower(target: FollowerRef, change: (typst: TypstDocument) => TypstDocument | null, mayWrite: () => boolean): Promise<RewriteResult>
+   /** Put back the text kept by the rewrite that gave it `updatedAt`, only while the file still holds what it wrote. */
+   restoreFollower(target: FollowerRef, updatedAt: string, mayWrite: () => boolean): Promise<RestoreResult>
+   /** The documents and templates a copy is kept of; it can be out of date (`hasCopy`). */
+   listKeptCopies(): Promise<FollowerRef[]>
+   /** Look at the files again a moment later: the changes other programs make during a run of rewrites go unseen. */
+   rescan(): void
 
    // ===== BULK (Tin) =====
    collectBinderForTin(): Promise<TinFile>

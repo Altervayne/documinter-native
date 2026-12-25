@@ -6,16 +6,15 @@
  */
 
 // -- Utils Imports --
+import { isPathAtOrUnder } from '../model/dataPath'
 import { serializeField } from '../model/serialize'
 import { fieldUsages } from '../model/pressFieldOperations'
-import { retypeConsequences } from '../model/pressFieldRetype'
 import { pressOf, withPress } from '../model/pressLayer'
 import { sampleHoldsKey, sampleSegments } from '../model/sampleReshape'
 import { applySteps } from './applySteps'
-import { shapePatchOf } from './compareSchemas'
 import { clearSchemaIds, schemaIdsOf } from './fieldIds'
 import { linkToVersion } from './schemaVersion'
-import { decideUpdate } from './updateDecisions'
+import { decideUpdate, updateRowKey } from './updateDecisions'
 import { buildUpdateTarget } from './updateTarget'
 
 // -- Type Imports --
@@ -23,23 +22,28 @@ import type { DataField, TypstDocument } from '../model/types'
 import type { StepRefusal } from './applySteps'
 import type { SchemaChangeKind } from './compareSchemas'
 import type { SchemaVersion } from './schemaVersion'
+import type { FieldUsage } from '../model/pressCascade'
 import type { DecidedRow, HeldRow, UpdateAnswers, UpdateDecisions } from './updateDecisions'
+import type { LossKind, StepLosses } from './updateLosses'
 
 export { updateRowKey } from './updateDecisions'
 export type { UpdateAnswer, UpdateAnswers, UpdateReason, UpdateVerdict } from './updateDecisions'
+export type { LossKind } from './updateLosses'
 
 // #########
 // # TYPES #
 // #########
 
 export interface UpdateRow extends DecidedRow {
-   /** How many samples hold a value for the field, and keep it or lose it to a change of type. */
-   samples: { kept: number; cleared: number }
+   /** How many samples hold a value for the field: those that keep it whole, lose it, or keep its first item alone. */
+   samples: { kept: number; cleared: number; shortened: number }
+   /** The places that stop reading the field with this change. */
+   lost:    Record<LossKind, FieldUsage[]>
 }
 
 export interface UpdatePlan {
    rows:    UpdateRow[]
-   /** Nothing to answer and nothing blocked: "Update all" may take the document. */
+   /** Nothing to answer, nothing blocked and nothing taken away: "Update all" may take the document. */
    isReady: boolean
    /** The updated document, its link the new version's. Null when it follows another schema or none, or when a step
     *  failed: then nothing may be written. */
@@ -50,7 +54,7 @@ export interface UpdatePlan {
 // # HELPERS #
 // ###########
 
-/** The rows a refused step can belong to, the likeliest first. */
+/** The rows a step can belong to, the likeliest first. */
 const ROWS_OF_STEP: Record<SchemaChangeKind, readonly SchemaChangeKind[]> = {
    added:    ['added'],
    renamed:  ['renamed', 'moved', 'added'],
@@ -60,9 +64,9 @@ const ROWS_OF_STEP: Record<SchemaChangeKind, readonly SchemaChangeKind[]> = {
    removed:  ['removed'],
 }
 
-function rowOfRefusal(decisions: UpdateDecisions, refusal: StepRefusal): string | null {
-   const rows = decisions.active.get(refusal.fieldId)
-   for (const kind of ROWS_OF_STEP[refusal.step]) {
+function rowOfStep(decisions: UpdateDecisions, { fieldId, step }: Pick<StepRefusal, 'fieldId' | 'step'>): string | null {
+   const rows = decisions.active.get(fieldId)
+   for (const kind of ROWS_OF_STEP[step]) {
       const rowKey = rows?.get(kind)
       if (rowKey !== undefined) return rowKey
    }
@@ -81,15 +85,29 @@ function followingVersion(document: TypstDocument, schema: SchemaVersion): Typst
    return withPress(document, { ...press, fields: clearSchemaIds(press.fields, id => known.has(id)).fields, schema: linkToVersion(schema) })
 }
 
-function describedRow(document: TypstDocument, row: DecidedRow): UpdateRow {
-   if (row.mine === undefined) return { ...row, samples: { kept: 0, cleared: 0 } }
-   const { path, field } = row.mine
+/** The rows with what their steps take. A sample that loses a value above the field counts as keeping nothing whole. */
+function describedRows(document: TypstDocument, decisions: UpdateDecisions, losses: readonly StepLosses[]): UpdateRow[] {
    const press = pressOf(document)
-   const segments = sampleSegments(press.fields, path)
-   const holding = press.samples.filter(sample => sampleHoldsKey(sample.json, segments, field.key)).length
-   const isCleared = row.change.kind === 'retyped' && row.change.after !== undefined
-      && retypeConsequences(document, path, shapePatchOf(row.change.after.field))?.samples === 'clear'
-   return { ...row, samples: isCleared ? { kept: 0, cleared: holding } : { kept: holding, cleared: 0 } }
+   const pathOf = new Map(decisions.rows.map(row => [row.change.fieldId, row.mine?.path]))
+   return decisions.rows.map(row => {
+      const key = updateRowKey(row.change)
+      const own = losses.filter(loss => rowOfStep(decisions, loss) === key)
+      const lostBy = (kind: LossKind): FieldUsage[] => own.flatMap(loss => loss.uses[kind])
+      const lost = { chip: lostBy('chip'), property: lostBy('property'), repeat: lostBy('repeat'), nested: lostBy('nested'), rule: lostBy('rule') }
+      if (row.mine === undefined) return { ...row, samples: { kept: 0, cleared: 0, shortened: 0 }, lost }
+      const { path, field } = row.mine
+      const segments = sampleSegments(press.fields, path)
+      const isTouched = new Set(losses.flatMap(loss => {
+         const above = pathOf.get(loss.fieldId)
+         return above !== undefined && isPathAtOrUnder(path, above) ? [...loss.cleared, ...loss.shortened] : []
+      }))
+      const samples = {
+         kept:      press.samples.filter(sample => !isTouched.has(sample.id) && sampleHoldsKey(sample.json, segments, field.key)).length,
+         cleared:   new Set(own.flatMap(loss => loss.cleared)).size,
+         shortened: new Set(own.flatMap(loss => loss.shortened)).size,
+      }
+      return { ...row, samples, lost }
+   })
 }
 
 // ########
@@ -102,9 +120,9 @@ export function planUpdate(document: TypstDocument, schema: SchemaVersion, answe
    if (press.schema?.id !== schema.id) return { rows: [], isReady: false, result: null }
    const context = { mine: press.fields, base: press.schema.base, theirs: schema.fields, usesOf: (path: string) => fieldUsages(document, path) }
    const held = new Map<string, HeldRow>()
-   const planOf = (decisions: UpdateDecisions, result: TypstDocument | null): UpdatePlan => ({
-      rows:    decisions.rows.map(row => describedRow(document, row)),
-      isReady: result !== null && decisions.rows.every(row => row.verdict === 'applies' || row.verdict === 'kept'),
+   const planOf = (decisions: UpdateDecisions, result: TypstDocument | null, losses: readonly StepLosses[] = []): UpdatePlan => ({
+      rows:    describedRows(document, decisions, losses),
+      isReady: result !== null && losses.length === 0 && decisions.rows.every(row => row.verdict === 'applies' || row.verdict === 'kept'),
       result,
    })
    for (;;) {
@@ -119,12 +137,12 @@ export function planUpdate(document: TypstDocument, schema: SchemaVersion, answe
       }
       const steps = applySteps(document, target.fields)
       if ('refusal' in steps) {
-         const rowKey = rowOfRefusal(decisions, steps.refusal)
+         const rowKey = rowOfStep(decisions, steps.refusal)
          if (rowKey === null || held.has(rowKey)) return planOf(decisions, null)
          held.set(rowKey, { verdict: 'blocked', reason: steps.refusal.reason })
          continue
       }
       const isReached = areSameFields(pressOf(steps.document).fields, target.fields)
-      return planOf(decisions, isReached ? followingVersion(steps.document, schema) : null)
+      return planOf(decisions, isReached ? followingVersion(steps.document, schema) : null, steps.losses)
    }
 }

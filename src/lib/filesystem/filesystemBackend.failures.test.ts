@@ -56,7 +56,12 @@ vi.mock('./documentIndex', () => ({
          touchLastOpened: vi.fn(async () => undefined),
          getAllFolders:   vi.fn(async () => [...indexState.folders.values()]),
          getFolderChildren: vi.fn(async (parentId: string) => [...indexState.folders.values()].filter(folder => folder.parentId === parentId)),
-         clear:           vi.fn(async () => { indexState.documents.clear(); indexState.folders.clear() }),
+         replaceContents: vi.fn(async (folders: Record<string, unknown>[], documents: Array<{ record: Record<string, unknown>; path: string }>) => {
+            indexState.documents.clear()
+            indexState.folders.clear()
+            for (const folder of folders) indexState.folders.set(String(folder.id), folder)
+            for (const { record, path } of documents) indexState.documents.set(String(record.id), { record, path })
+         }),
          upsertFolder:    vi.fn(async (folder: Record<string, unknown>) => { indexState.folders.set(String(folder.id), folder) }),
          upsertDocument:  vi.fn(async (record: Record<string, unknown>, path: string) => { indexState.documents.set(String(record.id), { record, path }) }),
          deleteOrphanPreviews: vi.fn(async () => undefined),

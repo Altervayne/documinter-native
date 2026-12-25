@@ -4,14 +4,14 @@ import { FIELD_CHIP_TEXT } from '../../inline'
 import { fieldAt } from '../model/dataPath'
 import { allOf, compare, styleRule, visibility } from '../model/fixtures'
 import { reparentField } from '../model/pressFieldMoves'
-import { addField, removeField, renameField, updateField } from '../model/pressFieldOperations'
+import { addField, fieldUsages, removeField, renameField, updateField } from '../model/pressFieldOperations'
 import { planUpdate, updateRowKey } from './planUpdate'
 import { schemaDifferences } from './schemaDifferences'
 import { buildFollowingFixture, following, idsByPath, linkTo, list, object, pathsOf, text, usageKinds, versionOf } from './schemaFixtures'
 
 import type { InlineContent } from '../../../types'
 import type { BlockNode, DataField, FlowNode, TypstDocument } from '../model/types'
-import type { UpdateAnswers, UpdatePlan } from './planUpdate'
+import type { UpdateAnswers, UpdatePlan, UpdateRow } from './planUpdate'
 
 function rowsOf(plan: UpdatePlan): string[] {
    return plan.rows.map(row => [updateRowKey(row.change), row.verdict, ...(row.reason === undefined ? [] : [row.reason]), ...(row.answer === 'schema' ? ['taken'] : [])].join(' '))
@@ -297,7 +297,7 @@ describe('fields the schema drops', () => {
          expect(usageKinds(document, path)).toHaveLength(1)
          const { plan, document: result } = updated(document, drop(base))
          const row = plan.rows.find(candidate => candidate.change.fieldId === id)!
-         expect(row).toMatchObject({ verdict: 'kept', reason: 'stillUsed', answer: 'mine', samples: { kept: 1, cleared: 0 } })
+         expect(row).toMatchObject({ verdict: 'kept', reason: 'stillUsed', answer: 'mine', samples: { kept: 1, cleared: 0, shortened: 0 } })
          expect(row.uses).toHaveLength(1)
          expect(plan.isReady).toBe(true)
          const kept = fieldAt(result.press!.fields, path)
@@ -306,6 +306,7 @@ describe('fields the schema drops', () => {
          const gone = updated(document, drop(base), { [`removed:${id}`]: 'schema' })
          expect(fieldAt(gone.document.press!.fields, path)).toBeNull()
          expect(gone.samples).toEqual([{ a: 1, c: '#112233', l: [{ d: 1 }] }])
+         expect(gone.plan.isReady).toBe(false)
       })
    }
 
@@ -358,7 +359,7 @@ describe('types that change how fields are held', () => {
       expect(updated(document, [list('o', text('a'))]).samples).toEqual([{ o: [{ a: 1 }] }])
       const read = printing(following([text('v')], { v: 'x' }, {}), paragraph('p', { richText: chip('v') }))
       const { plan, samples } = updated(read, [object('v', text('fresh'))])
-      expect(plan.rows.find(row => row.change.kind === 'retyped')?.samples).toEqual({ kept: 0, cleared: 1 })
+      expect(plan.rows.find(row => row.change.kind === 'retyped')?.samples).toEqual({ kept: 0, cleared: 1, shortened: 0 })
       expect(samples).toEqual([{}, {}])
    })
 
@@ -373,6 +374,74 @@ describe('types that change how fields are held', () => {
       // The list around it became an object here: it can repeat nothing.
       const flat = updateField(following([list('l', text('a'))]), 'l', { type: 'object' }).document
       expect(rowsOf(updated(flat, [list('l', text('a'), sub)]).plan)).toEqual(['added:sub kept parentGone'])
+   })
+})
+
+// #####################
+// # WHAT GOES         #
+// #####################
+
+describe('an update that takes something away is never ready', () => {
+   const nothing = { chip: 0, property: 0, repeat: 0, nested: 0, rule: 0 }
+   const all = { kept: 0, cleared: 0, shortened: 0 }
+   const invoice = buildFollowingFixture()
+   const [, client, items, total] = invoice.press!.fields
+   const inInvoice = (field: DataField, next: Partial<DataField>): DataField[] => {
+      const { itemType: _itemType, fields: _fields, ...rest } = field
+      return invoice.press!.fields.map(other => (other === field ? { ...rest, ...next } : other))
+   }
+
+   /** The one row of an update, what it says it takes, and whether the document lost exactly that. */
+   function taken(document: TypstDocument, theirs: DataField[], rowKey: string, answers: UpdateAnswers = {}): { isReady: boolean; samples: UpdateRow['samples']; lost: Record<string, number>; result: TypstDocument } {
+      const { plan, document: result } = updated(document, theirs, answers)
+      const row = plan.rows.find(candidate => updateRowKey(candidate.change) === rowKey)!
+      return { isReady: plan.isReady, samples: row.samples, lost: Object.fromEntries(Object.entries(row.lost).map(([kind, uses]) => [kind, uses.length])), result }
+   }
+   const chipsIn = (document: TypstDocument): number => fieldUsages(document, 'client').concat(fieldUsages(document, 'total'), fieldUsages(document, 'items')).filter(usage => usage.kind === 'chip').length
+
+   it('a list made one object keeps the first item alone, and a row number and the repeat go', () => {
+      const { result, ...said } = taken(invoice, inInvoice(items, { type: 'object', fields: items.fields }), 'retyped:id:items')
+      expect(said).toEqual({ isReady: false, samples: { ...all, kept: 1, shortened: 1 }, lost: { ...nothing, chip: 1, repeat: 1 } })
+      expect(JSON.parse(invoice.press!.samples[0].json).items.length).toBeGreaterThan(1)
+      expect(JSON.parse(result.press!.samples[0].json).items).toEqual(JSON.parse(invoice.press!.samples[0].json).items[0])
+   })
+
+   it('a number made an object loses its values and its chip', () => {
+      const { result, ...said } = taken(invoice, inInvoice(total, { type: 'object', fields: [] }), 'retyped:id:total')
+      expect(said).toEqual({ isReady: false, samples: { ...all, cleared: 2 }, lost: { ...nothing, chip: 1 } })
+      expect(chipsIn(result)).toBe(chipsIn(invoice) - 1)
+   })
+
+   it('chips go while the values stay: a number made a list of texts, an object made a list', () => {
+      const texts = taken(invoice, inInvoice(total, { type: 'array', itemType: 'string' }), 'retyped:id:total')
+      expect(texts).toMatchObject({ isReady: false, samples: { ...all, kept: 2 }, lost: { ...nothing, chip: 1 } })
+      const wrapped = taken(invoice, inInvoice(client, { type: 'array', itemType: 'object', fields: client.fields }), 'retyped:id:client')
+      expect(wrapped).toMatchObject({ isReady: false, samples: { ...all, kept: 2 } })
+      expect(wrapped.lost.chip).toBe(chipsIn(invoice) - chipsIn(wrapped.result))
+      expect(wrapped.lost.chip).toBeGreaterThan(0)
+   })
+
+   it('rules and properties that no longer read a new type', () => {
+      const start = following([text('n', 'n', { type: 'number' }), text('c', 'c', { type: 'color' })], { n: 1, c: '#112233' })
+      const ruled = printing(start, paragraph('p', { rules: visibility('showWhen', allOf(compare('n', 'greater', 3))) }))
+      expect(taken(ruled, [text('n'), text('c', 'c', { type: 'color' })], 'retyped:n')).toMatchObject({ isReady: false, samples: { ...all, kept: 1 }, lost: { ...nothing, rule: 1 } })
+      const present = printing(start, paragraph('p', { rules: visibility('showWhen', allOf(compare('n', 'present'))) }))
+      expect(taken(present, [text('n'), text('c', 'c', { type: 'color' })], 'retyped:n')).toMatchObject({ isReady: true, samples: { ...all, kept: 1 }, lost: nothing })
+      const accent: TypstDocument = { ...start, styles: { base: 'plain', from: { accent: 'c' } } }
+      expect(taken(accent, [text('n', 'n', { type: 'number' }), text('c')], 'retyped:c')).toMatchObject({ isReady: false, lost: { ...nothing, property: 1 } })
+   })
+
+   it('a value moved out of a list, or into one with no items', () => {
+      const out = taken(following([list('l', text('a'))], { l: [{ a: 1 }, { a: 2 }] }, { l: [{ a: 1 }] }), [list('l'), text('a')], 'moved:a')
+      expect(out).toMatchObject({ isReady: false, samples: { kept: 1, cleared: 0, shortened: 1 }, lost: nothing })
+      const into = taken(following([text('a'), list('l')], { a: 1, l: [] }, { a: 1, l: [{}, {}] }), [list('l', text('a'))], 'moved:a')
+      expect(into).toMatchObject({ isReady: false, samples: { kept: 1, cleared: 1, shortened: 0 } })
+      expect(into.result.press!.samples.map(sample => JSON.parse(sample.json))).toEqual([{ l: [] }, { l: [{ a: 1 }, { a: 1 }] }])
+   })
+
+   it('a dropped field once chosen, with the places that printed it', () => {
+      const document = printing(following([text('a'), text('b')], { a: 1 }), paragraph('p', { richText: chip('a') }))
+      expect(taken(document, [text('b')], 'removed:a', { 'removed:a': 'schema' })).toMatchObject({ isReady: false, samples: { ...all, kept: 1 }, lost: { ...nothing, chip: 1 } })
    })
 })
 

@@ -16,11 +16,12 @@ export type SchemaLineState =
    | { kind: 'skipped'; version: number }
    | { kind: 'current'; differences: SchemaDifference[] }
 
-/** Null when the document follows nothing, or another schema than `record`. */
-export function schemaLineState(document: TypstDocument, record: SchemaRecord, documentId: string | null): SchemaLineState | null {
+/** Null when the document follows nothing, or another schema than `record`. `tabSkip` is the revision skipped in a tab
+ *  whose document has no id in the schema's own list yet. */
+export function schemaLineState(document: TypstDocument, record: SchemaRecord, documentId: string | null, tabSkip?: string): SchemaLineState | null {
    const link = document.press?.schema
    if (link === undefined || link.id !== record.id) return null
    if (record.revision === null || record.revision === link.revision) return { kind: 'current', differences: schemaDifferences(document) }
-   const isSkipped = documentId !== null && record.skipped[documentId] === record.revision
+   const isSkipped = tabSkip === record.revision || (documentId !== null && record.skipped[documentId] === record.revision)
    return isSkipped ? { kind: 'skipped', version: record.version } : { kind: 'newer' }
 }

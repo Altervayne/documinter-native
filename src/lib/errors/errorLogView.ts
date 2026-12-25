@@ -84,6 +84,7 @@ export type OperationLabelKey =
    | 'opRenameSchema'
    | 'opDuplicateSchema'
    | 'opDeleteSchema'
+   | 'opUpdateToSchema'
    | 'opOpenTin'
    | 'opMergeTin'
    | 'opReplaceWithTin'
@@ -248,6 +249,7 @@ const OPERATION_LABELS: Record<ErrorOperation, OperationLabelKey> = {
    'schema.rename':               'opRenameSchema',
    'schema.duplicate':            'opDuplicateSchema',
    'schema.delete':               'opDeleteSchema',
+   'schema.update':               'opUpdateToSchema',
    'schema.import':               'opReadSchemaJson',
    'tin.open':                    'opOpenTin',
    'tin.import.merge':            'opMergeTin',

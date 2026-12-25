@@ -60,7 +60,7 @@ export default defineConfig([
     // The Schemas page and the schema editor, split by job: keep each part from regrowing into one file.
     files: [
       'src/organisms/MainMenu/Schemas/*.tsx',
-      'src/organisms/SchemaEditor/**/*.{ts,tsx}',
+      'src/organisms/SchemaEditor/**/*.{ts,tsx}', 'src/organisms/SchemaReview/**/*.{ts,tsx}',
       'src/molecules/SchemaMapStage/**/*.{ts,tsx}',
       'src/organisms/SaveAsSchemaDialog/**/*.{ts,tsx}',
       'src/organisms/SchemaPicker/**/*.{ts,tsx}',

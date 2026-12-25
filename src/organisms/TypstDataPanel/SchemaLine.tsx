@@ -20,6 +20,7 @@ import { useBinderSchemas } from '../../hooks/useBinderSchemas'
 
 // -- Utils Imports --
 import { fillShown, reportError } from '../../lib/errors'
+import { writeSkippedVersion } from '../../lib/schemaReview'
 import { schemaLineState } from '../../lib/typst/schemas/schemaLineState'
 
 // -- Component Imports --
@@ -42,20 +43,23 @@ export function SchemaLine({ controls }: { controls: DocumentSchemaControls }) {
    const { t } = useLang()
    const backend = useBinderBackend()
    const { document } = useTypstEditing()
-   const { schemas, refresh } = useBinderSchemas()
+   const { documentId, isReadOnly, openSchema, openReview, skippedRevision, skipInTab, refreshToken, onSchemaWritten } = controls
+   const { schemas, refresh } = useBinderSchemas(refreshToken)
    const [anchor, setAnchor] = useState<DOMRect | null>(null)
    const link = document.press?.schema
    const schema = schemas.find(candidate => candidate.id === link?.id)
-   const { documentId, isReadOnly, openSchema } = controls
-   const state = schema === undefined ? null : schemaLineState(document, schema, documentId)
+   const state = schema === undefined ? null : schemaLineState(document, schema, documentId, skippedRevision)
    if (link === undefined || schema === undefined || state === null) return null
 
-   async function skip({ id, name, revision }: SchemaRecord, followerId: string): Promise<void> {
+   async function skip({ id, name, revision }: SchemaRecord): Promise<void> {
       if (revision === null) return
+      if (documentId === null) {
+         skipInTab(revision)
+         return
+      }
       const fail = (error: unknown): void => { reportError('schema.save', error, { target: 'schema' }, { shown: fillShown(t.schemaLineSkipFailed, { name }) }) }
       try {
-         const result = await backend.updateSchema(id, current => ({ ...current, skipped: { ...current.skipped, [followerId]: revision } }))
-         if (result.status === 'unreadable') fail(new Error(result.reason))
+         if (await writeSkippedVersion(backend, id, documentId, revision)) onSchemaWritten()
       } catch (error) {
          fail(error)
       }
@@ -70,9 +74,10 @@ export function SchemaLine({ controls }: { controls: DocumentSchemaControls }) {
                <TableProperties size={14} className="shrink-0 text-muted" />
                <span className="min-w-0 flex-1">{before}<b className="font-semibold">{schema.name}</b>{after}</span>
             </div>
-            {documentId !== null && !isReadOnly && (
+            {!isReadOnly && (
                <div className="mt-[7px] ml-5 flex gap-1.5">
-                  <Button size="sm" variant="ghost" onClick={() => void skip(schema, documentId)}>{t.schemaLineSkip}</Button>
+                  <Button size="sm" onClick={() => openReview(schema.id, true)}>{t.schemaReview}</Button>
+                  <Button size="sm" variant="ghost" onClick={() => void skip(schema)}>{t.schemaLineSkip}</Button>
                </div>
             )}
          </div>

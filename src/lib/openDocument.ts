@@ -31,6 +31,7 @@ export function withSnapshot(document: OpenDocument, snapshot: DocSnapshot): Ope
       saveStatus:            document.saveStatus,
       pendingNewDocFolderId: document.pendingNewDocFolderId,
       syncedUpdatedAt:       document.syncedUpdatedAt,
+      ...(document.syncedTypst === undefined ? {} : { syncedTypst: document.syncedTypst }),
    }
    return { ...identity, ...snapshot }
 }
@@ -81,6 +82,31 @@ export function mintBodyOf(document: OpenDocument): MintBody {
    return snapshotOf(document)
 }
 
+function syncedContent(content: LoadedDocument | OpenDocument): Pick<OpenDocument, 'syncedTypst'> {
+   return content.kind === 'typst' ? { syncedTypst: content.typst } : {}
+}
+
+/** Whether two states of a tab hold the same content. An edit replaces what it changes, so references tell. */
+export function holdsSameContent(document: OpenDocument, other: OpenDocument): boolean {
+   const content = new Map<string, unknown>(Object.entries(snapshotOf(other)))
+   return Object.entries(snapshotOf(document)).every(([key, value]) => content.get(key) === value)
+}
+
+/** The tab once `written`, a state it had, was saved: in sync with that version, and still unsaved when it was edited
+ *  during the write. A record that could not be read back leaves the date as it was. A tab that took another file
+ *  meanwhile is left as it is. */
+export function withSavedVersion(document: OpenDocument, written: OpenDocument, savedId: string, updatedAt: string | undefined): OpenDocument {
+   if (document.documentId !== null && document.documentId !== savedId) return document
+   return {
+      ...document,
+      documentId:            savedId,
+      saveStatus:            holdsSameContent(document, written) ? 'saved' : 'dirty',
+      pendingNewDocFolderId: null,
+      syncedUpdatedAt:       updatedAt ?? document.syncedUpdatedAt,
+      ...syncedContent(written),
+   }
+}
+
 /** A tab showing a loaded document: a fresh key, clean, in sync with the disk version it was read at. */
 export function tabFromLoaded(loaded: LoadedDocument, documentId: string | null): OpenDocument {
    return {
@@ -92,6 +118,7 @@ export function tabFromLoaded(loaded: LoadedDocument, documentId: string | null)
       // A real load carries a non-empty ISO stamp; an empty one (a legacy autosave with no timestamp) means
       // never-synced, so it maps to null.
       syncedUpdatedAt:       loaded.updatedAt || null,
+      ...syncedContent(loaded),
    }
 }
 
@@ -110,6 +137,7 @@ export function withLoadedContent(document: OpenDocument, loaded: LoadedDocument
       pendingNewDocFolderId: document.pendingNewDocFolderId,
       saveStatus:            'clean',
       syncedUpdatedAt:       loaded.updatedAt,
+      ...syncedContent(loaded),
    }
 }
 

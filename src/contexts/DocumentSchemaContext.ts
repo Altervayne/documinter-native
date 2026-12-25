@@ -22,6 +22,15 @@ export interface DocumentSchemaControls {
    openSchema:    (id: string, name: string) => void
    /** Opens the Schemas page on a new schema. */
    newSchema:     () => void
+   /** Opens the review of the documents behind a schema, on the document shown when `onThisDocument`. */
+   openReview:    (schemaId: string, onThisDocument: boolean) => void
+   /** The version not to mention to a document that has never been saved. */
+   skippedRevision: string | undefined
+   skipInTab:       (revision: string) => void
+   /** Changes when the schemas were written by something else than the panel. */
+   refreshToken:    number
+   /** The panel wrote to a schema's file. */
+   onSchemaWritten: () => void
 }
 
 export const DocumentSchemaContext = createContext<DocumentSchemaControls | null>(null)

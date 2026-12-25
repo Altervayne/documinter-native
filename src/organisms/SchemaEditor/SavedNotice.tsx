@@ -15,10 +15,11 @@ interface SavedNoticeProps {
    /** How many documents and templates follow an older version. */
    behindCount: number
    onClose:     () => void
+   onReview:    () => void
 }
 
 /** What saving a version did, and did not do: no document has changed. */
-export function SavedNotice({ version, behindCount, onClose }: SavedNoticeProps) {
+export function SavedNotice({ version, behindCount, onClose, onReview }: SavedNoticeProps) {
    const { t } = useLang()
    const effect = behindCount === 0 ? t.schemaSavedReady : fillCounted(behindCount, t.schemaSavedBehindOne, t.schemaSavedBehind)
    return (
@@ -26,6 +27,7 @@ export function SavedNotice({ version, behindCount, onClose }: SavedNoticeProps)
          <CircleCheck size={15} className="shrink-0 text-muted" />
          <span className="min-w-0 flex-1">{fillShown(t.schemaSaved, { version })} {effect}</span>
          <Button size="sm" variant="ghost" onClick={onClose}>{behindCount === 0 ? t.schemaSavedClose : t.schemaSavedLater}</Button>
+         {behindCount > 0 && <Button size="sm" onClick={onReview}>{t.schemaReviewDocuments}</Button>}
       </div>
    )
 }

@@ -83,6 +83,7 @@ const OPERATION_DESCRIPTIONS = {
    'schema.rename':                 'Renaming a schema',
    'schema.duplicate':              'Duplicating a schema',
    'schema.delete':                 'Deleting a schema',
+   'schema.update':                 'Updating a document to its schema',
    'schema.import':                 'Reading the fields of a schema from a JSON file',
 
    // ==== Tins ====

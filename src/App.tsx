@@ -13,9 +13,12 @@ import { readAutosave, clearLegacyAutosave } from './lib/autosaveStorage'
 import { NameTakenError } from './lib/filesystem/filesystemBackend'
 import { tinExportFailureText, tinImportFailureText } from './lib/tinFailureMessage'
 import { loadSessionDocuments, saveAndReadBack, saveCopyToFolder, SaveAsCopyLeftError } from './lib/documentPersistence'
+import { createDiskQuestions } from './lib/diskQuestions'
+import { createFirstSaves } from './lib/firstSaves'
+import { createOwnSaves } from './lib/ownSaves'
 import { readMint } from './lib/filesystem/mintFile'
 import { refusalMessage } from './lib/refusalMessage'
-import { applyTypstOperation, mintBodyOf, saveArgumentsOf, snapshotOf, tabFromLoaded, withLoadedContent, withRestoredSnapshot, withSnapshot, withTabSaveStatus } from './lib/openDocument'
+import { applyTypstOperation, holdsSameContent, mintBodyOf, saveArgumentsOf, snapshotOf, tabFromLoaded, withLoadedContent, withRestoredSnapshot, withSavedVersion, withSnapshot, withTabSaveStatus } from './lib/openDocument'
 import { classifyDiskChange } from './lib/native/diskConflict'
 import { binderRelativePath, fileNameOf, readLaunchFileText, readLaunchFileBytes } from './lib/native/launchFile'
 import type { ReadOnlyReason } from './lib/blockClipboard/menuState'
@@ -74,6 +77,9 @@ import { readNewDocumentDefaults } from './lib/newDocumentDefaults'
 import { useSectionMutations } from './hooks/useSectionMutations'
 import { useAppShortcuts } from './hooks/useAppShortcuts'
 import { useSaveOnLeave, useSchemaSession } from './hooks/useSchemaDraft'
+import { useReviewTabs } from './hooks/useReviewTabs'
+import { useTabSkips } from './hooks/useTabSkips'
+import { tabReviewKey } from './lib/schemaReview'
 import { useTabScrollMemory } from './hooks/useTabScrollMemory'
 import { useBlockClipboard } from './hooks/useBlockClipboard'
 import { useBlockMutations } from './hooks/useBlockMutations'
@@ -217,6 +223,11 @@ const RECOVERY_STORE = isTauri() ? nativeRecoveryStore : null
 
 // What resets a crashed surface while no tab is open: the first document opened starts it fresh.
 const NO_TAB_RESET_KEY = 'no-tab'
+
+// How many times a tab is written before it is left, while it is edited during each write.
+const FLUSH_PASSES = 3
+// The turns waited for a render to bring openDocumentsRef up to date.
+const MIRROR_TRIES = 100
 
 // The Typst panel bodies, made once: they take no props, so the same element on every render of App lets a panel
 // render only for the document, the tab state and the contexts it reads.
@@ -490,25 +501,26 @@ export default function App() {
    // toast's Undo only ever undoes the step it reports.
    const { historyChanged, offer: offerUndoStep } = useUndoOffers(activeTabKeyRef)
 
-   // The single choke point every content lever routes through: snapshot the active tab's pre-edit slice
-   // into history, then apply the edit. `kind` coalesces a burst of like edits into one entry, unless
+   // The single choke point every content lever routes through (commitActiveEdit, for the active tab): snapshot the
+   // tab's pre-edit slice into history, then apply the edit. `kind` coalesces a burst of like edits into one entry, unless
    // `options.coalesce` is false (a structural edit). produceNext runs inside the functional update so it
    // composes on the freshest state (two levers can commit in one tick: a page op writes sections then
    // format). Bookkeeping writes (save status, tab open/close) never come here.
    // An edit with `defersRender` (a key typed on the page) is applied to the mirror at once, so the next edit and the
    // next probe compose on it, and reaches React after the next paint (deferRender); any other write hands it over
    // first.
-   const commitActiveEdit = useCallback((kind: string, produceNext: (document: OpenDocument) => OpenDocument, options?: RecordOptions & { defersRender?: boolean }) => {
-      const tabKey = activeTabKeyRef.current
+   // With `mirrorsNow` the mirror holds the edit at once, as after an undo, so a save asked for right after writes it;
+   // the caller has made sure that the mirror misses no earlier edit.
+   const commitTabEdit = useCallback((tabKey: string, kind: string, produceNext: (document: OpenDocument) => OpenDocument, options?: RecordOptions & { defersRender?: boolean; mirrorsNow?: boolean }) => {
       const base = openDocumentsRef.current
-      const activeTab = base.find(document => document.tabKey === tabKey)
+      const editedTab = base.find(document => document.tabKey === tabKey)
       // A tab showing a recovery copy takes no edit: it is there to compare.
-      if (tabKey === null || !activeTab || readOnlyTabsRef.current.has(tabKey)) return
+      if (!editedTab || readOnlyTabsRef.current.has(tabKey)) return
       if (isPerfTraceEnabled()) noteEditOrigin(nowMs())
       const previous = historyRef.current.get(tabKey) ?? emptyHistory()
-      const { coalesceMs, depthCap } = historyLimitsOf(activeTab.kind === 'typst', isTypstTextUndoKind(kind))
-      historyRef.current.set(tabKey, recordEdit(previous, snapshotOf(activeTab), kind, Date.now(), coalesceMs, depthCap, options))
-      historyChanged()
+      const { coalesceMs, depthCap } = historyLimitsOf(editedTab.kind === 'typst', isTypstTextUndoKind(kind))
+      historyRef.current.set(tabKey, recordEdit(previous, snapshotOf(editedTab), kind, Date.now(), coalesceMs, depthCap, options))
+      if (tabKey === activeTabKeyRef.current) historyChanged()
       const produce = (documents: OpenDocument[]): OpenDocument[] => documents.map(document =>
          document.tabKey === tabKey ? produceNext(document) : document)
       // A deferred edit's undo buttons update with its hand-over: a change of them now would render App in the key's
@@ -521,8 +533,12 @@ export default function App() {
          return
       }
       hasUnmirroredEditRef.current = true
+      if (options?.mirrorsNow === true) openDocumentsRef.current = produce(base)
       setOpenDocuments(produce)
    }, [refreshHistoryFlags, historyChanged, readOnlyTabsRef, deferRender, setOpenDocuments])
+   const commitActiveEdit = useCallback((kind: string, produceNext: (document: OpenDocument) => OpenDocument, options?: RecordOptions & { defersRender?: boolean }) => {
+      if (activeTabKeyRef.current !== null) commitTabEdit(activeTabKeyRef.current, kind, produceNext, options)
+   }, [commitTabEdit])
 
    // Write a restored slice back onto a tab, leaving its identity + save bookkeeping untouched. Goes
    // through the same setOpenDocuments path as a live edit, so autosave and the pure paged reflow
@@ -776,6 +792,11 @@ export default function App() {
    // a save, so one skip flag + one timer suffice; switching tabs flushes the outgoing save first (activateTab).
    const skipNextAutosaveRef  = useRef(true)   // skip the initial mount cycle (no spurious save)
    const hasHydratedRef       = useRef(false)
+   const [ownSaves]           = useState(createOwnSaves)
+   const [firstSaves]         = useState(createFirstSaves)
+   const [diskQuestions]      = useState(createDiskQuestions)
+   // The active tab as the last autosave cycle found it.
+   const cycledTabRef         = useRef<OpenDocument | undefined>(undefined)
    const autosaveTimerRef     = useRef<ReturnType<typeof setTimeout> | null>(null)
    // Read in the first render so the persistence effect can't overwrite the stored set before the hydration
    // effect reads it.
@@ -938,60 +959,77 @@ export default function App() {
    // Autosave on any document change, debounced 1.5s. Runs ONLY for a tab already bound to a record
    // (documentId set). A scratch tab persists nothing here until an explicit Save binds it via persistNow.
    useEffect(() => {
+      const activeTab = openDocumentsRef.current.find(document => document.tabKey === activeTabKeyRef.current)
+      const cycledTab = cycledTabRef.current
+      cycledTabRef.current = activeTab
       if (skipNextAutosaveRef.current) {
          skipNextAutosaveRef.current = false
-         // A skipped cycle is a programmatic load/replace/hydration; the active tab is in sync with storage,
-         // so force it clean. Without this a transient 'dirty' (e.g. StrictMode's double mount) sticks the
-         // pill at "Unsaved changes" after a reload with no save pending.
-         if (activeTabKeyRef.current !== null) setTabSaveStatus(activeTabKeyRef.current, 'clean')
-         return
+         // A skipped cycle is a load, a hydration or another tab shown: no edit. A tab that arrives with unsaved work
+         // (its save failed, or it was changed in the background) keeps saying so and gets its autosave below; one
+         // whose save is under way is settled by that save.
+         if (activeTab?.saveStatus !== 'dirty') {
+            if (activeTab !== undefined && activeTab.saveStatus !== 'saving') setTabSaveStatus(activeTab.tabKey, 'clean')
+            return
+         }
       }
-      // A scratch tab has no record: persist nothing, schedule nothing (no timer to clean up either). Read
-      // the id off the ref so binding it later via persistNow doesn't re-trigger this with a spurious save.
-      const activeTab = openDocumentsRef.current.find(document => document.tabKey === activeTabKeyRef.current)
+      // A tab that took a file, by its first save or a Save As, is only saved again when it was edited meanwhile.
+      const onlyTookFile = activeTab !== undefined && cycledTab !== undefined && cycledTab.tabKey === activeTab.tabKey
+         && cycledTab.documentId !== activeTab.documentId && holdsSameContent(activeTab, cycledTab)
+      if (onlyTookFile && (activeTab.saveStatus === 'clean' || activeTab.saveStatus === 'saved')) return
+      // A scratch tab has no record: persist nothing, schedule nothing (no timer to clean up either).
       if (!activeTab || activeTab.documentId === null || !canSaveTab(activeTab.tabKey, readOnlyTabsRef.current)) return
       // Capture the tab that originated this edit. The resolved save promotes/marks THIS tab by key,
       // never whatever happens to be active when the promise settles.
       const originatingTabKey = activeTab.tabKey
       setTabSaveStatus(originatingTabKey, 'dirty')
-      autosaveTimerRef.current = setTimeout(() => {
+      const write = (): void => {
          // Read the originating tab's latest content and identity at fire time (a prior cycle may have
-         // promoted it). A tab closed since has nothing left to save.
+         // promoted it). A tab closed or saved since has nothing left to save.
          const originatingTab = openDocumentsRef.current.find(document => document.tabKey === originatingTabKey)
-         if (!originatingTab) return
+         if (!originatingTab || originatingTab.saveStatus === 'saved' || originatingTab.saveStatus === 'clean') return
+         // The answer about the other version on disk writes the tab, or replaces it.
+         if (diskQuestions.isAsked(originatingTabKey)) return
          const { state, presentation: chrome } = saveArgumentsOf(originatingTab)
          setTabSaveStatus(originatingTabKey, 'saving')
          // The record read back syncs the tab to the version just written, so the watcher does not read this
          // save as external. Only a failed write lands in the catch.
-         saveAndReadBack(
+         ownSaves.track(originatingTab.documentId, saveAndReadBack(
             backend,
             state,
             chrome,
             originatingTab.documentId ?? undefined,
             originatingTab.pendingNewDocFolderId ?? undefined,
             { ...documentErrorContext(originatingTab), trigger: 'autosave' },
-         ).then(({ savedId, record: savedRecord }) => {
+         )).then(({ savedId, record: savedRecord }) => {
             setOpenDocuments(documents => documents.map(document =>
-               document.tabKey === originatingTabKey
-                  ? { ...document, documentId: document.documentId ?? savedId, saveStatus: 'saved', pendingNewDocFolderId: null, syncedUpdatedAt: savedRecord?.updatedAt ?? document.syncedUpdatedAt }
-                  : document))
+               document.tabKey === originatingTabKey ? withSavedVersion(document, originatingTab, savedId, savedRecord?.updatedAt) : document))
          }, error => {
             setTabSaveStatus(originatingTabKey, 'dirty')
             if (error instanceof NameTakenError) notifyNameTakenRef.current(originatingTabKey, originatingTab.documentId)
             else reportSaveFailedRef.current(error, originatingTabKey, 'autosave')
          })
+      }
+      autosaveTimerRef.current = setTimeout(() => {
+         const looking = diskQuestions.looking(originatingTabKey)
+         if (looking === null) write()
+         else void looking.then(write)
       }, 1500)
       return () => {
          if (autosaveTimerRef.current !== null) clearTimeout(autosaveTimerRef.current)
       }
-   }, [kind, meta, content, docTheme, docAccent, presentation, format, setTabSaveStatus, backend, readOnlyTabsRef, setOpenDocuments])
+   }, [documentId, kind, meta, content, docTheme, docAccent, presentation, format, setTabSaveStatus, backend, ownSaves, diskQuestions, readOnlyTabsRef, setOpenDocuments])
 
-   // Fade the "Saved" indicator out after 2.5 s
+   // Fade the "Saved" indicator out after 2.5 s, unless the tab has unsaved work again by then.
    useEffect(() => {
       if (saveStatus !== 'saved') return
-      const clearTimer = setTimeout(() => { if (activeTabKeyRef.current !== null) setTabSaveStatus(activeTabKeyRef.current, 'clean') }, 2500)
+      const clearTimer = setTimeout(() => {
+         const tabKey = activeTabKeyRef.current
+         if (tabKey === null) return
+         setOpenDocuments(documents => documents.some(document => document.tabKey === tabKey && document.saveStatus === 'saved')
+            ? withTabSaveStatus(documents, tabKey, 'clean') : documents)
+      }, 2500)
       return () => clearTimeout(clearTimer)
-   }, [saveStatus, setTabSaveStatus])
+   }, [saveStatus, setOpenDocuments])
 
    // Browser tab title, asterisk while there are changes on disk: a bound tab mid-save cycle, or a
    // scratch tab that has never been saved at all.
@@ -999,6 +1037,11 @@ export default function App() {
       const baseTitle = meta.title ? `${meta.title} - Documinter` : 'Documinter'
       document.title  = (saveStatus !== 'clean' || activeNeverSaved) ? `* ${baseTitle}` : baseTitle
    }, [saveStatus, activeNeverSaved, meta.title])
+
+   // Waits for `isReached`, for the render that brings the mirror up to date.
+   const [untilMirror] = useState(() => async (isReached: () => boolean): Promise<void> => {
+      for (let tries = 0; tries < MIRROR_TRIES && !isReached(); tries += 1) await new Promise(resolve => setTimeout(resolve, 0))
+   })
 
    // Write a tab's document now (persistNow: the active tab, cancelling its pending autosave; a failed save's
    // Try again: the tab that failed). The SINGLE explicit binding point: for
@@ -1012,11 +1055,16 @@ export default function App() {
          clearTimeout(autosaveTimerRef.current)
          autosaveTimerRef.current = null
       }
+      // Asked again after each wait: of two saves waiting together, only one may make the file.
+      const pending = (): Promise<unknown> | null => diskQuestions.looking(flushTabKey) ?? firstSaves.landing(flushTabKey)
+      for (let wait = pending(); wait !== null; wait = pending()) await wait
+      if (firstSaves.idOf(flushTabKey) !== null) await untilMirror(() => openDocumentsRef.current.find(document => document.tabKey === flushTabKey)?.documentId !== null)
       const flushTab = openDocumentsRef.current.find(document => document.tabKey === flushTabKey)
-      if (!flushTab || !canSaveTab(flushTabKey, readOnlyTabsRef.current)) return null
+      if (!flushTab || !canSaveTab(flushTabKey, readOnlyTabsRef.current) || diskQuestions.isAsked(flushTabKey)) return null
       setTabSaveStatus(flushTabKey, 'saving')
-      const wasCreate = flushTab.documentId === null
-      const existingId = flushTab.documentId ?? undefined
+      const existingId = flushTab.documentId ?? firstSaves.idOf(flushTabKey) ?? undefined
+      const wasCreate = existingId === undefined
+      const trackedId = existingId ?? null
       const folderId = flushTab.pendingNewDocFolderId ?? undefined
       const bumpedTitleOf = (record: BinderDocumentRecord | null): string | null => (wasCreate ? (record?.meta.title ?? null) : null)
       try {
@@ -1024,14 +1072,16 @@ export default function App() {
          // The saved light record carries the disk updatedAt the tab must sync to (so the watcher never
          // mistakes this save for an external change), and, on a CREATE, the possibly-bumped title (the
          // native filename policy takes the next free title on a stem collision). An update never bumps.
-         const { savedId, record: savedRecord } = await saveAndReadBack(
+         const save = ownSaves.track(trackedId, saveAndReadBack(
             backend,
             state,
             chrome,
             existingId,
             folderId,
             { ...documentErrorContext(flushTab), trigger: 'manual' },
-         )
+         ))
+         if (wasCreate) void firstSaves.track(flushTabKey, save)
+         const { savedId, record: savedRecord } = await save
          const savedTitle = bumpedTitleOf(savedRecord)
          setOpenDocuments(documents => documents.map(document => {
             if (document.tabKey !== flushTabKey) return document
@@ -1039,7 +1089,7 @@ export default function App() {
             const meta = (savedTitle !== null && savedTitle !== document.meta.title && document.meta.title === flushTab.meta.title)
                ? { ...document.meta, title: savedTitle }
                : document.meta
-            return { ...document, documentId: document.documentId ?? savedId, meta, saveStatus: 'saved', pendingNewDocFolderId: null, syncedUpdatedAt: savedRecord?.updatedAt ?? document.syncedUpdatedAt }
+            return { ...withSavedVersion(document, flushTab, savedId, savedRecord?.updatedAt), meta }
          }))
          return savedId
       } catch (error) {
@@ -1048,8 +1098,24 @@ export default function App() {
          else reportSaveFailedRef.current(error, flushTabKey, 'manual')
          return null
       }
-   }, [setTabSaveStatus, backend, readOnlyTabsRef, setOpenDocuments])
+   }, [setTabSaveStatus, backend, ownSaves, firstSaves, diskQuestions, untilMirror, readOnlyTabsRef, setOpenDocuments])
    useEffect(() => { persistTabRef.current = persistTab }, [persistTab])
+
+   // Write a tab before it is left. An edit made during the write has no autosave to come once the tab is not shown,
+   // so the tab is written again, a few times at most: it then stays unsaved.
+   const saveBeforeLeaving = useCallback(async (tabKey: string): Promise<string | null> => {
+      const find = (): OpenDocument | undefined => openDocumentsRef.current.find(document => document.tabKey === tabKey)
+      let savedId: string | null = null
+      for (let pass = 0; pass < FLUSH_PASSES; pass += 1) {
+         const flushed = find()
+         savedId = await persistTab(tabKey)
+         if (savedId === null || flushed === undefined) return savedId
+         await untilMirror(() => !hasUnmirroredEditRef.current && find()?.documentId !== null)
+         const tab = find()
+         if (tab === undefined || holdsSameContent(tab, flushed)) return savedId
+      }
+      return savedId
+   }, [persistTab, untilMirror])
 
    const persistNow = useCallback(async () => activeTabKeyRef.current === null ? null : persistTab(activeTabKeyRef.current), [persistTab])
 
@@ -1059,7 +1125,7 @@ export default function App() {
    const schemaSession = useSchemaSession(t)
 
    // Native only: a Binder switch unmounts App and its autosave cleanup only clears the timer, so the host
-   // awaits this first. The open schema and the active bound tab are saved; every never-saved tab holding content is kept as a
+   // awaits this first. The open schema and every bound tab with unsaved work are saved; every never-saved tab holding content is kept as a
    // recovery copy of this Binder, offered again when it opens. False (a failed save or copy, already
    // reported) cancels the switch.
    const registerSwitchFlush = nativeBinder?.registerSwitchFlush
@@ -1079,10 +1145,12 @@ export default function App() {
       return registerSwitchFlush({
          prepare: async () => {
             if (!(await schemaSession.flush())) return false
-            const activeTab = openDocumentsRef.current.find(document => document.tabKey === activeTabKeyRef.current)
-            const activeNeedsSave = activeTab !== undefined && activeTab.documentId !== null
-               && (activeTab.saveStatus === 'dirty' || activeTab.saveStatus === 'saving')
-            if (activeNeedsSave && (await persistNow()) === null) return false
+            const unsaved = openDocumentsRef.current.filter(document => document.documentId !== null
+               && (document.saveStatus === 'dirty' || document.saveStatus === 'saving') && canSaveTab(document.tabKey, readOnlyTabsRef.current))
+            for (const { tabKey } of unsaved) {
+               // A tab closed meanwhile has nothing left to save.
+               if ((await saveBeforeLeaving(tabKey)) === null && openDocumentsRef.current.some(document => document.tabKey === tabKey)) return false
+            }
             const kept = tabsKeptOnSwitch(openDocumentsRef.current, readOnlyTabsRef.current)
             if (kept.length === 0 || RECOVERY_STORE === null) return true
             try {
@@ -1107,7 +1175,7 @@ export default function App() {
             switchCopiesRef.current = []
          },
       })
-   }, [registerSwitchFlush, persistNow, binderPath, binderName, readOnlyTabsRef, schemaSession])
+   }, [registerSwitchFlush, saveBeforeLeaving, binderPath, binderName, readOnlyTabsRef, schemaSession])
 
    // The line the last switch left about the tabs it kept with the Binder it left.
    useEffect(() => {
@@ -1126,13 +1194,25 @@ export default function App() {
    // Tabs (by key) whose open document changed on disk while dirty, awaiting a keep-mine / load-disk choice.
    // Resolved one at a time (the head); the multi-tab case is rare.
    const [conflictQueue, setConflictQueue] = useState<string[]>([])
+   const askAboutDisk = useCallback((tabKey: string) => {
+      diskQuestions.ask(tabKey)
+      setConflictQueue(queue => queue.includes(tabKey) ? queue : [...queue, tabKey])
+   }, [diskQuestions])
+   const endDiskQuestion = useCallback((tabKey: string) => {
+      diskQuestions.answer(tabKey)
+      setConflictQueue(queue => queue.filter(key => key !== tabKey))
+   }, [diskQuestions])
+   // Waits for the tab to show another version of its file than `before`, so a save does not write the one it replaced.
+   const [untilResynced] = useState(() => (before: OpenDocument): Promise<void> => untilMirror(() =>
+      openDocumentsRef.current.find(document => document.tabKey === before.tabKey)?.syncedUpdatedAt !== before.syncedUpdatedAt))
 
    // Replace a bound tab's content with the disk version, programmatically: mark it clean and re-sync its disk
    // stamp WITHOUT an undo entry (setOpenDocuments directly, never commitActiveEdit). When it is the active
    // tab, the incoming content must not read as a user edit, so the next autosave cycle is skipped.
-   // Resolves false when the disk version could not be read: the failure is reported and the tab keeps what
-   // it shows.
+   // Resolves false when the tab keeps what it shows: the disk version could not be read (reported), or the tab was
+   // edited during the read, which is asked about like any conflict.
    const reloadTabFromDisk = useCallback(async (tabKey: string, id: string, operation: 'document.reload-from-disk' | 'document.conflict.load-disk'): Promise<boolean> => {
+      const before = openDocumentsRef.current.find(document => document.tabKey === tabKey)
       let loaded
       try {
          loaded = await backend.loadDocument(id, { touch: false })
@@ -1146,50 +1226,61 @@ export default function App() {
       if (!loaded) return true
       const target = openDocumentsRef.current.find(document => document.tabKey === tabKey && document.documentId === id)
       if (!target) return true   // closed or rebound during the load
+      if (operation === 'document.reload-from-disk' && (hasUnmirroredEditRef.current || before === undefined || !holdsSameContent(target, before))) {
+         askAboutDisk(tabKey)
+         return false
+      }
       if (activeTabKeyRef.current === tabKey) skipNextAutosaveRef.current = true
       setOpenDocuments(documents => documents.map(document =>
          document.tabKey === tabKey && document.documentId === id ? withLoadedContent(document, loaded) : document))
       return true
-   }, [backend, t, setOpenDocuments])
+   }, [backend, t, setOpenDocuments, askAboutDisk])
 
    // Reconcile every bound tab against its on-disk record on an external change. Reads the light record per
    // tab (no content unless a reload is needed), re-checks the tab is unchanged across the await, then applies
    // the classified outcome.
    const onExternalChange = useCallback(() => {
-      void (async () => {
-         const boundTabs = openDocumentsRef.current
-            .filter(document => document.documentId !== null)
-            .map(document => ({ tabKey: document.tabKey, id: document.documentId! }))
-         for (const { tabKey, id } of boundTabs) {
-            let diskRecord: BinderDocumentRecord | null
-            try { diskRecord = await backend.getDocumentRecord(id) }
-            catch (error) {
-               // Skipped this pass; the next external change checks it again.
-               reportError('document.disk-reconcile', error, { documentId: id }, { kind: 'degraded' })
-               continue
-            }
-            const tab = openDocumentsRef.current.find(document => document.tabKey === tabKey)
-            if (!tab || tab.documentId !== id) continue   // closed or rebound mid-pass
-            const outcome = classifyDiskChange(
-               { documentId: tab.documentId, syncedUpdatedAt: tab.syncedUpdatedAt, saveStatus: tab.saveStatus },
-               diskRecord,
-            )
-            if (outcome === 'deleted') {
-               // Keep the content, drop the binding: the tab becomes a never-saved scratch (red indicator via
-               // activeNeverSaved), and a later Save recreates the file. Content is untouched, so no autosave wakes.
-               setOpenDocuments(documents => documents.map(document =>
-                  document.tabKey === tabKey && document.documentId === id
-                     ? { ...document, documentId: null, syncedUpdatedAt: null, saveStatus: 'clean' }
-                     : document))
-               showToast(t.diskDeletedToast, { type: 'warning' })
-            } else if (outcome === 'reload') {
-               if (await reloadTabFromDisk(tabKey, id, 'document.reload-from-disk')) showToast(t.diskReloadedToast, { type: 'neutral' })
-            } else if (outcome === 'conflict') {
-               setConflictQueue(queue => queue.includes(tabKey) ? queue : [...queue, tabKey])
-            }
+      async function checkTab(tabKey: string, id: string): Promise<void> {
+         let diskRecord: BinderDocumentRecord | null
+         try { diskRecord = await backend.getDocumentRecord(id) }
+         catch (error) {
+            // Skipped this pass; the next external change checks it again.
+            reportError('document.disk-reconcile', error, { documentId: id }, { kind: 'degraded' })
+            return
          }
-      })()
-   }, [backend, showToast, t, reloadTabFromDisk, setOpenDocuments])
+         // A save of this app may be what changed the record, before its tab carries the date.
+         await ownSaves.settled(id)
+         if (diskRecord !== null && ownSaves.isOwn(id, diskRecord.updatedAt)) return
+         const tab = openDocumentsRef.current.find(document => document.tabKey === tabKey)
+         if (!tab || tab.documentId !== id) return   // closed or rebound mid-pass
+         const outcome = classifyDiskChange(
+            { documentId: tab.documentId, syncedUpdatedAt: tab.syncedUpdatedAt, saveStatus: tab.saveStatus },
+            diskRecord,
+         )
+         if (outcome === 'deleted') {
+            firstSaves.forget(tabKey)
+            // Keep the content, drop the binding: the tab becomes a never-saved scratch (red indicator via
+            // activeNeverSaved), and a later Save recreates the file. Content is untouched, so no autosave wakes.
+            setOpenDocuments(documents => documents.map(document =>
+               document.tabKey === tabKey && document.documentId === id
+                  ? { ...document, documentId: null, syncedUpdatedAt: null, syncedTypst: undefined, saveStatus: 'clean' }
+                  : document))
+            showToast(t.diskDeletedToast, { type: 'warning' })
+            await untilResynced(tab)
+         } else if (outcome === 'reload') {
+            if (await reloadTabFromDisk(tabKey, id, 'document.reload-from-disk')) {
+               showToast(t.diskReloadedToast, { type: 'neutral' })
+               await untilResynced(tab)
+            }
+         } else if (outcome === 'conflict') {
+            askAboutDisk(tabKey)
+         }
+      }
+      // Each tab on its own, so one whose save does not return holds up no other.
+      for (const { tabKey, documentId: id } of openDocumentsRef.current) {
+         if (id !== null) diskQuestions.look(tabKey, checkTab(tabKey, id))
+      }
+   }, [backend, ownSaves, firstSaves, diskQuestions, showToast, t, reloadTabFromDisk, setOpenDocuments, askAboutDisk, untilResynced])
 
    // A second subscriber alongside the binder view's: the backend hands external changes to both.
    useEffect(() => backend.subscribe(onExternalChange), [backend, onExternalChange])
@@ -1205,18 +1296,20 @@ export default function App() {
    }, [openDocuments])
 
    // Resolve the head conflict. Keep-mine syncs the tab's stamp to the current disk version so the same change
-   // does not re-prompt (the unsaved edits overwrite disk on the next save). Load-disk reloads and discards
-   // them. Either way the tab leaves the queue.
+   // does not re-prompt, also when the write that follows fails. Load-disk reloads and discards the unsaved edits.
+   // Either way the tab leaves the queue.
    const resolveConflictKeepMine = useCallback(async (tabKey: string) => {
       const tab = openDocumentsRef.current.find(document => document.tabKey === tabKey)
+      let isGone = tab === undefined || tab.documentId === null
       if (tab && tab.documentId !== null) {
          const id = tab.documentId
          try {
             const record = await backend.getDocumentRecord(id)
+            isGone = record === null
             if (record) {
                setOpenDocuments(documents => documents.map(document =>
                   document.tabKey === tabKey && document.documentId === id
-                     ? { ...document, syncedUpdatedAt: record.updatedAt }
+                     ? { ...document, syncedUpdatedAt: record.updatedAt, syncedTypst: undefined }
                      : document))
             }
          } catch (error) {
@@ -1224,15 +1317,20 @@ export default function App() {
             reportError('document.conflict.keep-mine', error, documentErrorContext(tab), { kind: 'degraded' })
          }
       }
-      setConflictQueue(queue => queue.filter(key => key !== tabKey))
-   }, [backend, setOpenDocuments])
+      endDiskQuestion(tabKey)
+      // Without a file any more, the tab keeps its content for a Save to come.
+      if (!isGone) await persistTab(tabKey)
+   }, [backend, setOpenDocuments, endDiskQuestion, persistTab])
 
    // A disk version that cannot be read keeps the question open, so the writer can try again or keep theirs.
    const resolveConflictLoadDisk = useCallback(async (tabKey: string) => {
       const tab = openDocumentsRef.current.find(document => document.tabKey === tabKey)
-      if (tab && tab.documentId !== null && !(await reloadTabFromDisk(tabKey, tab.documentId, 'document.conflict.load-disk'))) return
-      setConflictQueue(queue => queue.filter(key => key !== tabKey))
-   }, [reloadTabFromDisk])
+      if (tab && tab.documentId !== null) {
+         if (!(await reloadTabFromDisk(tabKey, tab.documentId, 'document.conflict.load-disk'))) return
+         await untilResynced(tab)
+      }
+      endDiskQuestion(tabKey)
+   }, [reloadTabFromDisk, untilResynced, endDiskQuestion])
 
    // ###############
    // # TAB SYSTEM  #
@@ -1242,16 +1340,16 @@ export default function App() {
    const activateTab = useCallback(async (tabKey: string) => {
       if (tabKey === activeTabKeyRef.current) return   // already active, nothing to do
       // Flush-on-switch: drain the outgoing tab's pending save before leaving, so a debounced write can't be
-      // dropped or land against the wrong tab. persistNow flushes the active tab, still the outgoing one here.
+      // dropped or land against the wrong tab.
       const outgoing = openDocumentsRef.current.find(document => document.tabKey === activeTabKeyRef.current)
       if (outgoing && (outgoing.saveStatus === 'dirty' || outgoing.saveStatus === 'saving')) {
-         await persistNow()
+         await saveBeforeLeaving(outgoing.tabKey)
       }
       // Skip-on-activation: the incoming tab's content becoming active must not be read as an edit
-      // (same mechanism as a programmatic replace), so the autosave cycle skips + clears it clean.
+      // (same mechanism as a programmatic replace), so the autosave cycle skips it, unsaved work aside.
       skipNextAutosaveRef.current = true
       setActiveTabKey(tabKey)
-   }, [persistNow])
+   }, [saveBeforeLeaving])
 
    // Activate a tab at once, refs included, for a flow that closes a tab or edits right after in the same step
    // (the recovery copy's tab). `followedByEdit` keeps the autosave cycle on, so that edit saves like any edit.
@@ -1340,6 +1438,27 @@ export default function App() {
       setBinderRefreshToken(token => token + 1)
    }, [])
 
+   // #################################
+   // # DOCUMENTS BEHIND THEIR SCHEMA #
+   // #################################
+
+   // A schema's file was written by something else than its editor: the editor reads it again, and so do the lists.
+   const handleSchemaWritten = useCallback(() => {
+      void schemaSession.refresh()
+      setBinderRefreshToken(token => token + 1)
+   }, [schemaSession])
+   const tabSkips = useTabSkips(openDocuments, handleSchemaWritten)
+   const { copySkip } = tabSkips
+   // Documents being loaded into a tab: their files are not rewritten meanwhile.
+   const openingIdsRef = useRef(new Set<string>())
+   const reviewTabs = useReviewTabs({
+      openDocumentsRef, hasUnmirroredEditRef, readOnlyTabsRef, openingIdsRef, commitTabEdit, persistTab,
+      skippedRevision: tabKey => tabSkips.revisions.get(tabKey),
+      skip:            tabSkips.skip,
+   })
+   // The review open in the Schemas section, over its library or the open schema. `target` is the document it opens on.
+   const [schemaReview, setSchemaReview] = useState<{ schemaId: string; target: string | null } | null>(null)
+
    // ##################
    // # TINS (.tin I/O) #
    // ##################
@@ -1417,7 +1536,8 @@ export default function App() {
    // Write an imported Tin, then refresh the binder list and toast the counts. A Replace also closes every open
    // tab (their ids may be gone), drops all session history, and remounts the Binder at root; a Merge just
    // refreshes the list. The open schema is saved and closed before a Replace, and opened again when that fails. A merge
-   // that takes the Tin's version of it saves it first, so an edit made meanwhile stops the merge, then reads it again.
+   // that takes the Tin's version of it saves it first, so an edit made meanwhile stops the merge. A merge can write to any
+   // schema here, if only its skips, so the open one is read again after it.
    const runTinImport = useCallback(async (tin: TinFile, mode: 'merge' | 'replace', targetFolderId: string, takes?: SchemaTakes) => {
       const openSchemaId = schemaSession.getOpen()?.record.id
       const takesOpenSchema = openSchemaId !== undefined && takes?.has(openSchemaId) === true
@@ -1425,10 +1545,11 @@ export default function App() {
       if (takesOpenSchema && !(await schemaSession.flush())) return
       try {
          const summary = await backend.importTin(tin, mode, targetFolderId, takes)
-         if (takesOpenSchema) await schemaSession.refresh()
+         if (mode === 'merge') await schemaSession.refresh()
          if (mode === 'replace') {
             historyRef.current.clear()
             schemaSession.forget()
+            setSchemaReview(null)
             replaceTabs([], null)
             setBinderInitialFolder(null)
             binderCurrentFolderIdRef.current = '0'
@@ -1548,6 +1669,8 @@ export default function App() {
             const loaded = await backend.loadDocument(id)
             if (!loaded) { showToast(t.binderOpenFailed, { type: 'error' }); return }
             const newTab = tabFromLoaded(loaded, id)
+            // The mirror holds the tab at once: a rewrite of its file looks there right before it writes.
+            openDocumentsRef.current = [...openDocumentsRef.current, newTab]
             setOpenDocuments(documents => [...documents, newTab])
             void activateTab(newTab.tabKey)
             setViewState(backToWorkspace)
@@ -1556,11 +1679,15 @@ export default function App() {
             // Leave the binder open; nothing was added.
             reportError('document.open', error, { documentId: id }, {
                shown: t.binderOpenFailed,
-               retry: () => { void openDocument(id) },
+               retry: () => { void openMarked() },
             })
          }
       }
-      return openDocument(id)
+      function openMarked(): Promise<void> {
+         openingIdsRef.current.add(id)
+         return settleAfter(() => openDocument(id), () => { openingIdsRef.current.delete(id) })
+      }
+      return openMarked()
    }, [activateTab, showToast, t, backend, setOpenDocuments])
 
    // Open a `.mint` by absolute path as a scratch tab (documentId null, "never saved"): a launched file
@@ -1765,6 +1892,7 @@ export default function App() {
                  format:       sourceTab.format ? structuredClone(sourceTab.format) : undefined,
               }
          setOpenDocuments(documents => [...documents, clonedTab])
+         copySkip(sourceTab.tabKey, clonedTab.tabKey)
          void activateTab(clonedTab.tabKey)
          return
       }
@@ -1782,7 +1910,7 @@ export default function App() {
          return
       }
       await handleOpenDocument(duplicateId)
-   }, [persistNow, handleOpenDocument, activateTab, backend, t, readOnlyTabsRef, setOpenDocuments])
+   }, [persistNow, handleOpenDocument, activateTab, backend, t, readOnlyTabsRef, setOpenDocuments, copySkip])
 
    // Promote to Typst opens its dialog over the active Documint document; nothing is created before Promote.
    // The focused field is blurred first, so its latest text is in the source the dialog reads.
@@ -1906,7 +2034,7 @@ export default function App() {
       // still-old synced stamp as an external change against the fresh record).
       setOpenDocuments(documents => documents.map(document =>
          document.tabKey === dialog.sourceTabKey
-            ? { ...document, documentId: copy.savedId, syncedUpdatedAt: copy.record?.updatedAt ?? document.syncedUpdatedAt }
+            ? { ...document, documentId: copy.savedId, syncedUpdatedAt: copy.record?.updatedAt ?? document.syncedUpdatedAt, syncedTypst: undefined }
             : document))
       showToast(t.savedAsCopy, { type: 'success' })
    }, [saveAsDialog, persistNow, showToast, t, backend, setOpenDocuments])
@@ -2178,24 +2306,49 @@ export default function App() {
       // No throw in here: the React Compiler would leave the whole of App uncompiled.
       try {
          if ((await schemaSession.open(id)) === 'missing') fail(new Error('The schema is gone, or its file cannot be read'))
-         else await enterMainMenu('schemas')
+         else {
+            setSchemaReview(null)
+            await enterMainMenu('schemas')
+         }
       } catch (error) {
          fail(error)
       }
    }
    async function openNewSchemaPage(): Promise<void> {
-      if ((await schemaSession.openNew()) === 'open') await enterMainMenu('schemas')
+      if ((await schemaSession.openNew()) !== 'open') return
+      setSchemaReview(null)
+      await enterMainMenu('schemas')
+   }
+   // The review of a schema's documents, on the document shown when `onThisDocument`.
+   async function openReviewPage(schemaId: string, onThisDocument: boolean): Promise<void> {
+      const tab = openDocumentsRef.current.find(document => document.tabKey === activeTabKeyRef.current)
+      const target = onThisDocument && tab !== undefined ? tabReviewKey({ ...tab, isReadOnly: activeIsCopy }) : null
+      setSchemaReview({ schemaId, target })
+      await enterMainMenu('schemas')
+   }
+   function goToReviewedTab(tabKey: string): void {
+      setSchemaReview(null)
+      void activateTab(tabKey)
+      leaveMainMenu()
+   }
+   function skipInActiveTab(revision: string): void {
+      if (activeTabKeyRef.current !== null) tabSkips.skip(activeTabKeyRef.current, revision)
    }
    const openSchemaPageRef = useRef(openSchemaPage)
    const openNewSchemaPageRef = useRef(openNewSchemaPage)
+   const openReviewPageRef = useRef(openReviewPage)
+   const skipInActiveTabRef = useRef(skipInActiveTab)
    useEffect(() => {
       openSchemaPageRef.current = openSchemaPage
       openNewSchemaPageRef.current = openNewSchemaPage
+      openReviewPageRef.current = openReviewPage
+      skipInActiveTabRef.current = skipInActiveTab
    })
 
-   // Esc closes the open schema before it leaves the Main menu.
+   // Esc leaves the review, then closes the open schema, before it leaves the Main menu.
    function leaveSchemas(): void {
-      if (schemaSession.getOpen() !== null) void schemaSession.close()
+      if (schemaReview !== null) setSchemaReview(null)
+      else if (schemaSession.getOpen() !== null) void schemaSession.close()
       else if (hasDocument) leaveMainMenu()
    }
 
@@ -2216,7 +2369,7 @@ export default function App() {
       toggleBinder:   () => toggleMainMenuSection('binder'),
       toggleSettings: () => toggleMainMenuSection('settings'),
       leaveMainMenu:  shownSection === 'schemas' ? leaveSchemas : mainMenuShown && hasDocument ? leaveMainMenu : null,
-      sectionHistory: shownSection === 'schemas' ? schemaSession : null,
+      sectionHistory: shownSection === 'schemas' && schemaReview === null ? schemaSession : null,
       openBinderSwitcher: nativeBinder === null ? null : () => {
          setSwitcherRequested(true)
          void enterMainMenu('home')
@@ -2502,7 +2655,7 @@ export default function App() {
                <MainMenuRowTwo
                   section={shown.section}
                   back={hasDocument ? { tabTitle: meta.title || t.untitledDoc, tabCount: openDocuments.length, onBack: leaveMainMenu } : null}
-                  actions={<MainMenuActions section={shown.section} asking={askState.asking} onAsk={setAsking} onNewDocument={handleHeaderNew} verbsRef={sectionVerbsRef} schemaSession={schemaSession} />}
+                  actions={<MainMenuActions section={shown.section} asking={askState.asking} onAsk={setAsking} onNewDocument={handleHeaderNew} verbsRef={sectionVerbsRef} schemaSession={schemaSession} isReviewing={schemaReview !== null} />}
                />
             ) : (
                <TabStripBoundary>
@@ -2584,6 +2737,11 @@ export default function App() {
                   <SchemasSection
                      key={`${binderRemountKey}-schemas`}
                      session={schemaSession}
+                     review={schemaReview}
+                     reviewTabs={reviewTabs}
+                     onReview={setSchemaReview}
+                     onGoToTab={goToReviewedTab}
+                     onSchemaWritten={handleSchemaWritten}
                      refreshToken={binderRefreshToken}
                      verbsRef={sectionVerbsRef}
                   />
@@ -2648,6 +2806,11 @@ export default function App() {
                   activeTabKeyRef={activeTabKeyRef}
                   openSchemaRef={openSchemaPageRef}
                   newSchemaRef={openNewSchemaPageRef}
+                  openReviewRef={openReviewPageRef}
+                  skipInTabRef={skipInActiveTabRef}
+                  skippedRevision={activeTabKey === null ? undefined : tabSkips.revisions.get(activeTabKey)}
+                  refreshToken={binderRefreshToken}
+                  onSchemaWritten={handleSchemaWritten}
                >
                <TypstShellProvider revealPanel={dock.revealPanel} menus={typstMenus}>
                <TypstWorkspace editing={typstEditing} showsFooter={isPaneVisible(paneLayout, 'typst-canvas')}>

@@ -4,6 +4,7 @@ import { FIELD_CHIP_TEXT } from '../../inline'
 import { walkFields } from '../model/dataPath'
 import { moveField, reparentField } from '../model/pressFieldMoves'
 import { addField, removeField, renameField, updateField } from '../model/pressFieldOperations'
+import { pathUsages } from '../model/pressCascade'
 import { pressOf } from '../model/pressLayer'
 import { areFieldsValid, clearMisplacedRecursion } from '../model/pressFields'
 import { parseTypstDocument } from '../model/parse'
@@ -99,11 +100,18 @@ function ownNotes(document: TypstDocument): string[] {
    return notes.sort()
 }
 
+/** The different values of the samples, and how many places read a field. */
+function heldBy(document: TypstDocument): unknown {
+   const values = (value: unknown): string[] => (value !== null && typeof value === 'object' ? Object.values(value).flatMap(values) : [String(value)])
+   return [pressOf(document).samples.map(sample => [...new Set(values(JSON.parse(sample.json)))].sort()), pathUsages(document, () => true).length]
+}
+
 describe('random edits on both sides', () => {
    it('never throw, always reach the plan, and never lose an author\'s own field', () => {
       const dice = new Dice(SEED)
       const verdicts = new Set<string>()
       const reasons = new Set<string>()
+      let readyRounds = 0
       for (let round = 0; round < ROUNDS; round += 1) {
          let minted = 0
          const mintId = (): Partial<DataField> => ({ schemaFieldId: `field-${minted++}` })
@@ -124,6 +132,8 @@ describe('random edits on both sides', () => {
                verdicts.add(row.verdict)
                if (row.reason !== undefined) reasons.add(row.reason)
             }
+            if (plan.isReady) expect(heldBy(result), `round ${round}`).toEqual(heldBy(document))
+            readyRounds += plan.isReady ? 1 : 0
             const { fields, schema } = pressOf(result)
             expect(ownNotes(result), `round ${round}`).toEqual(ownNotes(document))
             expect(JSON.stringify(fields)).not.toContain('_moving')
@@ -139,6 +149,7 @@ describe('random edits on both sides', () => {
          expect(areFieldsValid(matched)).toBe(true)
       }
       // The seed reaches every outcome.
+      expect(readyRounds).toBeGreaterThan(20)
       expect([...verdicts].sort()).toEqual(['applies', 'blocked', 'kept', 'question'])
       expect([...reasons].sort()).toEqual(['changedHere', 'deletedHere', 'holdsKept', 'parentGone', 'readAcrossList', 'sampleHoldsKey', 'stillUsed', 'takenKey'])
    })

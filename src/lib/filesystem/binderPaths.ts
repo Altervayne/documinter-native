@@ -18,6 +18,10 @@ export const DOCUMINTER_DIR = '.documinter'
 export const TEMPLATES_DIR = '.templates'
 /** Schema source folder (`*.mintschema`), created by the first schema saved. */
 export const SCHEMAS_DIR = '.schemas'
+/** What documents and templates were before their last schema update. */
+export const PREVIOUS_COPIES_DIR = '.schemas/previous'
+/** Added to a document's file name while its new content waits beside it. */
+export const REWRITE_EXTENSION = '.documinter-tmp'
 export const MINT_EXTENSION = '.mint'
 export const MINTPLATE_EXTENSION = '.mintplate'
 export const MINTSCHEMA_EXTENSION = '.mintschema'

@@ -8,6 +8,7 @@ import { disk } from './lib/filesystem/fakeDisk'
 import { isAvailable, resetDatabases } from './lib/filesystem/fakeDatabase'
 import { serializeSchemaFile } from './lib/filesystem/schemaFile'
 import { TIMESTAMP, documentFile, followingDocument, invoiceSchema } from './lib/filesystem/schemaTestSupport'
+import { BINDER_TABS_KEY } from './lib/recovery/restoredTabs'
 import { getErrorSnapshot } from './lib/errors'
 import { TEST_BINDER, schemaOnDisk } from './lib/schemaTestBackend'
 import { serializeTin, type TinFile } from './lib/tinFile'
@@ -103,6 +104,16 @@ async function openEditor(): Promise<void> {
    await click('Written')
 }
 
+async function renderApp(): Promise<void> {
+   root = createRoot(container)
+   await act(async () => {
+      root.render(createElement(BinderBackendProvider, { backend, children:
+         createElement(NativeBinderProvider, { value: controls(), children:
+            createElement(ToastProvider, { children: createElement(App) }) }) }))
+   })
+   await settle()
+}
+
 const describeWithIndex = isAvailable ? describe : describe.skip
 
 beforeEach(async () => {
@@ -119,13 +130,7 @@ beforeEach(async () => {
    backend = await createFilesystemBackend(TEST_BINDER)
    container = document.createElement('div')
    document.body.appendChild(container)
-   root = createRoot(container)
-   await act(async () => {
-      root.render(createElement(BinderBackendProvider, { backend, children:
-         createElement(NativeBinderProvider, { value: controls(), children:
-            createElement(ToastProvider, { children: createElement(App) }) }) }))
-   })
-   await settle()
+   await renderApp()
 })
 
 afterEach(() => {
@@ -202,5 +207,26 @@ describeWithIndex('merging a Tin with schemas', () => {
       await importDone()
       expect(schemaOnDisk('invoice')).toMatchObject({ version: 3, revision: 'ours' })
       expect(schemaOnDisk('invoice').draft[0].key).toBe('renamed')
+   })
+
+   it('says at once on the document shown that its schema has a newer version', async () => {
+      act(() => root.unmount())
+      localStorage.setItem(BINDER_TABS_KEY, JSON.stringify({ [TEST_BINDER]: { documentIds: ['mine'], activeDocumentId: 'mine' } }))
+      localStorage.setItem('documinter-dock-layout', JSON.stringify({
+         activeLayout: { left: { width: 300, groups: [{ id: 'group-data', panels: ['data'], activePanel: 'data', flex: 1 }] }, right: { width: 300, groups: [] } },
+         closedPanels: {}, floatingPanels: {},
+      }))
+      await renderApp()
+      const line = (): string | null | undefined => document.querySelector('[data-schema-line]')?.textContent
+      expect(line()).toBe('Invoiceversion 3Up to date')
+      await click('Main menu')
+      await openTin(tinWith(theirs))
+      await chooseMerge()
+      await click('Take the one in the Tin')
+      await click('Import')
+      await importDone()
+      act(() => buttons().find(button => button.textContent?.startsWith('Back to documents'))?.click())
+      await settle()
+      expect(line()).toContain('Invoice has a newer version.')
    })
 })

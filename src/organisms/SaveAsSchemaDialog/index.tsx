@@ -128,6 +128,7 @@ export function SaveAsSchemaDialog({ controls, onClose }: SaveAsSchemaDialogProp
                   sameIds={sameIds}
                   onSameIds={setSameIds}
                   onOpen={openSchema}
+                  onReview={id => { onClose(); controls.openReview(id, true) }}
                />
             )}
             <div>
@@ -169,9 +170,10 @@ interface CaseDetailProps {
    sameIds:    ReadonlySet<string>
    onSameIds:  (sameIds: ReadonlySet<string>) => void
    onOpen:     (id: string, name: string) => void
+   onReview:   (id: string) => void
 }
 
-function CaseDetail({ found, version, fieldsText, others, sameIds, onSameIds, onOpen }: CaseDetailProps) {
+function CaseDetail({ found, version, fieldsText, others, sameIds, onSameIds, onOpen, onReview }: CaseDetailProps) {
    const { t } = useLang()
    const { kind, target } = found
    if (kind === 'unnamed') return null
@@ -181,7 +183,7 @@ function CaseDetail({ found, version, fieldsText, others, sameIds, onSameIds, on
          <p data-save-case={kind} className="-mt-1.5 text-xs leading-[17px] text-text">{sentenceOf(found, version, others, t)}</p>
          {(kind === 'behind' || kind === 'drafted') && (
             <div>
-               <Button size="sm" type="button" onClick={() => onOpen(target.id, target.name)}>
+               <Button size="sm" type="button" onClick={() => { if (kind === 'behind') onReview(target.id); else onOpen(target.id, target.name) }}>
                   {kind === 'behind' ? t.schemaFromReview : fillShown(t.schemaOpenNamed, { name: target.name })}
                </Button>
             </div>

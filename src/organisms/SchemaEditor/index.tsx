@@ -9,7 +9,7 @@ import { useState } from 'react'
 // -- Utils Imports --
 import { pressOf } from '../../lib/typst/model/pressLayer'
 import { unsavedChanges } from '../../lib/typst/schemas/saveVersion'
-import { highestUses } from '../../lib/typst/schemas/schemaLibrary'
+import { highestUses, isBehind } from '../../lib/typst/schemas/schemaLibrary'
 
 // -- Molecule Imports --
 import { createMapStage } from '../../molecules/SchemaMapStage/mapStage'
@@ -33,9 +33,11 @@ interface SchemaEditorProps {
    /** Whether another schema of the Binder has this name. */
    isNameTaken: (name: string) => boolean
    onReadJson:  () => void
+   /** Opens the review of the documents behind this schema. */
+   onReview:    () => void
 }
 
-export function SchemaEditor({ session, open, followers, isNameTaken, onReadJson }: SchemaEditorProps) {
+export function SchemaEditor({ session, open, followers, isNameTaken, onReadJson, onReview }: SchemaEditorProps) {
    const { record, draft } = open
    const [isSaving, setIsSaving] = useState(false)
    const [savedVersion, setSavedVersion] = useState<number | null>(null)
@@ -74,8 +76,9 @@ export function SchemaEditor({ session, open, followers, isNameTaken, onReadJson
          {savedVersion !== null && (
             <SavedNotice
                version={savedVersion}
-               behindCount={followers.filter(({ revision }) => revision !== record.revision).length}
+               behindCount={followers.filter(follower => isBehind(follower, record)).length}
                onClose={() => setSavedVersion(null)}
+               onReview={onReview}
             />
          )}
          {view === 'cases'

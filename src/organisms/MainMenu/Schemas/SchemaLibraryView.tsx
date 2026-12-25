@@ -21,7 +21,7 @@ import { useLang } from '../../../contexts/LangContext'
 
 // -- Utils Imports --
 import { fillCounted } from '../../../lib/errors'
-import { matchingSchemas } from '../../../lib/typst/schemas/schemaLibrary'
+import { isBehind, matchingSchemas } from '../../../lib/typst/schemas/schemaLibrary'
 
 // -- Component Imports --
 import { SchemaListFailure } from '../../../molecules/SchemaListFailure'
@@ -39,9 +39,10 @@ interface SchemaLibraryViewProps {
    onOpen:     (schema: SchemaRecord) => void
    onNew:      () => void
    onReadJson: () => void
+   onReview:   (schema: SchemaRecord) => void
 }
 
-export function SchemaLibraryView({ library, onOpen, onNew, onReadJson }: SchemaLibraryViewProps) {
+export function SchemaLibraryView({ library, onOpen, onNew, onReadJson, onReview }: SchemaLibraryViewProps) {
    const { t } = useLang()
    const [query, setQuery] = useState('')
    const [renamed, setRenamed] = useState<SchemaRecord | null>(null)
@@ -63,10 +64,12 @@ export function SchemaLibraryView({ library, onOpen, onNew, onReadJson }: Schema
                            key={match.schema.id}
                            match={match}
                            followerCount={followerCount(match.schema)}
+                           behindCount={(library.followers.get(match.schema.id) ?? []).filter(follower => isBehind(follower, match.schema)).length}
                            onOpen={() => onOpen(match.schema)}
                            onRename={() => setRenamed(match.schema)}
                            onDuplicate={() => void library.duplicate(match.schema)}
                            onDelete={() => setDeleted(match.schema)}
+                           onReview={() => onReview(match.schema)}
                         />
                      ))}
                   </div>

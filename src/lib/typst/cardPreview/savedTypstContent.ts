@@ -1,7 +1,7 @@
 /*
- * The Typst content each document's last save in this session wrote, with the disk version it became. A tab can read
- * as saved while it already holds a newer edit (an edit made during the save's write), so the page-one capture asks
- * this, not the tab, which content is on disk.
+ * The Typst content each document's last save in this session wrote, with the disk version it became. A tab's content
+ * can already be newer than its last save (an edit made during the write), so the page-one capture asks this, not the
+ * tab, which content is on disk.
  */
 
 // -- Type Imports --

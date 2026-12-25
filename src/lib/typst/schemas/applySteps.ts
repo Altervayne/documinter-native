@@ -16,12 +16,14 @@ import { uniqueFieldKey } from '../model/pressFieldSeeding'
 import { pressOf } from '../model/pressLayer'
 import { sampleHoldsKey, sampleSegments } from '../model/sampleReshape'
 import { areSameSettings, isSamePlace, isSameType, placedById, placedFields, settingsOf, shapePatchOf } from './compareSchemas'
+import { stepLosses } from './updateLosses'
 
 // -- Type Imports --
 import type { MoveFieldProblem } from '../model/pressFieldMoves'
 import type { DataField, DataPath, OperationResult, TypstDocument } from '../model/types'
 import type { PlacedField, SchemaChangeKind } from './compareSchemas'
 import type { UpdateReason } from './updateDecisions'
+import type { StepLosses } from './updateLosses'
 
 // #########
 // # TYPES #
@@ -33,7 +35,7 @@ export interface StepRefusal {
    reason:  UpdateReason
 }
 
-export type StepsResult = { document: TypstDocument } | { refusal: StepRefusal }
+export type StepsResult = { document: TypstDocument; losses: StepLosses[] } | { refusal: StepRefusal }
 
 /** Ends the run: caught by applySteps alone. */
 class RefusedStep extends Error {
@@ -90,6 +92,7 @@ function siblingsOf(document: TypstDocument, path: DataPath): { key: string; par
 /** The document as the steps change it. */
 class UpdateRun {
    document: TypstDocument
+   readonly losses: StepLosses[] = []
    private readonly targets: Map<string, PlacedField>
 
    constructor(document: TypstDocument, target: readonly DataField[]) {
@@ -103,6 +106,8 @@ class UpdateRun {
 
    private take(result: OperationResult, refusal: StepRefusal): void {
       if (result.document === this.document) throw new RefusedStep(refusal)
+      const losses = stepLosses(this.document, result.document, refusal)
+      if (losses !== null) this.losses.push(losses)
       this.document = result.document
    }
 
@@ -235,7 +240,7 @@ export function applySteps(document: TypstDocument, target: readonly DataField[]
       run.add('rest')
       run.set()
       run.order(target)
-      return { document: run.document }
+      return { document: run.document, losses: run.losses }
    } catch (error) {
       if (error instanceof RefusedStep) return { refusal: error.refusal }
       throw error

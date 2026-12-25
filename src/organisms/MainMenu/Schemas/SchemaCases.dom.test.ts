@@ -13,7 +13,7 @@ import { ToastContainer } from '../../../atoms/ToastContainer'
 import { ToastProvider } from '../../../contexts/ToastContext'
 import { openTextFile } from '../../../lib/platform/fileTransfer'
 import { createSchemaSession } from '../../../lib/schemaSession'
-import { TEST_BINDER, changeSchemaOnDisk, schemaOnDisk, schemaTestBackend } from '../../../lib/schemaTestBackend'
+import { NO_REVIEW, TEST_BINDER, changeSchemaOnDisk, schemaOnDisk, schemaTestBackend } from '../../../lib/schemaTestBackend'
 import { patchRow } from '../../../lib/typst/schemas/schemaDraft'
 
 import type { BinderBackend } from '../../../lib/binderBackend'
@@ -43,7 +43,7 @@ function Connected() {
    useEffect(() => session.connect(() => {}), [])
    return createElement('div', null,
       createElement(MainMenuActions, { section: 'schemas', asking: false, onAsk: () => {}, onNewDocument: () => {}, verbsRef, schemaSession: session }),
-      createElement(SchemasSection, { session, refreshToken: 0, verbsRef }), createElement(ToastContainer))
+      createElement(SchemasSection, { session, refreshToken: 0, verbsRef, ...NO_REVIEW }), createElement(ToastContainer))
 }
 
 async function settle(): Promise<void> {

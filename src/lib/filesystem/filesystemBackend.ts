@@ -25,12 +25,13 @@ import { serializeMint, parseMint, buildMintFile, mintBodyFromState, type Parsed
 import { serializeTemplateFile, parseTemplateFile } from './templateFile'
 import { planTinMerge } from './tinMergePlan'
 import { createSchemaStore, schemaFilesFor } from './schemaStore'
+import { createDocumentRewrites } from './documentRewrite'
 import {
    reconcileDocuments, nextSortOrder,
    type ExistingDocumentRow, type ScannedDocument,
 } from './indexReconcile'
 import {
-   DOCUMINTER_DIR, TEMPLATES_DIR, SCHEMAS_DIR, INDEX_FILE, PREVIEWS_DIR, PREVIEW_EXTENSION, MINT_EXTENSION, MINTPLATE_EXTENSION,
+   DOCUMINTER_DIR, TEMPLATES_DIR, SCHEMAS_DIR, INDEX_FILE, PREVIEWS_DIR, PREVIEW_EXTENSION, MINT_EXTENSION, MINTPLATE_EXTENSION, REWRITE_EXTENSION,
    isSystemFolderName, folderIdForRelativePath, relativeDirForFolderId,
    parentFolderId, folderName, joinRelative, relativePathForDocument,
    sanitizeForFilename, mintFileName, nextAvailableTitle, mintplateFileName,
@@ -48,7 +49,7 @@ import { orTakenBack } from './takeBack'
 import { ROOT_FOLDER_ID } from '../binderConstants'
 import { reportError } from '../errors'
 
-import type { BinderBackend, BinderChange } from '../binderBackend'
+import type { BinderBackend, BinderChange, FollowerRead, FollowerRef } from '../binderBackend'
 import type { DocState, BinderDocumentRecord, BinderFolderRecord, DocumentChrome, DocumentPreviewFacts } from '../../types'
 import type { DocPresentation, LoadedDocument } from '../documentRecord'
 import type { DocumentListFilter } from '../binderSearch'
@@ -57,6 +58,7 @@ import type { TinImportSummary } from '../tinMapping'
 import type { TinFile, TinDocument, TinTemplate } from '../tinFile'
 import type { SchemaRecord } from '../schemaRecord'
 import type { MergedSchemas, SchemaTakes } from '../tinSchemas'
+import type { TypstDocument } from '../typst/model/types'
 
 /**
  * A rename was rejected because the new title's sanitized stem is already taken by a SIBLING document in
@@ -350,6 +352,14 @@ export async function createFilesystemBackend(binderRoot: string): Promise<Binde
     * rows, and upserts every survivor. Folder rows are rebuilt too, reusing an indexed folder's sortOrder /
     * createdAt so a manual folder order survives across sessions.
     */
+   /** Drops what a stop in the middle of a rewrite left beside a template, which is whole. */
+   const sweepTemplateLeftovers = async (): Promise<void> => {
+      const entries = await readDirOrNone(absolutePath(TEMPLATES_DIR)).catch(() => [])
+      for (const entry of entries) {
+         if (entry.isFile && entry.name.endsWith(`${MINTPLATE_EXTENSION}${REWRITE_EXTENSION}`)) await remove(absolutePath(joinRelative(TEMPLATES_DIR, entry.name))).catch(() => {})
+      }
+   }
+
    const reconcile = async (): Promise<void> => {
       const scannedDocuments: ScannedDocument[] = []
       const scannedDirectories: string[] = []
@@ -375,6 +385,9 @@ export async function createFilesystemBackend(binderRoot: string): Promise<Binde
                const childDir = joinRelative(relativeDir, entry.name)
                scannedDirectories.push(childDir)
                await walk(childDir)
+            } else if (entry.isFile && entry.name.endsWith(`${MINT_EXTENSION}${REWRITE_EXTENSION}`)) {
+               // Left by a stop in the middle of a rewrite: the document itself is whole.
+               await remove(absolutePath(joinRelative(relativeDir, entry.name))).catch(() => {})
             } else if (entry.isFile && entry.name.endsWith(MINT_EXTENSION)) {
                const path = joinRelative(relativeDir, entry.name)
                let text: string
@@ -515,12 +528,6 @@ export async function createFilesystemBackend(binderRoot: string): Promise<Binde
          })
       }
 
-      // -- Clear-then-rebuild --
-      // The reconcile holds the complete target state (every survivor + every folder computed above), so
-      // wipe the tables and re-insert into them empty. Inserting into an empty `documents` table cannot hit
-      // the UNIQUE(path) constraint no matter how survivors permuted their on-disk paths (an out-of-band
-      // Explorer rename cycle, A<->B), which a per-row UPDATE loop against UNIQUE(path) could not survive.
-      // The clear also subsumes stale-row deletion: nothing stale survives it.
       // -- Unreadable this pass --
       // Their rows go back as they were. The index's light record has no search text, so such a document
       // drops out of text search until a pass reads it again.
@@ -535,9 +542,8 @@ export async function createFilesystemBackend(binderRoot: string): Promise<Binde
          if (!keptFolderIds.has(folder.id) && isUnreadable(folder.id)) folderRecords.push(folder)
       }
 
-      await index.clear()
-      for (const folder of folderRecords) await index.upsertFolder(folder)
-      for (const item of documentRecords) await index.upsertDocument(item.record, item.path)
+      await index.replaceContents(folderRecords, documentRecords)
+      await sweepTemplateLeftovers()
       await sweepPreviews()
    }
 
@@ -702,6 +708,9 @@ export async function createFilesystemBackend(binderRoot: string): Promise<Binde
       return record ? record.folderId : null
    }
 
+   /** Whether nothing is left at a path. A check that fails counts as still there. */
+   const isGone = async (path: string): Promise<boolean> => !(await exists(absolutePath(path)).catch(() => true))
+
    const deleteDocument = async (id: string): Promise<void> => {
       const path = await index.getPathById(id)
       if (path !== null) {
@@ -709,6 +718,8 @@ export async function createFilesystemBackend(binderRoot: string): Promise<Binde
       }
       await index.deleteDocument(id)
       await dropDocumentPreviewFile(id)
+      // A file in use could not be removed: the document comes back at the next scan, with its copy.
+      if (path !== null && await isGone(path)) await rewrites.dropCopies({ kind: 'document', id })
    }
 
    const duplicateDocument = async (id: string): Promise<string> => {
@@ -771,7 +782,22 @@ export async function createFilesystemBackend(binderRoot: string): Promise<Binde
             reportError('binder.document.duplicate', error, { binderOpen: true }, { kind: 'degraded' })
          }
       }
+      if (clonedContent.kind === 'typst') await copySkippedVersion(clonedContent.typst, id, newId)
       return newId
+   }
+
+   /** A copy is not told about the version its source skips. */
+   const copySkippedVersion = async (typst: TypstDocument, sourceId: string, newId: string): Promise<void> => {
+      const schemaId = typst.press?.schema?.id
+      if (schemaId === undefined) return
+      try {
+         await schemas.update(schemaId, current => {
+            const skipped = current.skipped[sourceId]
+            return skipped === undefined ? current : { ...current, skipped: { ...current.skipped, [newId]: skipped } }
+         })
+      } catch (error) {
+         reportError('binder.document.duplicate', error, { binderOpen: true }, { kind: 'degraded' })
+      }
    }
 
    const moveDocument = async (id: string, targetFolderId: string): Promise<void> => {
@@ -907,6 +933,7 @@ export async function createFilesystemBackend(binderRoot: string): Promise<Binde
             if (path !== null) { try { await remove(absolutePath(path)) } catch { /* file already gone */ } }
             await index.deleteDocument(document.id)
             await dropDocumentPreviewFile(document.id)
+            if (path !== null && await isGone(path)) await rewrites.dropCopies({ kind: 'document', id: document.id })
             deletedDocumentIds.push(document.id)
          }
       } else {
@@ -1065,9 +1092,11 @@ export async function createFilesystemBackend(binderRoot: string): Promise<Binde
       const entries = await readTemplateEntries()
       const target  = entries.find(entry => entry.template.id === id)
       if (!target) return
+      const path = joinRelative(TEMPLATES_DIR, target.fileName)
       try {
-         await remove(absolutePath(joinRelative(TEMPLATES_DIR, target.fileName)))
+         await remove(absolutePath(path))
       } catch { /* already gone on disk */ }
+      if (await isGone(path)) await rewrites.dropCopies({ kind: 'template', id })
    }
 
    // ####################
@@ -1075,6 +1104,58 @@ export async function createFilesystemBackend(binderRoot: string): Promise<Binde
    // ####################
 
    const schemas = createSchemaStore({ absolutePath, readDirOrNone, readFailure, hideSystemFolder, mute: () => mute() })
+
+   // ####################
+   // # REWRITES         #
+   // ####################
+
+   /** The row of a document whose file has new content, at its folder and place. The file is the truth: a row that cannot
+    *  be written is caught up by the next reconcile. */
+   const indexRewritten = async (id: string, path: string): Promise<void> => {
+      try {
+         const existing = await index.getDocumentById(id)
+         const parsed = parseMint(await readTextFile(absolutePath(path)))
+         if (existing === null || parsed === null) return
+         await index.upsertDocument(buildDocumentRecord({
+            id,
+            content:      parsed.loaded,
+            meta:         migrateMeta(parsed.loaded.meta),
+            docTheme:     parsed.loaded.docTheme,
+            docAccent:    parsed.loaded.docAccent,
+            createdAt:    existing.createdAt,
+            updatedAt:    parsed.updatedAt ?? existing.updatedAt,
+            lastOpenedAt: existing.lastOpenedAt,
+            folderId:     existing.folderId,
+            sortOrder:    existing.sortOrder,
+         }), path)
+      } catch (error) {
+         reportError('schema.update', error, { binderOpen: true }, { kind: 'degraded' })
+         scheduleReconcile()
+      }
+   }
+
+   const rewrites = createDocumentRewrites({
+      absolutePath, hideSystemFolder,
+      readText: path => readDocumentText(path),
+      pathOf:   async ({ kind, id }) => {
+         if (kind === 'document') return index.getPathById(id)
+         const entry = (await readTemplateEntries()).find(candidate => candidate.template.id === id)
+         return entry === undefined ? null : joinRelative(TEMPLATES_DIR, entry.fileName)
+      },
+      mute:    () => mute(),
+      changed: async ({ kind, id }, path) => {
+         if (kind === 'document') await indexRewritten(id, path)
+         notifySoon()
+      },
+   })
+
+   // The last rewrite asked for: a document opened meanwhile is read once it is done, never in its old state.
+   let lastRewrite: Promise<unknown> = Promise.resolve()
+   const rewriteAlone = <Result>(operation: () => Promise<Result>): Promise<Result> => {
+      const run = alone(operation)
+      lastRewrite = run.catch(() => undefined)
+      return run
+   }
 
    // ####################
    // # TIN (BULK)       #
@@ -1496,9 +1577,7 @@ export async function createFilesystemBackend(binderRoot: string): Promise<Binde
       //       reconcile repairs. --
       try { await remove(absolutePath(IMPORT_BACKUP_DIR),  { recursive: true }) } catch { /* absent */ }
       try { await remove(absolutePath(IMPORT_STAGING_DIR), { recursive: true }) } catch { /* absent */ }
-      await index.clear()
-      for (const folder of folderUpserts) await index.upsertFolder(folder)
-      for (const item of documentUpserts) await index.upsertDocument(item.record, item.path)
+      await index.replaceContents(folderUpserts, documentUpserts)
 
       return { templates: tin.templates.length, folders: tin.folders.length, documents: tin.documents.length, schemas: tinSchemas.length }
    }
@@ -1538,8 +1617,21 @@ export async function createFilesystemBackend(binderRoot: string): Promise<Binde
 
    // Every in-app write opens a mute window so a save / move / mkdir is not mistaken for an external edit.
    const mute = (): void => { muteUntil = Date.now() + MUTE_MS }
-   const muteThen = <Args extends unknown[], Result>(operation: (...args: Args) => Result) =>
-      (...args: Args): Result => { mute(); return operation(...args) }
+
+   // One change to the files at a time. A save, a move or a reconcile reads a file and writes it back: two at once could
+   // put an old text over a new one. The functions given to it call each other directly, never through it.
+   // With nothing before it an operation starts at once, not a moment later: what is asked for next comes after it.
+   let fileWork: Promise<unknown> = Promise.resolve()
+   let fileWorkCount = 0
+   const alone = <Result>(operation: () => Promise<Result>): Promise<Result> => {
+      const run = fileWorkCount === 0 ? operation() : fileWork.then(operation)
+      fileWorkCount += 1
+      const done = (): void => { fileWorkCount -= 1 }
+      fileWork = run.then(done, done)
+      return run
+   }
+   const aloneMuted = <Args extends unknown[], Result>(operation: (...args: Args) => Promise<Result>) =>
+      (...args: Args): Promise<Result> => alone(() => { mute(); return operation(...args) })
 
    const previewListeners = new Set<() => void>()
 
@@ -1549,12 +1641,19 @@ export async function createFilesystemBackend(binderRoot: string): Promise<Binde
       for (const listener of [...listeners]) listener({ kind: 'all' })
    }
 
+   let notifyTimer: ReturnType<typeof setTimeout> | null = null
+   /** One notice for rewrites that follow each other. */
+   const notifySoon = (): void => {
+      if (notifyTimer !== null) clearTimeout(notifyTimer)
+      notifyTimer = setTimeout(() => { notifyTimer = null; if (!disposed) notifyListeners() }, COALESCE_MS)
+   }
+
    const runReconcile = async (): Promise<void> => {
       if (disposed) return
       if (reconciling) { pendingReconcile = true; return }
       reconciling = true
       try {
-         await reconcile()
+         await alone(async () => { if (!disposed) await reconcile() })
       } catch (error) {
          reportError('binder.watch.reconcile', error, { binderOpen: true })
       } finally {
@@ -1565,10 +1664,19 @@ export async function createFilesystemBackend(binderRoot: string): Promise<Binde
       if (pendingReconcile) { pendingReconcile = false; void runReconcile() }
    }
 
-   const scheduleReconcile = (): void => {
+   const scheduleReconcile = (delay = COALESCE_MS): void => {
       if (disposed) return
       if (reconcileTimer !== null) clearTimeout(reconcileTimer)
-      reconcileTimer = setTimeout(() => { reconcileTimer = null; void runReconcile() }, COALESCE_MS)
+      reconcileTimer = setTimeout(() => { reconcileTimer = null; void runReconcile() }, delay)
+   }
+
+   /** A follower as it is stored. One that is not found while files are being written is looked for again once they
+    *  are: its path may be the one of a moment ago. */
+   const readFollower = async (target: FollowerRef): Promise<FollowerRead> => {
+      const read = await rewrites.read(target)
+      if (read.status !== 'gone' || fileWorkCount === 0) return read
+      await fileWork
+      return rewrites.read(target)
    }
 
    const handleWatchEvent = (event: WatchEvent): void => {
@@ -1594,29 +1702,31 @@ export async function createFilesystemBackend(binderRoot: string): Promise<Binde
 
    const backend: BinderBackend = {
       // Documents (mutations wrapped so their own file writes do not wake the watcher).
-      saveDocument: muteThen(saveDocument),
-      loadDocument, listDocuments, getDocumentRecord, getDocumentFolderId,
+      saveDocument: aloneMuted(saveDocument),
+      loadDocument: async (id, options) => { await lastRewrite; return loadDocument(id, options) },
+      listDocuments, getDocumentRecord, getDocumentFolderId,
       // Backs the `.mint` file-association open: a launched file's Binder-relative path -> its id.
       resolveDocumentByRelativePath: (relativePath) => index.getIdByPath(relativePath),
-      deleteDocument:    muteThen(deleteDocument),
-      duplicateDocument: muteThen(duplicateDocument),
-      moveDocument:      muteThen(moveDocument),
-      reorderDocuments,   // index-only (sortOrder): its writes live under `.documinter`, already ignored
+      deleteDocument:    aloneMuted(deleteDocument),
+      duplicateDocument: aloneMuted(duplicateDocument),
+      moveDocument:      aloneMuted(moveDocument),
+      // Index-only (sortOrder): its writes live under `.documinter`, already ignored.
+      reorderDocuments:  orderedIds => alone(() => reorderDocuments(orderedIds)),
 
       // Folders
       getFolder,
-      createFolder: muteThen(createFolder),
-      renameFolder: muteThen(renameFolder),
-      deleteFolder: muteThen(deleteFolder),
+      createFolder: aloneMuted(createFolder),
+      renameFolder: aloneMuted(renameFolder),
+      deleteFolder: aloneMuted(deleteFolder),
       listAllFolders, getFolderChildren, getFolderAncestors,
-      moveFolder:   muteThen(moveFolder),
+      moveFolder:   aloneMuted(moveFolder),
       reorderFolders,     // index-only, same as reorderDocuments
 
       // Templates
-      saveTemplate:   muteThen(saveTemplate),
+      saveTemplate:   aloneMuted(saveTemplate),
       listTemplates,
-      renameTemplate: muteThen(renameTemplate),
-      deleteTemplate: muteThen(deleteTemplate),
+      renameTemplate: aloneMuted(renameTemplate),
+      deleteTemplate: aloneMuted(deleteTemplate),
 
       // Schemas (the store mutes the watcher at each write, which can come long after the call)
       listSchemas:     schemas.list,
@@ -1626,9 +1736,17 @@ export async function createFilesystemBackend(binderRoot: string): Promise<Binde
       duplicateSchema: schemas.duplicate,
       deleteSchema:    schemas.remove,
 
+      // Rewrites (they mute the watcher at each write, like the schema store)
+      readFollower,
+      rewriteFollower: (target, change, mayWrite) => rewriteAlone(() => rewrites.rewrite(target, change, mayWrite)),
+      restoreFollower: (target, updatedAt, mayWrite) => rewriteAlone(() => rewrites.restore(target, updatedAt, mayWrite)),
+      listKeptCopies:  rewrites.listKept,
+      // Once the watcher listens again, so what it was told meanwhile is found too.
+      rescan:          () => scheduleReconcile(Math.max(0, muteUntil - Date.now()) + COALESCE_MS),
+
       // Bulk / Tin
       collectBinderForTin, collectFolderSubtreeForTin,
-      importTin: muteThen(importTin),
+      importTin: aloneMuted(importTin),
 
       // Previews (cache writes under `.documinter`, already ignored by the watcher). A stored preview tells the
       // preview listeners only, so an open Binder re-reads its records and a card draws the new page without a reload.
@@ -1647,8 +1765,10 @@ export async function createFilesystemBackend(binderRoot: string): Promise<Binde
       dispose: async () => {
          disposed = true
          if (reconcileTimer !== null) clearTimeout(reconcileTimer)
+         if (notifyTimer !== null) clearTimeout(notifyTimer)
          if (unwatch) { try { unwatch() } catch { /* the watch is already gone */ } }
-         // Let the schema writes already asked for land before the folder may be deleted or handed on.
+         // Let the writes already asked for land before the folder may be deleted or handed on.
+         await alone(async () => undefined)
          await schemas.exclusive(async () => undefined)
          await index.close()
       },

@@ -139,14 +139,27 @@ export class DocumentIndex {
       await this.database.close(this.database.path)
    }
 
-   /** Wipe the cached data (documents + their FTS rows + folders) for a full rebuild from the files. The
-    *  `meta` schema-version row is kept, the schema itself is unchanged, only the contents are dropped. The
-    *  `previews` table is kept on purpose: the rebuild cannot derive it, and the sweep drops the rows whose
-    *  document no longer exists. */
-   async clear(): Promise<void> {
-      await this.database.execute(`DELETE FROM documents_fts`)
-      await this.database.execute(`DELETE FROM documents`)
-      await this.database.execute(`DELETE FROM folders`)
+   /** Make the index hold exactly these folders and documents. Row by row, since the pool keeps no transaction
+    *  across calls: a document in both stays readable throughout, and is never missing for a moment to a reader that
+    *  would take it for deleted. The `previews` table is left alone: the files cannot give it back, and the sweep
+    *  drops the rows whose document no longer exists. */
+   async replaceContents(folders: readonly BinderFolderRecord[], documents: ReadonlyArray<{ record: BinderDocumentRecord; path: string }>): Promise<void> {
+      const pathOf = new Map(documents.map(({ record, path }) => [record.id, path]))
+      const idAt = new Map(documents.map(({ record, path }) => [path, record.id]))
+      const current = await this.database.select<Array<{ id: string; path: string }>>(`SELECT id, path FROM documents`)
+      for (const { id, path } of current) {
+         if (!pathOf.has(id)) {
+            await this.database.execute(`DELETE FROM documents_fts WHERE rowid = (SELECT rowid FROM documents WHERE id = $1)`, [id])
+            await this.database.execute(`DELETE FROM documents WHERE id = $1`, [id])
+         } else if (idAt.has(path) && idAt.get(path) !== id) {
+            // Two files that traded names: a path is held by one row at a time. No file can have this one.
+            await this.setDocumentPath(id, `/${id}`)
+         }
+      }
+      const folderIds = new Set(folders.map(folder => folder.id))
+      for (const folder of await this.getAllFolders()) if (!folderIds.has(folder.id)) await this.deleteFolder(folder.id)
+      for (const folder of folders) await this.upsertFolder(folder)
+      for (const { record, path } of documents) await this.upsertDocument(record, path)
    }
 
    // ====

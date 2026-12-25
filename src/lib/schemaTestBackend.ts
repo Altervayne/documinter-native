@@ -56,3 +56,12 @@ export function schemaOnDisk(name: string): SchemaRecord {
 export function changeSchemaOnDisk(name: string, change: (schema: SchemaRecord) => SchemaRecord): void {
    disk.files.set(`${TEST_BINDER}/.schemas/${name}.mintschema`, serializeSchemaFile(change(schemaOnDisk(name))))
 }
+
+/** What the Schemas section takes when no review is open. */
+export const NO_REVIEW = {
+   review:          null,
+   reviewTabs:      { list: () => [], isOpen: () => false, update: async () => ({ status: 'closed' as const }), skippedRevision: () => undefined, skip: () => {} },
+   onReview:        () => {},
+   onGoToTab:       () => {},
+   onSchemaWritten: () => {},
+}

@@ -42,13 +42,15 @@ interface MainMenuActionsProps {
    /** What the Binder, Templates and Schemas pages registered for their verbs. */
    verbsRef:      SectionVerbsRef
    schemaSession: SchemaSession
+   /** The documents of a schema are under review, over whatever schema is open. */
+   isReviewing?:  boolean
 }
 
-export function MainMenuActions({ section, asking, onAsk, onNewDocument, verbsRef, schemaSession }: MainMenuActionsProps) {
+export function MainMenuActions({ section, asking, onAsk, onNewDocument, verbsRef, schemaSession, isReviewing = false }: MainMenuActionsProps) {
    if (section === 'home') return <Verbs><NewDocument onNewDocument={onNewDocument} /></Verbs>
    if (section === 'binder') return <BinderVerbs verbsRef={verbsRef} />
    if (section === 'templates') return <TemplatesVerbs verbsRef={verbsRef} />
-   if (section === 'schemas') return <SchemasVerbs verbsRef={verbsRef} session={schemaSession} />
+   if (section === 'schemas') return isReviewing ? null : <SchemasVerbs verbsRef={verbsRef} session={schemaSession} />
    if (section === 'errorLog') return <ErrorLogVerbs asking={asking} onAsk={onAsk} />
    if (section === 'recovery') return <RecoveryVerbs asking={asking} onAsk={onAsk} />
    return null
