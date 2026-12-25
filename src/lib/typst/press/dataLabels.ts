@@ -49,12 +49,22 @@ export function sampleCountLabel(press: PressLayer, json: string, t: T): string 
    return itemCountLabel(itemCountAt(json, counted), t)
 }
 
+/** The start of a name too long to list, ended by an ellipsis. A chip ("{path}") is kept whole or left out, and kept
+ *  when the name starts with it. */
+function shortName(name: string): string {
+   if (name.length <= PLACE_NAME_LENGTH) return name
+   const end = PLACE_NAME_LENGTH - 1
+   const cutChip = [...name.matchAll(/\{[^{}]*\}/g)].find(({ index, 0: chip }) => index < end && index + chip.length > end)
+   const cut = cutChip === undefined ? end : cutChip.index === 0 ? cutChip[0].length : cutChip.index
+   return cut === name.length ? name : `${name.slice(0, cut).trimEnd()}\u2026`
+}
+
 /** A node named in a list of places: the start of its text, a placed item's name, else its kind. */
 export function placeName(node: FlowNode, t: T): string {
-   const preview = nodeTextPreview(node, PLACE_NAME_LENGTH)
-   if (preview !== '') return preview
+   const preview = nodeTextPreview(node, Infinity)
+   if (preview !== '') return shortName(preview)
    const ownName = placedOwnName(node)
-   return ownName !== '' ? ownName.slice(0, PLACE_NAME_LENGTH) : blockKindLabel(kindOfNode(node), t)
+   return ownName !== '' ? shortName(ownName) : blockKindLabel(kindOfNode(node), t)
 }
 
 /** A data row as a person counts it in the table: from 1, the header row never counted. */

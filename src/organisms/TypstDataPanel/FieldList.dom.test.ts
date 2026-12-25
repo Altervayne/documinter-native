@@ -293,7 +293,7 @@ describe('changing the type of a field that has fields and chips', () => {
       expect(typeOption('Object').getAttribute('aria-checked')).toBe('true')
       expect(document.body.textContent).toContain('Change "client" to String?')
       expect(document.body.textContent).toContain(
-         'Changing client to String removes its 3 fields and the 2 chips that read them (Client : {client.name}, {cli). Its sample values are cleared. Ctrl+Z brings everything back.',
+         'Changing client to String removes its 3 fields and the 2 chips that read them (Client : {client.name},…). Its sample values are cleared. Ctrl+Z brings everything back.',
       )
       const confirm = Array.from(document.body.querySelectorAll('button')).find(button => button.textContent === 'Change type')!
       act(() => confirm.click())
