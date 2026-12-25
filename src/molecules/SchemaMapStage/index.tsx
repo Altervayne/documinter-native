@@ -42,6 +42,10 @@ interface SchemaMapStageProps {
    /** Over the canvas, in its own units. */
    children?:      ReactNode
    className?:     string
+   /** Only to look at: a list whose rows are its options, dragged from its cards too, with no zoom or small map over it.
+    *  `activeId` is the element id of the row looked at. */
+   reading?:       { activeId: string | undefined }
+   lineClassOf?:   (cardId: string) => string | undefined
    /** A press on the ground. True when it was taken: the view then stays. */
    onGroundPress?: (event: PointerEvent<HTMLElement>) => boolean
    onGroundClick?: () => void
@@ -58,7 +62,7 @@ function wheelZoom({ deltaY }: WheelEvent): number {
    return deltaY < 0 ? ZOOM.wheel : 1 / ZOOM.wheel
 }
 
-export function SchemaMapStage({ stage, scene, uses, label, renderCard, marks, tools, children, className, onGroundPress, onGroundClick, onKey }: SchemaMapStageProps) {
+export function SchemaMapStage({ stage, scene, uses, label, renderCard, marks, tools, children, className, reading, lineClassOf, onGroundPress, onGroundClick, onKey }: SchemaMapStageProps) {
    const canvasRef = useRef<HTMLDivElement>(null)
    const worldRef = useRef<HTMLDivElement>(null)
    const { cards } = scene
@@ -93,7 +97,7 @@ export function SchemaMapStage({ stage, scene, uses, label, renderCard, marks, t
    }
 
    function pressGround(event: PointerEvent<HTMLElement>): void {
-      if (event.button !== 0 || (event.target as Element).closest('[data-map-card], [data-map-tools]') !== null) return
+      if (event.button !== 0 || (event.target as Element).closest(reading === undefined ? '[data-map-card], [data-map-tools]' : '[data-map-tools]') !== null) return
       if (onGroundPress?.(event) !== true) pan(event)
    }
 
@@ -130,9 +134,10 @@ export function SchemaMapStage({ stage, scene, uses, label, renderCard, marks, t
    return (
       <div
          ref={canvasRef}
-         role="group"
+         role={reading === undefined ? 'group' : 'listbox'}
          aria-label={label}
-         tabIndex={-1}
+         aria-activedescendant={reading?.activeId}
+         tabIndex={reading === undefined ? -1 : 0}
          className={clsx('map-canvas', className)}
          onPointerDownCapture={pressAnywhere}
          onPointerDown={pressGround}
@@ -142,15 +147,17 @@ export function SchemaMapStage({ stage, scene, uses, label, renderCard, marks, t
          onScroll={event => event.currentTarget.scrollTo(0, 0)}
       >
          <div ref={worldRef} className="map-world">
-            <StageLines cards={cards} uses={uses} />
+            <StageLines cards={cards} uses={uses} classOf={lineClassOf} />
             {cards.map(renderCard)}
             {marks}
          </div>
          {tools !== undefined && <div data-map-tools="" data-map-corner="left" className="map-corner-left">{tools}</div>}
-         <div data-map-tools="" className="map-corner-right">
-            <StageOverview stage={stage} cards={cards} />
-            <StageZoom stage={stage} />
-         </div>
+         {reading === undefined && (
+            <div data-map-tools="" className="map-corner-right">
+               <StageOverview stage={stage} cards={cards} />
+               <StageZoom stage={stage} />
+            </div>
+         )}
          {children}
       </div>
    )

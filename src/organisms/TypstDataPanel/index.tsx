@@ -2,13 +2,13 @@
  * The Data panel of a Typst document: the fields the data holds, each with its type and the active sample's
  * value, one opened in place for its settings; then the named sample sets, the one the page shows tagged. A
  * field row drags within the list to move the field (FieldList.tsx), onto a text as a chip and, for an array,
- * onto a table row to repeat it. A document with no field shows how to start: add a field, or read the fields
- * from a JSON file. Samples left after the last field is deleted stay listed under it, since they hold data. Under
+ * onto a table row to repeat it. A document with no field shows how to start: add a field, take those of a
+ * schema, or read them from a JSON file. Samples left after the last field is deleted stay listed under it, since they hold data. Under
  * the samples, the sample images every sample names (Import..., or image files dropped on the panel).
  */
 
 // -- React Imports --
-import { useRef, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import type { DragEvent, MouseEvent } from 'react'
 
 // -- Icon Imports --
@@ -43,6 +43,7 @@ import { ConfirmDialog } from '../../molecules/ConfirmDialog'
 import { ContextMenu } from '../../molecules/ContextMenu'
 import { PromptDialog } from '../../molecules/PromptDialog'
 import { SaveAsSchemaDialog } from '../SaveAsSchemaDialog'
+import { AddFromSchema } from './AddFromSchema'
 import { DataEmptyState } from './DataEmptyState'
 import { FieldList } from './FieldList'
 import { FieldsMenu } from './FieldsMenu'
@@ -61,6 +62,8 @@ import type { DataPath, SampleId } from '../../lib/typst/model/types'
 
 /** Past this many fields, a search field sits above the list. */
 const SEARCH_THRESHOLD = 12
+/** How long the fields a schema added stand out: about as long as the notice that takes them back. */
+const ADDED_MS = 6000
 
 // ###########
 // # HELPERS #
@@ -86,6 +89,8 @@ export function TypstDataPanel() {
    const { showToast } = useToast()
    const schemaControls = useDocumentSchema()
    const [isSavingSchema, setIsSavingSchema] = useState(false)
+   const [isPickingSchema, setIsPickingSchema] = useState(false)
+   const [added, setAdded] = useState<ReadonlySet<DataPath>>(new Set())
    const [expanded, setExpanded] = useState<DataPath | null>(null)
    const [collapsed, setCollapsed] = useStoredChoice(DATA_FOLDS_CHOICE)
    const [search, setSearch] = useState('')
@@ -96,6 +101,23 @@ export function TypstDataPanel() {
    const [isDroppingFiles, setIsDroppingFiles] = useState(false)
    const imageImport = useSampleImageImport()
    const scrollRef = useRef<HTMLDivElement>(null)
+
+   useEffect(() => {
+      if (added.size === 0) return
+      const timer = window.setTimeout(() => setAdded(new Set()), ADDED_MS)
+      return () => window.clearTimeout(timer)
+   }, [added])
+
+   const takesSchema = schemaControls !== null && !schemaControls.isReadOnly
+   const pickSchema = takesSchema ? () => setIsPickingSchema(true) : null
+   const schemaPicker = takesSchema && isPickingSchema && (
+      <AddFromSchema
+         controls={schemaControls}
+         onAdded={paths => setAdded(new Set(paths))}
+         onSaveFields={() => setIsSavingSchema(true)}
+         onClose={() => setIsPickingSchema(false)}
+      />
+   )
 
    const { document } = editing
    const press = document.press
@@ -113,12 +135,13 @@ export function TypstDataPanel() {
       <DataEmptyState
          isReading={isReading}
          onAddField={() => setExpanded(actions.addField(null))}
+         onStartFromSchema={pickSchema}
          onReadJson={() => void readFile(true)}
       />
    )
 
    if (fields.length === 0 && samples.length === 0) {
-      return <div className="flex min-h-0 flex-1 flex-col overflow-y-auto">{emptyState}</div>
+      return <div className="flex min-h-0 flex-1 flex-col overflow-y-auto">{emptyState}{schemaPicker}</div>
    }
 
    const rows = dataFieldRows(fields, collapsed, search)
@@ -207,7 +230,8 @@ export function TypstDataPanel() {
                   onAction={addField}
                   menu={
                      <FieldsMenu
-                        onSaveAsSchema={schemaControls === null || schemaControls.isReadOnly ? null : () => setIsSavingSchema(true)}
+                        onSaveAsSchema={takesSchema ? () => setIsSavingSchema(true) : null}
+                        onAddFromSchema={pickSchema}
                         onReadJson={() => void readFile(true)}
                      />
                   }
@@ -215,6 +239,7 @@ export function TypstDataPanel() {
                <FieldList
                   rows={rows}
                   required={required}
+                  added={added}
                   expanded={expanded}
                   setExpanded={setExpanded}
                   collapsed={collapsed}
@@ -282,6 +307,7 @@ export function TypstDataPanel() {
          )}
 
          {isSavingSchema && schemaControls !== null && <SaveAsSchemaDialog controls={schemaControls} onClose={() => setIsSavingSchema(false)} />}
+         {schemaPicker}
 
          {pendingDelete !== null && (
             <DeleteFieldDialog

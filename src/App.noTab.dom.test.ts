@@ -230,7 +230,7 @@ describe('Tin replace', () => {
       await settle()
       act(() => { buttonByText('Erase and restore').click() })
       await settle()
-      expect(binder.importTin).toHaveBeenCalledWith(LAUNCHED_TIN, 'replace', '0')
+      expect(binder.importTin).toHaveBeenCalledWith(LAUNCHED_TIN, 'replace', '0', undefined)
       expect(tabTitles()).toEqual([])
       expect(startSurface()).not.toBeNull()
    })

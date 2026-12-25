@@ -11,6 +11,7 @@ import { DEFAULT_DOC_ACCENT } from './documentTemplate'
 import type { DocumentTemplate } from './documentTemplate'
 import type { DocFormat } from './format'
 import type { PageShape } from './typst/paperCatalog'
+import type { SchemaVersion } from './typst/schemas/schemaVersion'
 import type { TypstTemplate } from './typst/templateLibrary/typstTemplate'
 
 /** The chrome a new Documint document wears, on top of Blank or its template. */
@@ -38,6 +39,8 @@ export type NewDocumentRequest =
         page:          PageShape
         /** A template's margins scaled to `page` when it is not the template's own. */
         scaleMargins:  boolean
+        /** The saved version of a schema the document starts with, never beside a template with fields of its own. */
+        schema?:       SchemaVersion
      }
 
 export const DOCUMINT_BLANK_ID = 'blank'

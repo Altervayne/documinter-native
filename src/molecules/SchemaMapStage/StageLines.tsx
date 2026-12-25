@@ -11,6 +11,8 @@ interface StageLinesProps {
    cards: readonly MapCard[]
    /** How many places print what hangs from each card, by its id. Without it every line is of one width. */
    uses:  ReadonlyMap<string, number> | null
+   /** How the line to a card is drawn, by its id. */
+   classOf?: (id: string) => string | undefined
 }
 
 const THINNEST = 1.5
@@ -19,14 +21,14 @@ const THICKEST = 5
 const USES_PER_PIXEL = 9
 
 /** The lines from the rows to the cards they hold. The stage writes where they go. */
-export function StageLines({ cards, uses }: StageLinesProps) {
+export function StageLines({ cards, uses, classOf }: StageLinesProps) {
    return (
       <svg className="map-lines" aria-hidden="true">
          {cards.filter(card => card.parentId !== null).map(card => {
             const count = uses?.get(card.id) ?? 0
             const width = Math.min(THICKEST, THINNEST + count / USES_PER_PIXEL)
             return (
-               <g key={card.id} data-map-line={card.id}>
+               <g key={card.id} data-map-line={card.id} className={classOf?.(card.id)}>
                   <path strokeWidth={width} strokeDasharray={uses !== null && count === 0 ? '4 4' : undefined} />
                   <circle r={2 + width / 2} />
                </g>

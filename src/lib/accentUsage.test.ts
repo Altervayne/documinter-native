@@ -101,6 +101,8 @@ const ALLOWED: Record<string, { uses: number; roles: Role[] }> = {
    'organisms/SchemaEditor/TextLink.tsx':                    { uses: 2,  roles: ['link'] },
    'organisms/SchemaEditor/WrittenView/ActiveLine.tsx':      { uses: 1,  roles: ['active'] },
    'organisms/SchemaEditor/WrittenView/SuggestionList.tsx':  { uses: 1,  roles: ['active'] },
+   'organisms/SchemaPicker/PickerRow.tsx':                    { uses: 1,  roles: ['selection'] },
+   'organisms/SchemaPicker/PickerSide.tsx':                   { uses: 1,  roles: ['focus'] },
    'organisms/TypstBlockPanel/CalloutColorField.tsx':        { uses: 1,  roles: ['selection'] },
    'organisms/TypstBlockPanel/StylePicker.tsx':              { uses: 1,  roles: ['focus'] },
    'organisms/TypstBlocksPanel/CatalogDragOverlay.tsx':      { uses: 3,  roles: ['active'] },

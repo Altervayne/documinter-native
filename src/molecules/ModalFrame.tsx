@@ -42,6 +42,8 @@ interface ModalFrameProps {
    label?:          string
    panelRef?:       Ref<HTMLDivElement>
    onKeyDown?:      KeyboardEventHandler<HTMLDivElement>
+   /** A press where nothing takes the focus gives it to the dialog, so `onKeyDown` still hears the keys. */
+   takesFocus?:     boolean
    dataAttributes?: Readonly<Record<`data-${string}`, string>>
 }
 
@@ -51,7 +53,7 @@ interface ModalFrameProps {
 
 export function ModalFrame({
    children, header, strip, footer, onDismiss, className, bodyClassName, scrollBody = true, bare = false,
-   label, panelRef, onKeyDown, dataAttributes,
+   label, panelRef, onKeyDown, takesFocus = false, dataAttributes,
 }: ModalFrameProps) {
    // Only a press that starts on the scrim dismisses: a press in a dialog stacked on this one bubbles through the
    // React tree to here, and must not close this one too.
@@ -71,8 +73,10 @@ export function ModalFrame({
             role="dialog"
             aria-modal="true"
             aria-label={label}
+            tabIndex={takesFocus ? -1 : undefined}
             className={clsx(
                'flex max-h-full flex-col',
+               takesFocus && 'outline-none',
                !bare && 'overflow-hidden rounded-lg border border-border bg-dialog shadow-2xl',
                className,
             )}

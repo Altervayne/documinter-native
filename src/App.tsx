@@ -11,7 +11,7 @@ import { withNewBlock, type NewBlockPlace } from './lib/documintCatalog/clickPla
 import { translations, type Lang, type T } from './lib/i18n'
 import { readAutosave, clearLegacyAutosave } from './lib/autosaveStorage'
 import { NameTakenError } from './lib/filesystem/filesystemBackend'
-import { tinExportFailureText } from './lib/tinFailureMessage'
+import { tinExportFailureText, tinImportFailureText } from './lib/tinFailureMessage'
 import { loadSessionDocuments, saveAndReadBack, saveCopyToFolder, SaveAsCopyLeftError } from './lib/documentPersistence'
 import { readMint } from './lib/filesystem/mintFile'
 import { refusalMessage } from './lib/refusalMessage'
@@ -22,6 +22,8 @@ import type { ReadOnlyReason } from './lib/blockClipboard/menuState'
 import type { DocPresentation } from './lib/documentRecord'
 import type { TinImportSummary } from './lib/tinMapping'
 import { parseTin, gunzipToString, downloadTin, tinDownloadName, type TinFile } from './lib/tinFile'
+import { readTinQuestions, type CountedTinQuestion } from './lib/readTinQuestions'
+import type { SchemaTakes } from './lib/tinSchemas'
 import { ROOT_FOLDER_ID } from './lib/binderConstants'
 import { parseTemplateFile } from './lib/filesystem/templateFile'
 import { instantiateTemplate, captureTemplate, applyTemplateChrome, DEFAULT_DOC_ACCENT, type DocumentTemplate } from './lib/documentTemplate'
@@ -44,6 +46,7 @@ import { assetKeyLookup, prepareAssetKeys } from './lib/typst/model/assetKeys'
 import { documentLanguageOf, setDocumentLanguage } from './lib/typst/model/documentLanguage'
 import { readHighlightDataFields, writeHighlightDataFields } from './lib/typst/highlightDataFields'
 import { isTypstTextUndoKind, TYPST_DOCUMENT_LANGUAGE_UNDO_KIND } from './lib/typst/model/undoKinds'
+import { takeSchema } from './lib/typst/schemas/matchFields'
 import { densityOf } from './lib/typst/model/density'
 import { resolvedGuideCategories } from './lib/typst/model/guideCategories'
 import { setGuideCategoryShown } from './lib/typst/model/guideCategoryOperations'
@@ -158,6 +161,7 @@ import { Binder } from './organisms/Binder'
 import { ConfirmDialog } from './molecules/ConfirmDialog'
 import { DiskConflictDialog } from './molecules/DiskConflictDialog'
 import { TinImportDialog } from './molecules/TinImportDialog'
+import { TinSchemasDialog } from './organisms/TinSchemasDialog'
 import { SaveAsDialog } from './molecules/SaveAsDialog'
 import { PromptDialog } from './molecules/PromptDialog'
 import { NewDocumentDialog } from './molecules/NewDocumentDialog'
@@ -1351,6 +1355,8 @@ export default function App() {
    // A parsed Tin awaiting the user's merge / replace choice, and the merge target (the folder it
    // was picked or dropped into). Replace ignores the target.
    const [tinModeRequest, setTinModeRequest]     = useState<{ tin: TinFile; targetFolderId: string } | null>(null)
+   // A Tin being merged with schemas that are here at another version, awaiting which of each to keep.
+   const [tinSchemasRequest, setTinSchemasRequest] = useState<{ tin: TinFile; targetFolderId: string; questions: CountedTinQuestion[] } | null>(null)
    // A Tin awaiting the second, destructive Replace confirmation (kept apart so Merge never touches it).
    const [tinReplaceConfirm, setTinReplaceConfirm] = useState<TinFile | null>(null)
    // Bumped only on a Replace to remount the Binder fresh at root: the folder it was showing may be
@@ -1410,12 +1416,16 @@ export default function App() {
 
    // Write an imported Tin, then refresh the binder list and toast the counts. A Replace also closes every open
    // tab (their ids may be gone), drops all session history, and remounts the Binder at root; a Merge just
-   // refreshes the list. The open schema is saved and closed before a Replace, and opened again when that fails.
-   const runTinImport = useCallback(async (tin: TinFile, mode: 'merge' | 'replace', targetFolderId: string) => {
+   // refreshes the list. The open schema is saved and closed before a Replace, and opened again when that fails. A merge
+   // that takes the Tin's version of it saves it first, so an edit made meanwhile stops the merge, then reads it again.
+   const runTinImport = useCallback(async (tin: TinFile, mode: 'merge' | 'replace', targetFolderId: string, takes?: SchemaTakes) => {
       const openSchemaId = schemaSession.getOpen()?.record.id
+      const takesOpenSchema = openSchemaId !== undefined && takes?.has(openSchemaId) === true
       if (mode === 'replace' && !(await schemaSession.close())) return
+      if (takesOpenSchema && !(await schemaSession.flush())) return
       try {
-         const summary = await backend.importTin(tin, mode, targetFolderId)
+         const summary = await backend.importTin(tin, mode, targetFolderId, takes)
+         if (takesOpenSchema) await schemaSession.refresh()
          if (mode === 'replace') {
             historyRef.current.clear()
             schemaSession.forget()
@@ -1428,17 +1438,38 @@ export default function App() {
          showToast(`${t.tinImportedPrefix} ${formatTinCounts(summary)}`, { type: 'success' })
       } catch (error) {
          // No Try again: a merge run twice would graft the Tin twice.
-         reportError(mode === 'replace' ? 'tin.import.replace' : 'tin.import.merge', error, { target: 'tin' }, { shown: t.tinImportFailed })
+         reportError(mode === 'replace' ? 'tin.import.replace' : 'tin.import.merge', error, { target: 'tin' }, { shown: tinImportFailureText(error, t) })
          if (mode === 'replace' && openSchemaId !== undefined) await schemaSession.open(openSchemaId).catch(() => 'missing')
       }
    }, [showToast, t, formatTinCounts, replaceTabs, backend, schemaSession])
 
-   // Merge chosen: graft into the target folder straight away (non-destructive).
-   const handleTinMerge = useCallback(() => {
+   // Merge chosen: graft into the target folder straight away (non-destructive), unless a schema is here at another
+   // version, which is asked about first.
+   const handleTinMerge = useCallback(async () => {
       const request = tinModeRequest
       setTinModeRequest(null)
-      if (request) void runTinImport(request.tin, 'merge', request.targetFolderId)
-   }, [tinModeRequest, runTinImport])
+      if (!request) return
+      let questions: CountedTinQuestion[]
+      try {
+         questions = await readTinQuestions(backend, schemaSession, request.tin)
+      } catch (error) {
+         reportError('tin.import.merge', error, { target: 'tin' }, { shown: t.tinImportFailed })
+         return
+      }
+      if (questions.length > 0) setTinSchemasRequest({ ...request, questions })
+      else await runTinImport(request.tin, 'merge', request.targetFolderId)
+   }, [tinModeRequest, runTinImport, backend, schemaSession, t])
+
+   const handleTinSchemasChosen = useCallback((takes: SchemaTakes) => {
+      const request = tinSchemasRequest
+      setTinSchemasRequest(null)
+      if (request) void runTinImport(request.tin, 'merge', request.targetFolderId, takes)
+   }, [tinSchemasRequest, runTinImport])
+
+   const handleTinSchemasCancel = useCallback(() => {
+      setTinSchemasRequest(null)
+      if (tinSchemasRequest) setTinModeRequest({ tin: tinSchemasRequest.tin, targetFolderId: tinSchemasRequest.targetFolderId })
+   }, [tinSchemasRequest])
 
    // Replace chosen: hand off to the destructive second confirmation (no write yet).
    const handleTinReplaceStep = useCallback(() => {
@@ -1659,6 +1690,7 @@ export default function App() {
          newDocument = request.template === null
             ? createBlankTypstDocument(request.page, t.typstDefaultMasterName, folderId, lengthUnit)
             : createDocumentFromTypstTemplate(request.template, folderId, { page: request.page, scaleMargins: request.scaleMargins, lengthUnit })
+         if (request.schema !== undefined && newDocument.kind === 'typst') newDocument = { ...newDocument, typst: takeSchema(newDocument.typst, request.schema) }
       } else {
          const base = request.template
             ? createDocumentFromTemplate(request.template, t.defaultSectionTitle, folderId)
@@ -2151,8 +2183,15 @@ export default function App() {
          fail(error)
       }
    }
+   async function openNewSchemaPage(): Promise<void> {
+      if ((await schemaSession.openNew()) === 'open') await enterMainMenu('schemas')
+   }
    const openSchemaPageRef = useRef(openSchemaPage)
-   useEffect(() => { openSchemaPageRef.current = openSchemaPage })
+   const openNewSchemaPageRef = useRef(openNewSchemaPage)
+   useEffect(() => {
+      openSchemaPageRef.current = openSchemaPage
+      openNewSchemaPageRef.current = openNewSchemaPage
+   })
 
    // Esc closes the open schema before it leaves the Main menu.
    function leaveSchemas(): void {
@@ -2608,6 +2647,7 @@ export default function App() {
                   isReadOnly={mode === 'preview' || activeIsCopy}
                   activeTabKeyRef={activeTabKeyRef}
                   openSchemaRef={openSchemaPageRef}
+                  newSchemaRef={openNewSchemaPageRef}
                >
                <TypstShellProvider revealPanel={dock.revealPanel} menus={typstMenus}>
                <TypstWorkspace editing={typstEditing} showsFooter={isPaneVisible(paneLayout, 'typst-canvas')}>
@@ -2770,6 +2810,8 @@ export default function App() {
                   initialKind={newDocumentDialog.kind}
                   onCreate={handleCreateNewDocument}
                   onCancel={handleCancelNewDocument}
+                  onOpenSchema={(id, name) => { handleCancelNewDocument(); void openSchemaPage(id, name) }}
+                  onNewSchema={() => { handleCancelNewDocument(); void openNewSchemaPage() }}
                />
                </DialogBoundary>
             )}
@@ -2792,9 +2834,20 @@ export default function App() {
                   folders={tinModeRequest.tin.folders.length}
                   documents={tinModeRequest.tin.documents.length}
                   schemas={tinModeRequest.tin.schemas?.length ?? 0}
-                  onMerge={handleTinMerge}
+                  onMerge={() => void handleTinMerge()}
                   onReplace={handleTinReplaceStep}
                   onCancel={() => setTinModeRequest(null)}
+               />
+               </DialogBoundary>
+            )}
+
+            {tinSchemasRequest && (
+               <DialogBoundary onClose={() => setTinSchemasRequest(null)}>
+               <TinSchemasDialog
+                  questions={tinSchemasRequest.questions}
+                  schemaCount={tinSchemasRequest.tin.schemas?.length ?? 0}
+                  onImport={handleTinSchemasChosen}
+                  onCancel={handleTinSchemasCancel}
                />
                </DialogBoundary>
             )}

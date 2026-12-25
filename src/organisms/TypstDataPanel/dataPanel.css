@@ -57,3 +57,8 @@ body.field-moving.field-move-refused * {
 .field-row-landed {
    animation: field-landed 1400ms ease-out both;
 }
+
+/* The fields a schema has just added. */
+.field-row-added {
+   background: color-mix(in srgb, var(--color-accent-fill) 12%, transparent);
+}

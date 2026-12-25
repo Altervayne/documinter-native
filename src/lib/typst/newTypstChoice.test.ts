@@ -2,7 +2,9 @@ import { describe, expect, it } from 'vitest'
 
 import { buildTypstFixture, sequentialIds } from './model/fixtures'
 import { captureTypstTemplate } from './templateLibrary/typstTemplate'
-import { blankTypstChoice, chooseTypstTemplate, pickTypstPaper, setTypstCustomSide, turnTypstPage, typstMarginsNote } from './newTypstChoice'
+import { blankTypstChoice, chooseTypstTemplate, pickTypstPaper, setTypstCustomSide, startingSchema, turnTypstPage, typstMarginsNote } from './newTypstChoice'
+import { newSchemaRecord } from '../schemaRecord'
+import { withPress } from './model/pressLayer'
 import type { TypstDocument } from './model/types'
 
 // The Typst side of the New document dialog: Blank or a template, the page, and the margins line.
@@ -42,6 +44,25 @@ describe('the Typst choice', () => {
       expect(setTypstCustomSide(custom, 'width', 5001)).toBe(custom)
       const a4 = blankTypstChoice({ paper: 'a4', landscape: false })
       expect(setTypstCustomSide(a4, 'width', 170)).toBe(a4)
+   })
+})
+
+describe('startingSchema', () => {
+   const priced = template('priced', document => withPress(document, { fields: [{ key: 'price', type: 'number' }], samples: [] }))
+   const plain = template('plain', document => withPress(document, { fields: [], samples: [] }))
+   const record = { ...newSchemaRecord('s', 'Label', ''), version: 2, revision: 'r2', published: [{ schemaFieldId: 'a', key: 'width', type: 'number' as const }], draft: [] }
+   const choice = { ...blankTypstChoice({ paper: 'a4', landscape: false }), schema: record }
+
+   it('is the saved version of the schema chosen, with Blank or a template that has no field', () => {
+      expect(startingSchema(choice, null)).toEqual({ id: 's', name: 'Label', version: 2, revision: 'r2', fields: record.published })
+      expect(startingSchema(chooseTypstTemplate(choice, plain), plain)?.version).toBe(2)
+      expect(startingSchema(blankTypstChoice(choice.page), null)).toBeNull()
+   })
+
+   it('is none with a template that has fields, and is back with Blank', () => {
+      const withTemplate = chooseTypstTemplate(choice, priced)
+      expect(startingSchema(withTemplate, priced)).toBeNull()
+      expect(startingSchema(chooseTypstTemplate(withTemplate, null), null)?.name).toBe('Label')
    })
 })
 

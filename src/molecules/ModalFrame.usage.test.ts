@@ -18,6 +18,7 @@ const DIALOGS = [
    '/src/organisms/ExportModal.tsx',
    '/src/organisms/PromoteToTypstDialog/index.tsx',
    '/src/organisms/SaveTypstTemplateDialog.tsx',
+   '/src/organisms/TinSchemasDialog.tsx',
    '/src/organisms/errors/DialogBoundary.tsx',
 ]
 

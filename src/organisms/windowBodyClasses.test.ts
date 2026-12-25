@@ -33,7 +33,8 @@ describe('window body classes', () => {
    it('restore the fill the package rule gave the body', () => {
       const classNames = new Set<string>()
       for (const [path, text] of Object.entries(SOURCES)) {
-         if (path.includes('.test.')) continue
+         // A dialog has a body class too, under another rule: only the files that draw a window count.
+         if (path.includes('.test.') || !text.includes('<PopAWindow')) continue
          for (const match of text.matchAll(/bodyClassName="([^"]+)"/g)) {
             for (const className of match[1].split(/\s+/)) if (className !== 'paw-window-body') classNames.add(className)
          }

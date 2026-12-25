@@ -65,6 +65,7 @@ function Panel({ document }: { document: TypstDocument }) {
    return createElement('div', { ref: scrollRef, 'data-test-panel': '' }, createElement(FieldList, {
       rows,
       required:     new Map(),
+      added:        new Set<string>(),
       expanded,
       setExpanded,
       collapsed,

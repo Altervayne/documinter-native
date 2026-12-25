@@ -42,7 +42,7 @@ export function TinImportDialog({ templates, folders, documents, schemas, onMerg
       <ModalFrame
          onDismiss={onCancel}
          label={t.tinImportModeTitle}
-         className="w-full max-w-sm"
+         className="w-full max-w-[460px]"
          header={<ModalHeader title={t.tinImportModeTitle} subtitle={<span className="font-mono">{counts}</span>} />}
          footer={
             <div className="flex items-center justify-end gap-2 px-4 py-3 border-t border-border">

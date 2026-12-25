@@ -50,6 +50,8 @@ const LANDED_MS = 1400
 interface FieldListProps {
    rows:        DataFieldRow[]
    required:    ReadonlyMap<DataPath, boolean>
+   /** The fields a schema has just added. */
+   added:       ReadonlySet<DataPath>
    expanded:    DataPath | null
    setExpanded: Dispatch<SetStateAction<DataPath | null>>
    collapsed:   ReadonlySet<DataPath>
@@ -62,7 +64,7 @@ interface FieldListProps {
 }
 
 export function FieldList({
-   rows, required, expanded, setExpanded, collapsed, setCollapsed, isSearching, scrollRef, onToggleCollapse, onRequestDelete,
+   rows, required, added, expanded, setExpanded, collapsed, setCollapsed, isSearching, scrollRef, onToggleCollapse, onRequestDelete,
 }: FieldListProps) {
    const { t } = useLang()
    const editing = useTypstEditing()
@@ -172,6 +174,7 @@ export function FieldList({
                      row={row}
                      value={value}
                      isOptional={required.get(row.path) === false}
+                     isAdded={added.has(row.path)}
                      isExpanded={expanded === row.path}
                      isCollapsed={collapsed.has(row.path)}
                      isDragging={drag?.path === row.path}

@@ -74,7 +74,7 @@ export interface MapStage {
 // #############
 
 export const ZOOM = { least: 0.25, most: 2, button: 1.25, wheel: 1.1 }
-const FIT_PADDING = 36
+const FIT_PADDING = { across: 36, down: 36 }
 const REVEAL_MARGIN = 16
 const GLIDE_MS = 220
 /** Below this, values cannot be read and are left out. */
@@ -98,7 +98,8 @@ function shiftIntoView(from: number, to: number, low: number, high: number): num
 // # STAGE #
 // #########
 
-export function createMapStage(): MapStage {
+/** `padding` is kept clear on each side when the whole map is shown. */
+export function createMapStage(padding = FIT_PADDING): MapStage {
    const listeners = new Set<() => void>()
    let canvas: HTMLElement | null = null
    let world: HTMLElement | null = null
@@ -152,8 +153,8 @@ export function createMapStage(): MapStage {
 
    function fittedView(): ViewTransform {
       const content = contentBox()
-      const across = (size.width - FIT_PADDING * 2) / content.width
-      const down = (size.height - FIT_PADDING * 2) / content.height
+      const across = (size.width - padding.across * 2) / content.width
+      const down = (size.height - padding.down * 2) / content.height
       const scale = Math.max(ZOOM.least, Math.min(1, across, down))
       return {
          scale,

@@ -63,6 +63,7 @@ export default defineConfig([
       'src/organisms/SchemaEditor/**/*.{ts,tsx}',
       'src/molecules/SchemaMapStage/**/*.{ts,tsx}',
       'src/organisms/SaveAsSchemaDialog/**/*.{ts,tsx}',
+      'src/organisms/SchemaPicker/**/*.{ts,tsx}',
       'src/lib/typst/schemas/*.ts',
     ],
     ignores: ['src/**/*.test.ts'],

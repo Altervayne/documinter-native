@@ -24,6 +24,7 @@ import { fillCounted } from '../../../lib/errors'
 import { matchingSchemas } from '../../../lib/typst/schemas/schemaLibrary'
 
 // -- Component Imports --
+import { SchemaListFailure } from '../../../molecules/SchemaListFailure'
 import { SectionContent, SectionStrip, StripSearch } from '../SectionParts'
 import { SchemaCard } from './SchemaCard'
 
@@ -53,7 +54,7 @@ export function SchemaLibraryView({ library, onOpen, onNew, onReadJson }: Schema
       <>
          <SectionStrip>{!isEmpty && <StripSearch value={query} onChange={setQuery} placeholder={t.schemasSearch} />}</SectionStrip>
          <SectionContent>
-            {library.isLoading ? null : isEmpty ? <EmptyLibrary onNew={onNew} onReadJson={onReadJson} /> : (
+            {library.isLoading ? null : isEmpty && library.hasFailed ? <SchemaListFailure onRetry={library.refresh} /> : isEmpty ? <EmptyLibrary onNew={onNew} onReadJson={onReadJson} /> : (
                <>
                   <p className="mb-4 max-w-[680px] text-[12.5px] text-muted">{t.schemasIntro}</p>
                   <div className="grid gap-3" style={GRID_STYLE}>

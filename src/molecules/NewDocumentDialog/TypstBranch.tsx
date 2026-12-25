@@ -7,12 +7,13 @@ import { useLengthUnit } from '../../contexts/LengthUnitContext'
 
 // -- Lib Imports --
 import { pageOrientation, paperChoiceIdOf } from '../../lib/typst/paperCatalog'
-import { chooseTypstTemplate, pickTypstPaper, setTypstCustomSide, turnTypstPage, typstMarginsNote } from '../../lib/typst/newTypstChoice'
+import { chooseTypstTemplate, pickTypstPaper, setTypstCustomSide, templateHasFields, turnTypstPage, typstMarginsNote } from '../../lib/typst/newTypstChoice'
 import { templatePage } from '../../lib/typst/templateLibrary/templatePaper'
 
 // -- Component Imports --
 import { PaperCardGrid } from '../PaperCards/PaperCardGrid'
 import { SegmentedIconToggle } from '../../atoms/SegmentedIconToggle'
+import { TypstFieldsChoice } from './TypstFieldsChoice'
 import { TypstLibraryList } from './TypstLibraryList'
 import { TypstMarginsLine } from './TypstMarginsLine'
 
@@ -27,14 +28,15 @@ interface TypstBranchProps {
    value:     NewTypstChoice
    onChange:  (next: NewTypstChoice) => void
    onCreate:  () => void
+   onChooseSchema: () => void
 }
 
 /**
  * The Typst body of the New document dialog: the template library on the left; on the right the paper cards with
- * the orientation beside their label, Custom's fields under them, then the margins line. The chosen template's
+ * the orientation beside their label, Custom's fields under them, the margins line, then the data fields. The chosen template's
  * paper card wears the template mark.
  */
-export function TypstBranch({ templates, isLoading, value, onChange, onCreate }: TypstBranchProps) {
+export function TypstBranch({ templates, isLoading, value, onChange, onCreate, onChooseSchema }: TypstBranchProps) {
    const { t } = useLang()
    const lengthUnit = useLengthUnit().unit
    const template = value.templateId === null ? null : templates.find(candidate => candidate.id === value.templateId) ?? null
@@ -73,6 +75,14 @@ export function TypstBranch({ templates, isLoading, value, onChange, onCreate }:
             />
 
             <TypstMarginsLine note={typstMarginsNote(value, template, lengthUnit)} onScaleMargins={() => onChange({ ...value, scaledMargins: true })} />
+
+            <TypstFieldsChoice
+               schema={value.schema}
+               isOff={templateHasFields(template)}
+               isBlank={template === null}
+               onChoose={onChooseSchema}
+               onClear={() => onChange({ ...value, schema: undefined })}
+            />
          </div>
       </>
    )

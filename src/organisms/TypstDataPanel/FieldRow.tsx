@@ -34,6 +34,8 @@ interface FieldRowProps {
    /** The active sample's value as it prints, or the item count of an array. */
    value:        string
    isOptional:   boolean
+   /** A schema has just added it. */
+   isAdded:      boolean
    isExpanded:   boolean
    isCollapsed:  boolean
    isDragging:   boolean
@@ -55,7 +57,7 @@ const CHECKER = 'repeating-conic-gradient(#d4d7dd 0 25%, #ffffff 0 50%) 0 0 / 6p
  *  its swatch, an Image field's by its file name or its data URI's type). A container folds from its chevron; a click on the row opens the
  *  field's settings under it; the whole row drags. The data attributes are the tree position the drag reads. */
 export function FieldRow({
-   row, value, isOptional, isExpanded, isCollapsed, isDragging, isSearching, landedStamp, dropInto,
+   row, value, isOptional, isAdded, isExpanded, isCollapsed, isDragging, isSearching, landedStamp, dropInto,
    onToggleCollapse, onToggleExpand, onPointerDown, onContextMenu,
 }: FieldRowProps) {
    const { t } = useLang()
@@ -89,7 +91,7 @@ export function FieldRow({
          onContextMenu={onContextMenu}
          className={`group relative flex h-7 cursor-pointer select-none items-center gap-1.5 pr-1.5 text-xs ${ONE_LINE_LEADING} transition-colors ${look} ${
             isDragging ? 'opacity-45' : ''
-         } ${landedStamp !== null ? 'field-row-landed' : ''}`}
+         } ${landedStamp !== null ? 'field-row-landed' : ''} ${isAdded && !isExpanded ? 'field-row-added' : ''}`}
          style={{ paddingLeft: FIELD_ROW_GUTTER_PX + row.depth * FIELD_ROW_INDENT_PX }}
       >
          {!isSearching && (

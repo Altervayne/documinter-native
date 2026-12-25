@@ -23,6 +23,8 @@ export interface SchemaLibrary {
    schemas:   SchemaRecord[]
    followers: ReadonlyMap<string, SchemaFollower[]>
    isLoading: boolean
+   /** The last reading failed. */
+   hasFailed: boolean
    /** Whether another schema than `ownId` has this name. */
    isNameTaken: (name: string, ownId: string) => boolean
    refresh:   () => void
@@ -38,6 +40,7 @@ export function useSchemaLibrary(refreshToken: number | string): SchemaLibrary {
    const [schemas, setSchemas] = useState<SchemaRecord[]>([])
    const [followers, setFollowers] = useState<ReadonlyMap<string, SchemaFollower[]>>(new Map())
    const [isLoading, setIsLoading] = useState(true)
+   const [hasFailed, setHasFailed] = useState(false)
    const [version, refresh] = useReducer((current: number) => current + 1, 0)
 
    useEffect(() => backend.subscribe(refresh), [backend, refresh])
@@ -50,8 +53,11 @@ export function useSchemaLibrary(refreshToken: number | string): SchemaLibrary {
             if (!isCurrent) return
             setSchemas(list)
             setFollowers(followersBySchema(documents, templates))
+            setHasFailed(false)
          } catch (error) {
-            if (isCurrent) reportError('schema.list', error, { surface: 'binder' }, { shown: t.schemaListFailed, retry: refresh })
+            if (!isCurrent) return
+            setHasFailed(true)
+            reportError('schema.list', error, { surface: 'binder' }, { shown: t.schemaListFailed, retry: refresh })
          }
          if (isCurrent) setIsLoading(false)
       }
@@ -94,5 +100,5 @@ export function useSchemaLibrary(refreshToken: number | string): SchemaLibrary {
       refresh()
    }
 
-   return { schemas, followers, isLoading, isNameTaken, refresh, rename, duplicate, remove }
+   return { schemas, followers, isLoading, hasFailed, isNameTaken, refresh, rename, duplicate, remove }
 }

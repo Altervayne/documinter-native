@@ -22,3 +22,5 @@
 .schema-still-row               { fill: var(--color-faint); opacity: .55; }
 .schema-still-row[data-holder]  { fill: var(--color-text); opacity: .7; }
 .schema-still-hit               { fill: color-mix(in srgb, var(--color-yellow) 75%, var(--color-raised)); }
+.schema-still-row[data-here="true"]  { fill: var(--color-text); opacity: .75; }
+.schema-still-row[data-here="false"] { fill: none; stroke: var(--color-muted); stroke-width: 1; opacity: .8; vector-effect: non-scaling-stroke; }

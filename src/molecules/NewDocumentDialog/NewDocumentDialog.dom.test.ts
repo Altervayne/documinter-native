@@ -56,7 +56,7 @@ async function render(lang: Lang = 'en'): Promise<void> {
       root.render(createElement(BinderBackendProvider, { backend: backend(), children:
          createElement(ToastProvider, { children:
             createElement(LangProvider, { lang, setLang: () => {}, children:
-               createElement(NewDocumentDialog, { onCreate: request => requests.push(request), onCancel: () => { cancels += 1 } }) }) }) }))
+               createElement(NewDocumentDialog, { onCreate: request => requests.push(request), onCancel: () => { cancels += 1 }, onOpenSchema: () => {}, onNewSchema: () => {} }) }) }) }))
    })
 }
 

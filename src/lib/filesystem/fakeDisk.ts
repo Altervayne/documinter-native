@@ -6,7 +6,7 @@
 // -- Type Imports --
 import type { DirEntry } from '@tauri-apps/plugin-fs'
 
-type DiskCall = 'readTextFile' | 'writeTextFile' | 'rename' | 'remove' | 'mkdir'
+type DiskCall = 'readTextFile' | 'writeTextFile' | 'rename' | 'remove' | 'mkdir' | 'readDir'
 
 const files = new Map<string, string>()
 const directories = new Set<string>()
@@ -51,6 +51,7 @@ export const fakeFileSystem = {
       for (let directory = path; directory.includes('/'); directory = parentOf(directory)) directories.add(directory)
    },
    readDir: async (path: string): Promise<DirEntry[]> => {
+      check('readDir', path)
       if (!directories.has(path)) throw missing(path)
       const inside = (candidate: string): boolean => candidate !== path && parentOf(candidate) === path
       const entry = (candidate: string, isFile: boolean): DirEntry => ({ name: candidate.slice(path.length + 1), isFile, isDirectory: !isFile, isSymlink: false })

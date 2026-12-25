@@ -20,6 +20,8 @@ export interface DocumentSchemaControls {
    activeTabKey:  () => string | null
    /** `name` is what a failure to open it is said with. */
    openSchema:    (id: string, name: string) => void
+   /** Opens the Schemas page on a new schema. */
+   newSchema:     () => void
 }
 
 export const DocumentSchemaContext = createContext<DocumentSchemaControls | null>(null)
