@@ -1,12 +1,14 @@
 /*
- * What a Tin does with schemas: which ones it carries, how a skipped version travels, and what an incoming document
- * follows when its schema is here already. A schema keeps its id in a Tin, and documents get new ones in a merge, so a
- * skip rides on the entry of its document or template and never in the schema.
+ * What a Tin does with schemas: which ones it carries, how a skipped version travels, which ones a merge asks about, and
+ * what an incoming document follows when its schema is here already. A schema keeps its id in a Tin, and documents get
+ * new ones in a merge, so a skip rides on the entry of its document or template and never in the schema. Whatever is
+ * chosen, no document ends up ahead of its schema.
  */
 
 // -- Utils Imports --
 import { storedSchema } from './filesystem/schemaFile'
 import { clearSchemaIds, schemaIdsOf, withoutSchemaIds } from './typst/schemas/fieldIds'
+import { unsavedChanges } from './typst/schemas/saveVersion'
 
 // -- Type Imports --
 import type { SchemaRecord } from './schemaRecord'
@@ -15,6 +17,35 @@ import type { SchemaLink, TypstDocument } from './typst/model/types'
 
 /** Schema id -> document or template id -> the revision not to mention to it again. */
 export type SchemaSkips = ReadonlyMap<string, Record<string, string>>
+
+/** The schemas to take from the Tin over the ones here: schema id -> the revision here that was shown when it was
+ *  chosen. Any other schema here is kept. */
+export type SchemaTakes = ReadonlyMap<string, string | null>
+
+/** A schema that is here at another saved version than the Tin's. */
+export interface TinSchemaQuestion {
+   here:     SchemaRecord
+   inTin:    SchemaRecord
+   /** The one here holds changes no version has: taking the Tin's would lose them. */
+   hasDraft: boolean
+}
+
+/** What a merge did with the schemas. */
+export interface MergedSchemas {
+   /** The schemas that were here before, as they are now. */
+   here:     SchemaRecord[]
+   takenIds: ReadonlySet<string>
+   /** How many came from the Tin, new or taken over one here. */
+   brought:  number
+}
+
+/** A schema chosen to be replaced has a draft or another version by now. Nothing was written. */
+export class TinSchemaMovedError extends Error {
+   constructor() {
+      super('A schema to replace was changed since it was chosen')
+      this.name = 'TinSchemaMovedError'
+   }
+}
 
 /** The schema a document or template follows, or null. */
 export function followedSchema(item: TinDocument | TinTemplate): SchemaLink | null {
@@ -41,6 +72,56 @@ export function importedSkips(items: readonly { id: string; item: TinDocument | 
       skips.set(link.id, { ...skips.get(link.id), [id]: item.skippedRevision })
    }
    return skips
+}
+
+// ##########
+// # CHOICE #
+// ##########
+
+/** Whether replacing the schema's fields would lose changes. */
+export function hasUnsavedDraft(schema: SchemaRecord): boolean {
+   return schema.version === 0 ? schema.draft.length > 0 : unsavedChanges(schema).length > 0
+}
+
+/** The schemas a merge asks about, in the Tin's order. `unsavedId` is one whose latest edits could not reach its file. */
+export function schemasToAsk(inTin: readonly SchemaRecord[], here: readonly SchemaRecord[], unsavedId: string | null): TinSchemaQuestion[] {
+   return inTin.flatMap(schema => {
+      const own = here.find(candidate => candidate.id === schema.id)
+      // Without a saved version the Tin's has nothing to take.
+      if (own === undefined || schema.revision === null || schema.revision === own.revision) return []
+      return [{ here: own, inTin: schema, hasDraft: own.id === unsavedId || hasUnsavedDraft(own) }]
+   })
+}
+
+/** The schema here with the Tin's saved version as its next one, whatever number that had there: a document here at
+ *  another revision is then behind it. Its name, samples and card places stay. */
+export function withTinVersion(here: SchemaRecord, inTin: SchemaRecord, now: string): SchemaRecord {
+   return {
+      ...here, updatedAt: now, savedOn: now,
+      version: here.version + 1, revision: inTin.revision,
+      published: inTin.published, draft: inTin.published,
+   }
+}
+
+// #########
+// # LINKS #
+// #########
+
+/** What an incoming document follows once the schemas are merged. */
+export function linkedAfterMerge(typst: TypstDocument, { here, takenIds }: MergedSchemas): TypstDocument {
+   const taken = here.find(schema => schema.id === typst.press?.schema?.id && takenIds.has(schema.id))
+   return taken === undefined ? linkedToSchemaHere(typst, here) : linkedToTaken(typst, taken)
+}
+
+/** A document whose schema was taken from the Tin: up to date at the revision taken, with the number it has here. At any
+ *  other it is behind, under a number below the schema's. A document's number starts at 1, which is then as low as the
+ *  first version of a schema that had none. */
+function linkedToTaken(typst: TypstDocument, schema: SchemaRecord): TypstDocument {
+   const press = typst.press
+   const link = press?.schema
+   if (press === undefined || link === undefined) return typst
+   const version = link.revision === schema.revision ? schema.version : Math.max(1, Math.min(link.version, schema.version - 1))
+   return version === link.version ? typst : { ...typst, press: { ...press, schema: { ...link, version } } }
 }
 
 /**

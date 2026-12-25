@@ -14,6 +14,7 @@ import type { LibraryTemplate } from './libraryTemplate'
 import type { SchemaRecord, SchemaUpdateOptions, SchemaUpdateResult } from './schemaRecord'
 import type { TinFile } from './tinFile'
 import type { TinImportSummary } from './tinMapping'
+import type { SchemaTakes } from './tinSchemas'
 
 /** An external content change the UI reconciles by re-querying. The filesystem backend fires on
  *  Explorer add / change / delete / move / rename. Coarse on purpose. */
@@ -101,7 +102,10 @@ export interface BinderBackend {
    // ===== BULK (Tin) =====
    collectBinderForTin(): Promise<TinFile>
    collectFolderSubtreeForTin(rootFolderId: string): Promise<TinFile>
-   importTin(tin: TinFile, mode: 'merge' | 'replace', targetFolderId?: string): Promise<TinImportSummary>
+   /** `takes` names the schemas a merge takes from the Tin over the ones here; a Replace ignores it. Throws
+    *  TinSchemaMovedError, nothing written, when one of them changed since it was chosen. A merge that fails takes back
+    *  what it wrote. */
+   importTin(tin: TinFile, mode: 'merge' | 'replace', targetFolderId?: string, takes?: SchemaTakes): Promise<TinImportSummary>
 
    // ===== REACTIVITY + LIFECYCLE =====
    /** External-change subscription. Returns an unsubscribe. */

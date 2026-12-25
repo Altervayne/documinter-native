@@ -15,13 +15,15 @@ import { exists, mkdir, readTextFile, remove, rename, writeTextFile } from '@tau
 import { reportError } from '../errors'
 import { SchemaNameTakenError, duplicateSchemaRecord, isSameSchemaName, nextFreeSchemaName } from '../schemaRecord'
 import { slugify } from '../text'
+import { TinSchemaMovedError, hasUnsavedDraft, withTinVersion } from '../tinSchemas'
 import { MINTSCHEMA_EXTENSION, SCHEMAS_DIR, joinRelative, mintschemaFileName } from './binderPaths'
 import { parseSchemaFile, readStoredSchema, serializeSchemaFile, storedSchema } from './schemaFile'
+import { orTakenBack } from './takeBack'
 
 // -- Type Imports --
 import type { DirEntry } from '@tauri-apps/plugin-fs'
 import type { SchemaRecord, SchemaUpdateOptions, SchemaUpdateResult } from '../schemaRecord'
-import type { SchemaSkips } from '../tinSchemas'
+import type { MergedSchemas, SchemaSkips, SchemaTakes } from '../tinSchemas'
 
 /** What the store needs of the Binder it lives in. Paths given are Binder-relative. */
 export interface SchemaStoreHost {
@@ -50,10 +52,17 @@ export interface SchemaStore {
    /** Every readable schema, with the files that would not open. */
    listWithLocked: () => Promise<{ schemas: SchemaRecord[]; locked: LockedSchemaFile[] }>
    /** Writes the incoming schemas this Binder does not have, ids and dates kept, each under the next free name. One that
-    *  is here already is not touched beyond the skips of its current version. `here` are the schemas from before. */
-   merge:          (incoming: readonly SchemaRecord[], skips: SchemaSkips) => Promise<{ here: SchemaRecord[]; written: number }>
+    *  is here already takes the Tin's version when `takes` names it, and is else not touched beyond the skips of its
+    *  current version. Then runs `writeFollowers`, no schema being read or written meanwhile; it must not call the store
+    *  itself. When anything fails, every schema is put back as it was. */
+   merge:          <Result>(incoming: readonly SchemaRecord[], choices: SchemaMergeChoices, writeFollowers: (merged: MergedSchemas) => Promise<Result>) => Promise<Result>
    /** Runs `operation` with no schema read or written meanwhile. It must not call the store itself. */
    exclusive:      <Result>(operation: () => Promise<Result>) => Promise<Result>
+}
+
+export interface SchemaMergeChoices {
+   takes: SchemaTakes
+   skips: SchemaSkips
 }
 
 interface SchemaFile {
@@ -231,12 +240,14 @@ export function createSchemaStore(host: SchemaStoreHost): SchemaStore {
       fileNameById.set(schema.id, fileName)
    }
 
-   const writeNew = async (scanned: SchemaScan, schema: SchemaRecord): Promise<void> => {
+   /** Hands back the name of the file written. */
+   const writeNew = async (scanned: SchemaScan, schema: SchemaRecord): Promise<string> => {
       const fileName = mintschemaFileName(schema.name, new Set(scanned.fileNames))
       await write(fileName, schema)
       scanned.fileNames.push(fileName)
       scanned.files.push({ fileName, schema })
       ownWrites.set(schema.id, { text: serializeSchemaFile(schema), replaced: new Set() })
+      return fileName
    }
 
    const writeOver = async (current: SchemaRecord, fileName: string, next: SchemaRecord): Promise<void> => {
@@ -305,37 +316,74 @@ export function createSchemaStore(host: SchemaStoreHost): SchemaStore {
       return copy
    }
 
-   const removeSchema = async (id: string): Promise<void> => {
-      const found = await find(id)
-      if (found.status === 'missing') return
-      if (found.status === 'unreadable') throw new Error(`Cannot delete a schema file that cannot be read: ${found.reason}`)
+   const removeFile = async (id: string, fileName: string): Promise<void> => {
       host.mute()
-      await remove(absoluteFile(found.file.fileName))
+      await remove(absoluteFile(fileName))
       host.mute()
       fileNameById.delete(id)
       ownWrites.delete(id)
    }
 
-   const merge = async (incoming: readonly SchemaRecord[], skips: SchemaSkips): Promise<{ here: SchemaRecord[]; written: number }> => {
+   const removeSchema = async (id: string): Promise<void> => {
+      const found = await find(id)
+      if (found.status === 'missing') return
+      if (found.status === 'unreadable') throw new Error(`Cannot delete a schema file that cannot be read: ${found.reason}`)
+      await removeFile(id, found.file.fileName)
+   }
+
+   /** Puts back a schema a failed merge wrote over, and what was known of its writes. */
+   const restore = async ({ fileName, schema }: SchemaFile, own: { text: string; replaced: Set<string> } | undefined): Promise<void> => {
+      await write(fileName, schema)
+      if (own === undefined) ownWrites.delete(schema.id)
+      else ownWrites.set(schema.id, own)
+   }
+
+   const merge = async <Result>(incoming: readonly SchemaRecord[], { takes, skips }: SchemaMergeChoices, writeFollowers: (merged: MergedSchemas) => Promise<Result>): Promise<Result> => {
       const scanned = await scan()
       // One that would not open may be a schema the Tin brings: writing it again would make two.
       if (scanned.locked.length > 0) throw scanned.locked[0].error
       const hereFiles = [...scanned.files]
-      const hereIds = new Set(hereFiles.map(file => file.schema.id))
-      let written = 0
-      for (const schema of incoming) {
-         if (hereIds.has(schema.id)) continue
-         const name = nextFreeSchemaName(schema.name, candidate => isNameTaken(scanned, candidate))
-         await writeNew(scanned, { ...schema, name, skipped: skips.get(schema.id) ?? {} })
-         hereIds.add(schema.id)
-         written += 1
+      for (const { schema } of hereFiles) {
+         const shown = takes.get(schema.id)
+         if (shown !== undefined && (shown !== schema.revision || hasUnsavedDraft(schema))) throw new TinSchemaMovedError()
       }
-      for (const { fileName, schema } of hereFiles) {
-         const current = Object.entries(skips.get(schema.id) ?? {}).filter(([, revision]) => revision === schema.revision)
-         if (current.length === 0) continue
-         await writeOver(schema, fileName, { ...schema, updatedAt: new Date().toISOString(), skipped: { ...schema.skipped, ...Object.fromEntries(current) } })
-      }
-      return { here: hereFiles.map(file => file.schema), written }
+      const knownIds = new Set(hereFiles.map(file => file.schema.id))
+      const takenIds = new Set<string>()
+      const here: SchemaRecord[] = []
+      let brought = 0
+      return orTakenBack(async undoSteps => {
+         for (const schema of incoming) {
+            if (knownIds.has(schema.id)) continue
+            const name = nextFreeSchemaName(schema.name, candidate => isNameTaken(scanned, candidate))
+            const fileName = await writeNew(scanned, { ...schema, name, skipped: skips.get(schema.id) ?? {} })
+            undoSteps.push(() => removeFile(schema.id, fileName))
+            knownIds.add(schema.id)
+            brought += 1
+         }
+         for (const file of hereFiles) {
+            const { fileName, schema } = file
+            const now = new Date().toISOString()
+            const taken = takes.has(schema.id) ? incoming.find(candidate => candidate.id === schema.id && candidate.revision !== null) : undefined
+            const base = taken === undefined ? schema : withTinVersion(schema, taken, now)
+            const current = Object.entries(skips.get(schema.id) ?? {}).filter(([, revision]) => revision === base.revision)
+            if (taken === undefined && current.length === 0) {
+               here.push(schema)
+               continue
+            }
+            const next = { ...base, updatedAt: now, skipped: { ...base.skipped, ...Object.fromEntries(current) } }
+            const own = ownWrites.get(schema.id)
+            const ownBefore = own === undefined ? undefined : { text: own.text, replaced: new Set(own.replaced) }
+            await writeOver(schema, fileName, next)
+            undoSteps.push(() => restore(file, ownBefore))
+            here.push(next)
+            if (taken === undefined) continue
+            // An editor still holding the version replaced has to be asked, not to write over this one.
+            ownWrites.set(schema.id, { text: serializeSchemaFile(next), replaced: new Set() })
+            takenIds.add(schema.id)
+            brought += 1
+         }
+         return writeFollowers({ here, takenIds, brought })
+      })
    }
 
    return {
@@ -353,7 +401,7 @@ export function createSchemaStore(host: SchemaStoreHost): SchemaStore {
          const scanned = await scan()
          return { schemas: scanned.files.map(file => file.schema), locked: scanned.locked }
       }),
-      merge: (incoming, skips) => exclusive(() => merge(incoming, skips)),
+      merge: (incoming, choices, writeFollowers) => exclusive(() => merge(incoming, choices, writeFollowers)),
       exclusive,
    }
 }

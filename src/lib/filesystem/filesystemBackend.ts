@@ -43,7 +43,8 @@ import { matchesCriteria, documentComparator } from '../binderSearch'
 import { freshTemplateCopy, isTypstTemplate } from '../libraryTemplate'
 import { remapTinForMerge, toTinFolder, toTinDocument, toTinTemplate } from '../tinMapping'
 import { tinSchemaVersionFor } from '../tinFile'
-import { followedSchema, importedSkips, linkedToSchemaHere, toTinSchema, withSkippedRevision } from '../tinSchemas'
+import { followedSchema, importedSkips, linkedAfterMerge, toTinSchema, withSkippedRevision } from '../tinSchemas'
+import { orTakenBack } from './takeBack'
 import { ROOT_FOLDER_ID } from '../binderConstants'
 import { reportError } from '../errors'
 
@@ -55,6 +56,7 @@ import type { LibraryTemplate } from '../libraryTemplate'
 import type { TinImportSummary } from '../tinMapping'
 import type { TinFile, TinDocument, TinTemplate } from '../tinFile'
 import type { SchemaRecord } from '../schemaRecord'
+import type { MergedSchemas, SchemaTakes } from '../tinSchemas'
 
 /**
  * A rename was rejected because the new title's sanitized stem is already taken by a SIBLING document in
@@ -1251,11 +1253,12 @@ export async function createFilesystemBackend(binderRoot: string): Promise<Binde
     * reused verbatim) mints fresh ids + re-homes every folder under the target with a sortOrder offset;
     * planTinMerge (pure) then turns that graph into concrete directory path ids (parents first). Folders
     * are mkdir'd + indexed, documents written as fresh-id `.mint` files + indexed, templates written as
-    * `.mintplate` files. Nothing already in the Binder is touched. Schemas are written before the documents that
-    * follow them, so a stop between leaves no document without its schema; one that is here already stays as it is,
-    * and the incoming documents are linked to it.
+    * `.mintplate` files. Schemas are written before the documents that follow them, so a stop between leaves no document
+    * without its schema or ahead of it. Of what is in the Binder, only the schemas `takes` names change: they get the
+    * Tin's version as their next one. Any other stays as it is, and the incoming documents are linked to it. A failure
+    * takes back everything the merge wrote.
     */
-   const mergeTin = async (rawTin: TinFile, targetFolderId: string): Promise<TinImportSummary> => {
+   const mergeTin = async (rawTin: TinFile, targetFolderId: string, takes: SchemaTakes): Promise<TinImportSummary> => {
       const tin      = withoutSystemFolders(rawTin)
       const offset   = await nextTopLevelSort(targetFolderId)
       const remapped = remapTinForMerge(tin, targetFolderId, offset)
@@ -1265,60 +1268,78 @@ export async function createFilesystemBackend(binderRoot: string): Promise<Binde
       const documents = plan.documents.map(planned => ({ ...planned, id: crypto.randomUUID() }))
       const templates = tin.templates.map(template => ({ template, id: crypto.randomUUID() }))
       const holdsSchemas = tin.schemas !== undefined || [...tin.documents, ...tin.templates].some(item => followedSchema(item) !== null)
-      const merged = holdsSchemas
-         ? await schemas.merge(tin.schemas ?? [], importedSkips([
-              ...documents.map(({ id, document }) => ({ id, item: document })),
-              ...templates.map(({ id, template }) => ({ id, item: template })),
-           ]))
-         : { here: [], written: 0 }
-      const linked = <Item extends TinDocument | TinTemplate>(item: Item): Item =>
-         ('kind' in item && item.kind === 'typst' ? { ...item, typst: linkedToSchemaHere(item.typst, merged.here) } : item)
+      const skips = importedSkips([
+         ...documents.map(({ id, document }) => ({ id, item: document })),
+         ...templates.map(({ id, template }) => ({ id, item: template })),
+      ])
+      const linked = <Item extends TinDocument | TinTemplate>(item: Item, merged: MergedSchemas): Item =>
+         ('kind' in item && item.kind === 'typst' ? { ...item, typst: linkedAfterMerge(item.typst, merged) } : item)
 
-      for (const folder of plan.folders) {
-         await mkdir(absolutePath(relativeDirForFolderId(folder.pathId)), { recursive: true })
-         await index.upsertFolder({
-            id:        folder.pathId,
-            name:      folder.name,
-            parentId:  folder.parentPathId,
-            createdAt: folder.createdAt,
-            updatedAt: folder.updatedAt,
-            sortOrder: folder.sortOrder,
-         })
-      }
+      const writeAll = (merged: MergedSchemas): Promise<TinImportSummary> => orTakenBack(async undoSteps => {
+         const foldersBefore = await index.getAllFolders()
+         for (const folder of plan.folders) {
+            const directory = absolutePath(relativeDirForFolderId(folder.pathId))
+            const wasThere  = await exists(directory)
+            const recordBefore = foldersBefore.find(record => record.id === folder.pathId)
+            undoSteps.push(async () => {
+               // Not recursive: what someone else put in meanwhile keeps the folder.
+               if (!wasThere && await exists(directory)) await remove(directory)
+               if (recordBefore === undefined) await index.deleteFolder(folder.pathId)
+               else await index.upsertFolder(recordBefore)
+            })
+            await mkdir(directory, { recursive: true })
+            await index.upsertFolder({
+               id:        folder.pathId,
+               name:      folder.name,
+               parentId:  folder.parentPathId,
+               createdAt: folder.createdAt,
+               updatedAt: folder.updatedAt,
+               sortOrder: folder.sortOrder,
+            })
+         }
 
-      for (const { id, document: planned, folderPathId } of documents) {
-         const document  = linked(planned)
-         const directory = relativeDirForFolderId(folderPathId)
-         // Bump the title on a stem collision in the target folder (a graft may land beside a same-named
-         // document); the bumped title is what the file + record store, keeping the invariant exact. The
-         // directory is re-read each iteration, so an earlier graft in the same folder counts as taken.
-         const title     = nextAvailableTitle(document.meta.title, await takenStems(directory))
-         const graft     = title === document.meta.title ? document : { ...document, meta: { ...document.meta, title } }
-         const fileName  = mintFileName(title)
-         const path      = relativePathForDocument(folderPathId, fileName)
-         const { loaded, mint } = prepareTinDocument(graft, id)
-         await writeTextFile(absolutePath(path), serializeMint(mint))
-         await index.upsertDocument(buildDocumentRecord({
-            id,
-            content:      loaded,
-            meta:         loaded.meta,
-            docTheme:     loaded.docTheme,
-            docAccent:    loaded.docAccent,
-            createdAt:    document.createdAt,
-            updatedAt:    document.updatedAt,
-            lastOpenedAt: undefined,
-            folderId:     folderPathId,
-            sortOrder:    document.sortOrder,
-         }), path)
-      }
+         for (const { id, document: planned, folderPathId } of documents) {
+            const document  = linked(planned, merged)
+            const directory = relativeDirForFolderId(folderPathId)
+            // Bump the title on a stem collision in the target folder (a graft may land beside a same-named
+            // document); the bumped title is what the file + record store, keeping the invariant exact. The
+            // directory is re-read each iteration, so an earlier graft in the same folder counts as taken.
+            const title     = nextAvailableTitle(document.meta.title, await takenStems(directory))
+            const graft     = title === document.meta.title ? document : { ...document, meta: { ...document.meta, title } }
+            const fileName  = mintFileName(title)
+            const path      = relativePathForDocument(folderPathId, fileName)
+            const { loaded, mint } = prepareTinDocument(graft, id)
+            undoSteps.push(async () => {
+               if (await exists(absolutePath(path))) await remove(absolutePath(path))
+               await index.deleteDocument(id)
+            })
+            await writeTextFile(absolutePath(path), serializeMint(mint))
+            await index.upsertDocument(buildDocumentRecord({
+               id,
+               content:      loaded,
+               meta:         loaded.meta,
+               docTheme:     loaded.docTheme,
+               docAccent:    loaded.docAccent,
+               createdAt:    document.createdAt,
+               updatedAt:    document.updatedAt,
+               lastOpenedAt: undefined,
+               folderId:     folderPathId,
+               sortOrder:    document.sortOrder,
+            }), path)
+         }
 
-      // Each Tin template is stored as a fresh copy (new id + timestamps); the format carries only a name and
-      // the content, so it is always re-captured, never written verbatim.
-      for (const { id, template } of templates) {
-         await saveTemplate(freshTemplateCopy(linked(template), id, Date.now()))
-      }
+         // Each Tin template is stored as a fresh copy (new id + timestamps); the format carries only a name and
+         // the content, so it is always re-captured, never written verbatim.
+         for (const { id, template } of templates) {
+            undoSteps.push(() => deleteTemplate(id))
+            await saveTemplate(freshTemplateCopy(linked(template, merged), id, Date.now()))
+         }
 
-      return { templates: tin.templates.length, folders: remapped.folders.length, documents: remapped.documents.length, schemas: merged.written }
+         return { templates: tin.templates.length, folders: remapped.folders.length, documents: remapped.documents.length, schemas: merged.brought }
+      })
+
+      if (!holdsSchemas) return writeAll({ here: [], takenIds: new Set(), brought: 0 })
+      return schemas.merge(tin.schemas ?? [], { takes, skips }, writeAll)
    }
 
    /** A backup with something in it means an earlier Replace never finished, and may hold the only copy of what was here:
@@ -1483,11 +1504,11 @@ export async function createFilesystemBackend(binderRoot: string): Promise<Binde
    }
 
    const importTin = async (
-      tin: TinFile, mode: 'merge' | 'replace', targetFolderId?: string,
+      tin: TinFile, mode: 'merge' | 'replace', targetFolderId?: string, takes: SchemaTakes = new Map(),
    ): Promise<TinImportSummary> => {
       // A schema save that was waiting runs on the restored files, never into the middle of the swap.
       if (mode === 'replace') return schemas.exclusive(() => replaceFromTin(tin))
-      return mergeTin(tin, targetFolderId ?? ROOT_FOLDER_ID)
+      return mergeTin(tin, targetFolderId ?? ROOT_FOLDER_ID, takes)
    }
 
    // ####################
