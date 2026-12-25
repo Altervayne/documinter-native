@@ -3,15 +3,22 @@ import { translations } from '../../i18n'
 import { retypeMessage } from '../press/fieldMoveText'
 import { buildTextColorsDocument, JOB_TABLE_ID } from '../pressGate/textColorsDocument'
 import { fieldAt } from './dataPath'
-import { buildPressFixture, LONG_SAMPLE_JSON, SHORT_SAMPLE_JSON } from './fixtures'
+import { allOf, buildPressFixture, compare, visibility, LONG_SAMPLE_JSON, SHORT_SAMPLE_JSON } from './fixtures'
 import { findNode } from './nodeIndex'
 import { addField, updateField } from './pressFieldOperations'
 import { retypeConsequences } from './pressFieldRetype'
+import { isRuleComplete } from './ruleChecks'
+import { setVisibility } from './ruleOperations'
 import type { RetypeConsequences } from './pressFieldRetype'
-import type { BlockNode, TypstDocument } from './types'
+import type { Comparison, Visibility } from './ruleTypes'
+import type { BlockNode, DataFieldType, TypstDocument } from './types'
 
 function block(document: TypstDocument, id: string): BlockNode {
    return findNode(document, id)!.node as BlockNode
+}
+
+function ruleOf(document: TypstDocument): Visibility {
+   return block(document, 'paid').rules!.visibility!
 }
 
 /** The consequences as counts and places, the way the confirm reads them. */
@@ -39,10 +46,10 @@ function samplesOf(document: TypstDocument): { long: Record<string, unknown>; sh
 // ########################
 
 describe('an object and a list of objects turned into each other', () => {
-   it('object to objects: keeps the fields as each item\'s, removes the chips reading them, flags the rules, wraps the samples', () => {
+   it('object to objects: keeps the fields as each item\'s, removes the chips reading them, wraps the samples', () => {
       const document = buildPressFixture()
       expect(summary(retypeConsequences(document, 'payment', { type: 'array' }))).toEqual({
-         shapes: 'object -> objects', removed: 0, kept: 2, chips: ['paid:payment.date'], repeats: [], rules: ['paid'], samples: 'wrap', asks: true,
+         shapes: 'object -> objects', removed: 0, kept: 2, chips: ['paid:payment.date'], repeats: [], rules: [], samples: 'wrap', asks: true,
       })
       const result = updateField(document, 'payment', { type: 'array' })
       expect(fieldAt(result.document.press!.fields, 'payment')).toEqual({ key: 'payment', type: 'array', itemType: 'object', fields: document.press!.fields[4].fields })
@@ -91,7 +98,7 @@ describe('any other change of shape', () => {
       })
    })
 
-   it('value to object: the chips reading it, a rule flagged, samples cleared', () => {
+   it('value to object: the chips reading it, samples cleared', () => {
       const document = buildPressFixture()
       expect(summary(retypeConsequences(document, 'total', { type: 'object' }))).toEqual({
          shapes: 'value -> object', removed: 0, kept: 0, chips: ['items-table:total'], repeats: [], rules: [], samples: 'clear', asks: true,
@@ -102,8 +109,22 @@ describe('any other change of shape', () => {
       expect(block(result.document, 'items-table').richRows?.[1][2]).toEqual([])
    })
 
-   it('flags a rule whose comparison reads the field at a type the change alters', () => {
-      expect(summary(retypeConsequences(buildPressFixture(), 'payment', { type: 'string' }))?.rules).toEqual(['paid'])
+   it('flags a rule the new type stops, and not one that only tests that the field is there', () => {
+      const withRule = (comparison: Comparison): TypstDocument =>
+         setVisibility(buildPressFixture(), { kind: 'node', nodeId: 'paid' }, visibility('showWhen', allOf(comparison)).visibility!).document
+      const flagged = (document: TypstDocument, path: string, type: DataFieldType): string[] | undefined => summary(retypeConsequences(document, path, { type }))?.rules as string[]
+      const comparing = withRule(compare('total', 'greater', 100))
+      const present = withRule(compare('total', 'present'))
+      for (const type of ['string', 'boolean', 'date', 'object', 'array'] as const) {
+         expect([type, flagged(comparing, 'total', type)]).toEqual([type, ['paid']])
+         expect([type, flagged(present, 'total', type)]).toEqual([type, []])
+         expect(isRuleComplete(updateField(present, 'total', { type }).document.press!.fields, ruleOf(present), { array: null, numbered: true })).toBe(true)
+      }
+      // The object goes with its fields: what tested one of them reads nothing.
+      expect(flagged(withRule(compare('payment.date', 'present')), 'payment', 'string')).toEqual(['paid'])
+      expect(flagged(buildPressFixture(), 'payment', 'string')).toEqual([])
+      // One that already read nothing is not stopped by the change.
+      expect(flagged(updateField(comparing, 'total', { type: 'string' }).document, 'total', 'date')).toEqual([])
    })
 
    it('a plain value and a list of values: a chip naming the value goes, the samples stay', () => {
@@ -164,6 +185,6 @@ describe('the properties a change of type stops', () => {
       const said = retypeMessage(one, 'sheet.accent', 'String', names, translations.en)
       expect(said.template).toContain('The property that reads it ({places2}) prints its own value again.')
       expect(said.values.places2).toBe('Accent')
-      expect(retypeMessage(many, 'sheet.ink', 'Texte', names, translations.fr).template).toContain('Les 5 propriétés qui le lisent ({places3}) impriment de nouveau leur propre valeur.')
+      expect(retypeMessage(many, 'sheet.ink', 'Texte', names, translations.fr).template).toContain('Les 5 propriétés qui le lisent ({places2}) impriment de nouveau leur propre valeur.')
    })
 })

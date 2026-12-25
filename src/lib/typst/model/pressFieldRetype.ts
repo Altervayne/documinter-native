@@ -6,25 +6,29 @@
  * go, since one value becomes one per item; a list's item chips read the object once and its repeat stops, each
  * sample keeping its first item or wrapping its object into a one-item list); any other change of shape drops the
  * child fields and every chip and repeat that can no longer read the field. A rule reading it keeps its
- * comparison, flagged incomplete on read. A change of shape clears the field's recursive flag, and the flag of a
- * recursive field it leaves outside every array of objects. Setting the flag on an array of objects ("Same as the
- * enclosing array") drops the fields it held of its own with the chips reading them and leaves the samples alone;
+ * comparison, flagged incomplete on read when the new type does not take it. A change of shape clears the field's
+ * recursive flag, and the flag of a recursive field it leaves outside every array of objects. Setting the flag on an
+ * array of objects ("Same as the enclosing array") drops the fields it held of its own with the chips reading them and leaves the samples alone;
  * clearing it gives the array an empty list of fields. A table nesting through a field whose flag goes stops nesting,
  * counted. retypeConsequences counts all of this first, for the confirm.
  */
 
 // -- Utils Imports --
-import { canonicalPath, fieldAt, isPathAtOrUnder, lastKey } from './dataPath'
-import { mapDocumentPaths, pathUsages, stopNestingThrough, withStoppedNesting } from './pressCascade'
-import { clearMisplacedRecursion, formatsForField, holdsFields, printedType, updateFieldAt, valueTypeAt } from './pressFields'
+import { arrayAncestors, canonicalPath, fieldAt, isPathAtOrUnder, lastKey } from './dataPath'
+import { mapCondition, mapDocumentPaths, pathUsages, stopNestingThrough, withStoppedNesting } from './pressCascade'
+import { clearMisplacedRecursion, formatsForField, holdsFields, printedType, updateFieldAt } from './pressFields'
 import { pressOf, unchanged, withPress } from './pressLayer'
 import { isChipPath } from './pressScope'
 import { bindingUsageProblem } from './propertyBindings'
+import { comparisonProblem, conditionComparisons } from './ruleChecks'
+import { documentRuleSites } from './ruleSites'
 import { reshapeSampleValues, sampleSegments } from './sampleReshape'
 
 // -- Type Imports --
 import type { FieldUsage, PathMap } from './pressCascade'
+import type { RuleScope } from './ruleChecks'
 import type { RuleTarget } from './ruleSites'
+import type { Comparison, Condition } from './ruleTypes'
 import type { SampleValueReshape } from './sampleReshape'
 import type { DataField, DataPath, OperationResult, PressLayer, TypstDocument } from './types'
 
@@ -47,7 +51,7 @@ export interface RetypeConsequences {
    keptFields:     number
    removedChips:   FieldUsage[]
    removedRepeats: FieldUsage[]
-   /** Rule targets whose conditions read the field, or under it, at a type the change alters. */
+   /** Rule targets whose conditions stop reading the field, or a field under it. */
    flaggedRules:   RuleTarget[]
    /** Properties reading the field, or under it, that the change stops: they print their own value again. */
    bindings:       FieldUsage[]
@@ -88,10 +92,6 @@ function isListShape(shape: FieldShape): boolean {
 
 function descendantCount(field: DataField): number {
    return (field.fields ?? []).reduce((count, child) => count + 1 + descendantCount(child), 0)
-}
-
-function ruleTargetKey(target: RuleTarget): string {
-   return JSON.stringify(target)
 }
 
 /** The field `patch` makes of `current`, before any rule check. An array made from another type holds objects
@@ -148,6 +148,25 @@ function stoppedBindings(document: TypstDocument, press: PressLayer, usages: rea
    return reading.filter(({ binding }) => bindingUsageProblem(after, binding) !== null).map(({ usage }) => usage)
 }
 
+/** The rule targets with a comparison on the field at `path`, or under it, that reads now and no longer does once the
+ *  fields are `fields` and the paths follow `mapPath`. One testing only that the field is there reads any type. */
+function stoppedRules(document: TypstDocument, fields: readonly DataField[], path: DataPath, mapPath: PathMap): RuleTarget[] {
+   const before = pressOf(document).fields
+   const reads = ({ path: left, operand }: Comparison): boolean =>
+      isPathAtOrUnder(left, path) || (operand !== undefined && 'field' in operand && isPathAtOrUnder(operand.field, path))
+   // Where a repeat stops, the rule reads the items of the one around it.
+   const scopeAfter = ({ array, numbered }: RuleScope): RuleScope =>
+      ({ array: array === null ? null : mapPath(array) ?? arrayAncestors(array).at(-1) ?? null, numbered })
+   const stops = (condition: Condition, scope: RuleScope): boolean => {
+      const mapped = conditionComparisons(mapCondition(condition, mapPath))
+      return conditionComparisons(condition).some((comparison, index) => reads(comparison)
+         && comparisonProblem(before, comparison, scope) === null && comparisonProblem(fields, mapped[index], scopeAfter(scope)) !== null)
+   }
+   return documentRuleSites(document).filter(({ rules, scope, visibilityScope }) =>
+      (rules.visibility !== undefined && stops(rules.visibility.condition, visibilityScope))
+      || (rules.styles ?? []).some(rule => stops(rule.condition, scope))).map(site => site.target)
+}
+
 // ########
 // # PLAN #
 // ########
@@ -189,14 +208,7 @@ function planRetype(document: TypstDocument, path: DataPath, next: DataField): R
    }
    const usages = pathUsages(document, candidate => isPathAtOrUnder(candidate, path))
    const removed = (kind: FieldUsage['kind']): FieldUsage[] => usages.filter(usage => usage.kind === kind && mapPath(usage.path) === null)
-   const flaggedRules: RuleTarget[] = []
-   const seen = new Set<string>()
-   for (const usage of usages) {
-      if ((usage.kind !== 'visibility' && usage.kind !== 'style') || usage.target === undefined || seen.has(ruleTargetKey(usage.target))) continue
-      if (valueTypeAt(fields, mapPath(usage.path) ?? usage.path) === valueTypeAt(press.fields, usage.path)) continue
-      seen.add(ruleTargetKey(usage.target))
-      flaggedRules.push(usage.target)
-   }
+   const flaggedRules = stoppedRules(document, fields, path, mapPath)
    const descendants = descendantCount(current)
    // A table nesting through the field stops when the field goes, changes shape or loses its flag.
    const stoppedNesting = usages.filter(usage => usage.kind === 'nested' && (mapPath(usage.path) === null || (unflagging && usage.path === path))).length
