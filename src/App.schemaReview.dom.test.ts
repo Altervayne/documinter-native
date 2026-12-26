@@ -216,7 +216,10 @@ describeWithIndex('updating documents from the Review page', () => {
       expect(tabOf('One')).toBeDefined()
       await click(named('Cancel'))
 
+      // On a slow run the autosave has already failed once: showing the tab again starts a new one.
       disk.failOn = null
+      await showTab('Two')
+      await showTab('One')
       await until(() => { if (revisionIn('One') !== 'revision-3') throw new Error('not saved') })
       expect(keysIn('One')).toContain('reference')
    })
