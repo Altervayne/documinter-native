@@ -77,7 +77,7 @@ export function ColorSwatchField({ value, title, ariaLabel, onChange, onReset, r
       setDraft(hex)
    }
 
-   // The picker also reports a commit when a slider is only left; nothing is pending then.
+   // Closing releases too, often with nothing pending: the picker has already committed.
    function release(): void {
       const hex = pending.current
       if (hex === null) return

@@ -92,6 +92,21 @@
   --pqc-swatch-size: 1.375rem;
 }
 
+/* The package's channel letters (R, G, B, H...) default to colors made for white. On the dark surfaces they would
+   fall to about 2:1, so dark takes the package's own dark set (4.7:1 or more on `raised`). */
+html:not([data-theme="light"]) .pqc-root {
+  --pqc-label-r: #f06969;
+  --pqc-label-g: #55aa55;
+  --pqc-label-b: #5599ff;
+  --pqc-label-h: #aaaaaa;
+  --pqc-label-s: #aaaaaa;
+  --pqc-label-l: #aaaaaa;
+  --pqc-label-c: #22c8d8;
+  --pqc-label-m: #ec62b1;
+  --pqc-label-y: #c8b800;
+  --pqc-label-k: #949494;
+}
+
 /* ##############################################################################
    react-pop-a-window theme mapping
    ##############################################################################
