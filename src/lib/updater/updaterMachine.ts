@@ -18,6 +18,8 @@ export type UpdaterState =
    // `progress` runs 0..1, or null while the download size is unknown.
    | { kind: 'downloading'; update: UpdateInfo; progress: number | null }
    | { kind: 'ready'; update: UpdateInfo }
+   // Downloaded, but the writer's work could not be saved first. `message` says what.
+   | { kind: 'held'; message: string; update: UpdateInfo }
    // `update` is set when the install failed, so the prompt can offer a retry on it.
    | { kind: 'error'; message: string; update: UpdateInfo | null }
 
@@ -27,6 +29,7 @@ export type UpdaterEvent =
    | { type: 'checkFailed'; message: string }
    | { type: 'download' }
    | { type: 'progress'; progress: number | null }
+   | { type: 'held'; message: string }
    | { type: 'installed' }
    | { type: 'installFailed'; message: string }
 
@@ -38,6 +41,7 @@ export function updateOf(state: UpdaterState): UpdateInfo | null {
       case 'available':
       case 'downloading':
       case 'ready':
+      case 'held':
       case 'error':
          return state.update
       default:
@@ -66,6 +70,9 @@ export function reduceUpdater(state: UpdaterState, event: UpdaterEvent): Updater
       case 'progress':
          if (state.kind !== 'downloading') return state
          return { ...state, progress: event.progress }
+      case 'held':
+         if (state.kind !== 'downloading') return state
+         return { kind: 'held', message: event.message, update: state.update }
       case 'installed':
          if (state.kind !== 'downloading') return state
          return { kind: 'ready', update: state.update }

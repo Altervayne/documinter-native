@@ -2,12 +2,13 @@
 
 import { act, createElement } from 'react'
 import { createRoot } from 'react-dom/client'
-import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
 import type { Update } from '@tauri-apps/plugin-updater'
 
 const plugin = vi.hoisted(() => ({
    checkForUpdate: vi.fn(),
+   downloadUpdate: vi.fn(),
    installUpdate:  vi.fn(),
    relaunchApp:    vi.fn(),
    releaseUpdate:  vi.fn(),
@@ -16,6 +17,7 @@ vi.mock('./updaterPlugin', () => plugin)
 
 import { checkForUpdates, dismissUpdatePrompt, installAnnouncedUpdate, resetUpdaterStore } from './updaterStore'
 import * as store from './updaterStore'
+import { registerBeforeInstall } from './beforeInstall'
 import { readDismissedUpdate } from '../appSettings'
 
 declare global {
@@ -37,7 +39,7 @@ async function state() {
 beforeEach(() => {
    localStorage.clear()
    resetUpdaterStore()
-   vi.clearAllMocks()
+   vi.resetAllMocks()
 })
 
 describe('the updater store', () => {
@@ -106,5 +108,82 @@ describe('the updater store', () => {
       plugin.installUpdate.mockResolvedValueOnce(undefined)
       await installAnnouncedUpdate()
       expect(plugin.relaunchApp).toHaveBeenCalledTimes(1)
+      expect(plugin.downloadUpdate).toHaveBeenCalledTimes(1)
+   })
+})
+
+describe('the work the app holds, when an update is installed', () => {
+   const steps: string[] = []
+   const work = { prepare: vi.fn(async (): Promise<string | null> => null), abandon: vi.fn() }
+   let unregister: () => void
+
+   beforeEach(async () => {
+      steps.length = 0
+      work.prepare.mockImplementation(async () => { steps.push('save'); return null })
+      work.abandon.mockImplementation(() => { steps.push('abandon') })
+      plugin.downloadUpdate.mockImplementation(async () => { steps.push('download') })
+      plugin.installUpdate.mockImplementation(async () => { steps.push('install') })
+      plugin.relaunchApp.mockImplementation(async () => { steps.push('relaunch') })
+      plugin.checkForUpdate.mockImplementation(async () => found('2.1.0'))
+      unregister = registerBeforeInstall(work)
+      await checkForUpdates('manual')
+   })
+   afterEach(() => unregister())
+
+   it('is saved between the download and the installer', async () => {
+      await installAnnouncedUpdate()
+      expect(steps).toEqual(['download', 'save', 'install', 'relaunch'])
+   })
+
+   it('holds the installer with the reason, each time, and is not downloaded twice', async () => {
+      work.prepare.mockResolvedValue('Not saved: "Report".')
+      const read = await state()
+      for (let press = 0; press < 3; press += 1) {
+         await act(() => installAnnouncedUpdate())
+         expect(read().state).toEqual({ kind: 'held', message: 'Not saved: "Report".', update: { version: '2.1.0', notes: 'Notes' } })
+      }
+      expect(plugin.installUpdate).not.toHaveBeenCalled()
+      dismissUpdatePrompt()
+      expect(readDismissedUpdate()).toBeNull()
+      await checkForUpdates('manual')
+      work.prepare.mockResolvedValue(null)
+      await installAnnouncedUpdate()
+      expect(plugin.downloadUpdate).toHaveBeenCalledTimes(1)
+      expect(plugin.installUpdate).toHaveBeenCalledTimes(1)
+   })
+
+   it('is given back when the installer does not start', async () => {
+      plugin.installUpdate.mockRejectedValue(new Error('refused'))
+      await installAnnouncedUpdate()
+      expect(steps).toEqual(['download', 'save', 'abandon'])
+      expect(document.body.inert).toBe(false)
+   })
+
+   it('takes no edit from the moment it is saved until the app ends', async () => {
+      const typed = vi.fn()
+      let held: { isInert: boolean; isTyped: boolean } | null = null
+      document.body.addEventListener('keydown', typed)
+      const press = (): boolean => document.body.dispatchEvent(new KeyboardEvent('keydown', { key: 'x', bubbles: true, cancelable: true }))
+      plugin.installUpdate.mockImplementation(async () => {
+         held = { isInert: document.body.inert, isTyped: press() }
+         throw new Error('refused')
+      })
+      await installAnnouncedUpdate()
+      expect(held).toEqual({ isInert: true, isTyped: false })
+      expect(typed).not.toHaveBeenCalled()
+      expect(press()).toBe(true)
+      expect(typed).toHaveBeenCalledTimes(1)
+      document.body.removeEventListener('keydown', typed)
+   })
+
+   it('is not asked for without a Binder open', async () => {
+      unregister()
+      await installAnnouncedUpdate()
+      expect(steps).toEqual(['download', 'install', 'relaunch'])
+   })
+
+   it('runs once when Update now is pressed twice', async () => {
+      await Promise.all([installAnnouncedUpdate(), installAnnouncedUpdate()])
+      expect(steps).toEqual(['download', 'save', 'install', 'relaunch'])
    })
 })

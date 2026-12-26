@@ -37,6 +37,14 @@ describe('the updater machine', () => {
       expect(reduceUpdater(failed, { type: 'download' }).kind).toBe('downloading')
    })
 
+   it('holds a downloaded update, which can be asked for again', () => {
+      const downloading = reduceUpdater(available, { type: 'download' })
+      const held = reduceUpdater(downloading, { type: 'held', message: 'not saved' })
+      expect(held).toEqual({ kind: 'held', message: 'not saved', update: UPDATE })
+      expect(updateOf(held)).toEqual(UPDATE)
+      expect(reduceUpdater(held, { type: 'download' }).kind).toBe('downloading')
+   })
+
    it('leaves a running download alone when another check comes in', () => {
       const downloading = reduceUpdater(available, { type: 'download' })
       expect(reduceUpdater(downloading, { type: 'check' })).toBe(downloading)

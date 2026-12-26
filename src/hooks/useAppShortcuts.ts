@@ -27,6 +27,7 @@ import type { DocumentKind, PaneId } from '../types'
 import type { ZoomCommand } from '../lib/typst/canvasZoom'
 
 // -- Utils Imports --
+import { blurFocusedField } from '../lib/focusedField'
 import { isPageTextInput } from '../lib/typst/canvasShortcuts'
 import { zoomShortcutOf } from '../lib/typst/canvasZoom'
 
@@ -116,13 +117,8 @@ function isNearerEscapeTarget(): boolean {
 /** A block or the title commits only on blur, so a focused field is blurred first and the save runs on the next
  *  tick, once that write has landed. */
 function saveAfterBlur(save: () => void): void {
-   const active = document.activeElement as HTMLElement | null
-   if (active !== null && (active.isContentEditable || active.tagName === 'INPUT' || active.tagName === 'TEXTAREA')) {
-      active.blur()
-      setTimeout(save, 0)
-      return
-   }
-   save()
+   if (blurFocusedField()) setTimeout(save, 0)
+   else save()
 }
 
 export function useAppShortcuts(actions: AppShortcutActions): void {

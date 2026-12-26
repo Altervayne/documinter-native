@@ -127,6 +127,11 @@ export function noteComposition(documentKey: string, page: number | null): void 
    waiters?.forEach(waiter => waiter())
 }
 
+/** Whether a composition is open on a page of any document. */
+export function isComposing(): boolean {
+   return compositions.size > 0
+}
+
 export function isComposingOnPage(documentKey: string, page: number): boolean {
    return compositions.get(documentKey) === page
 }

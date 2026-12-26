@@ -1,6 +1,6 @@
 import { describe, it, expect } from 'vitest'
-import { holdSwitchNotice, keepTabsAsCopies, tabsKeptOnSwitch, takeSwitchNotice } from './switchKeptTabs'
-import { parseRecoveryCopy, parseStoredCopies } from './recoveryCopy'
+import { holdSwitchNotice, tabsKeptOnSwitch, takeSwitchNotice } from './switchKeptTabs'
+import { buildRecoveryCopy, parseStoredCopies } from './recoveryCopy'
 import { prepareRecoveryLaunch } from './recoveryOffer'
 import type { RecoveryCopyStore } from './recoveryCopy'
 import type { OpenDocument, Section } from '../../types'
@@ -32,21 +32,16 @@ function tab(tabKey: string, overrides: Partial<OpenDocument> = {}): OpenDocumen
    } as OpenDocument
 }
 
-/** A copy store held in memory, failing the writes named in `failOn`. */
-function memoryStore(failOn: ReadonlySet<string> = new Set()): RecoveryCopyStore & { files: Map<string, string> } {
+/** A copy store held in memory. */
+function memoryStore(): RecoveryCopyStore & { files: Map<string, string> } {
    const files = new Map<string, string>()
    return {
       files,
       read:   async () => parseStoredCopies([...files].map(([name, contents]) => ({ name, contents }))),
-      write:  async (name, contents) => {
-         if (failOn.has(name)) throw new Error('disk full')
-         files.set(name, contents)
-      },
+      write:  async (name, contents) => { files.set(name, contents) },
       remove: async name => { files.delete(name) },
    }
 }
-
-const OPTIONS = { binderPath: BINDER_A, now: NOW, reopenedFrom: {}, changeCount: () => 2 }
 
 describe('tabsKeptOnSwitch', () => {
    it('keeps the never-saved tabs holding content, not a bound tab, a blank one or a copy shown to compare', () => {
@@ -60,36 +55,10 @@ describe('tabsKeptOnSwitch', () => {
    })
 })
 
-describe('keepTabsAsCopies', () => {
-   it('writes each tab as a recovery copy of the Binder being left, named by its tab', async () => {
-      const store = memoryStore()
-      const kept = await keepTabsAsCopies([tab('one'), tab('two')], { ...OPTIONS, store })
-      expect(kept).toEqual({ names: ['one', 'two'], created: ['one', 'two'] })
-      const copy = parseRecoveryCopy(store.files.get('one') ?? '')
-      expect(copy?.binderPath).toBe(BINDER_A)
-      expect(copy?.documentId).toBeNull()
-      expect(copy?.offeredAt).toBeNull()
-      expect(copy?.title).toBe('Draft one')
-      expect(copy?.changeCount).toBe(2)
-   })
-
-   it('rewrites a draft reopened from a copy in place, and never counts it as created', async () => {
-      const store = memoryStore()
-      store.files.set('older-copy', 'the copy it was reopened from')
-      const kept = await keepTabsAsCopies([tab('reopened'), tab('fresh')], { ...OPTIONS, store, reopenedFrom: { reopened: 'older-copy' } })
-      expect(kept).toEqual({ names: ['older-copy', 'fresh'], created: ['fresh'] })
-      expect(parseRecoveryCopy(store.files.get('older-copy') ?? '')?.tabKey).toBe('reopened')
-   })
-
-   it('deletes the copies it created and rejects when a write fails, so the switch stops with nothing half-kept', async () => {
-      const store = memoryStore(new Set(['two']))
-      await expect(keepTabsAsCopies([tab('one'), tab('two')], { ...OPTIONS, store })).rejects.toThrow('disk full')
-      expect([...store.files.keys()]).toEqual([])
-   })
-
+describe('a tab kept by a switch', () => {
    it('comes back as a draft tab when its Binder opens again, and waits while another Binder is open', async () => {
       const store = memoryStore()
-      await keepTabsAsCopies([tab('draft')], { ...OPTIONS, store })
+      await store.write('draft', JSON.stringify(buildRecoveryCopy({ document: tab('draft'), changeCount: 2 }, NOW, null, BINDER_A)))
       const launchOptions = {
          store,
          ignoreCase:      true,

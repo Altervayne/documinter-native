@@ -17,10 +17,14 @@ export async function checkForUpdate(): Promise<Update | null> {
    return check()
 }
 
-/** Downloads and installs `update`, streaming each download event to `onEvent`. On Windows the installer takes
- *  over and the app exits before this resolves. */
-export async function installUpdate(update: Update, onEvent: (event: DownloadEvent) => void): Promise<void> {
-   await update.downloadAndInstall(onEvent)
+/** Downloads `update`, streaming each download event to `onEvent`. It stays on its handle until it is installed. */
+export async function downloadUpdate(update: Update, onEvent: (event: DownloadEvent) => void): Promise<void> {
+   await update.download(onEvent)
+}
+
+/** Installs the downloaded `update`. On Windows the installer takes over and the app exits before this resolves. */
+export async function installUpdate(update: Update): Promise<void> {
+   await update.install()
 }
 
 /** Releases an update the user did not install. Best-effort. */

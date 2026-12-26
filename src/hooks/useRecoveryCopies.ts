@@ -35,6 +35,8 @@ const NO_TABS: ReadonlySet<string> = new Set()
 export interface RecoveryCopies extends RecoveryViewState {
    /** The read-only tabs, current at once (not after a render), for the commit and save guards. */
    readOnlyTabsRef: RefObject<ReadonlySet<string>>
+   /** The deletes of settled copies under way, by copy. */
+   deletionsRef:    RefObject<ReadonlyMap<string, Promise<void>>>
    adoptLaunch:     (launch: RecoveryLaunch) => void
    /** Deletes a copy the writer discarded; false when the delete failed and the copy stays. */
    discard:         (name: string) => Promise<boolean>
@@ -69,7 +71,7 @@ export function useRecoveryCopies(store: RecoveryCopyStore | null, openDocuments
    const [settled, setSettled]           = useState<readonly string[]>([])
    const [settledFor, setSettledFor]     = useState(openDocuments)
    const readOnlyTabsRef                 = useRef<ReadonlySet<string>>(NO_TABS)
-   const deletingRef                     = useRef(new Set<string>())
+   const deletionsRef                    = useRef(new Map<string, Promise<void>>())
 
    // What the tabs did since the last render: a restore whose save landed or a reopened draft now in the Binder
    // settles its copy, a closed tab or an undo before the save ends a restore, and an edit ends a restored bar.
@@ -97,17 +99,17 @@ export function useRecoveryCopies(store: RecoveryCopyStore | null, openDocuments
    useEffect(() => {
       if (store === null) return
       for (const name of settled) {
-         if (deletingRef.current.has(name)) continue
-         deletingRef.current.add(name)
-         store.remove(name)
+         if (deletionsRef.current.has(name)) continue
+         const deletion = store.remove(name)
             .then(
                () => setKept(current => current.filter(candidate => candidate.name !== name)),
-               failure => reportError('recovery.delete', failure, { surface: 'app' }, { kind: 'degraded' }),
+               failure => { reportError('recovery.delete', failure, { surface: 'app' }, { kind: 'degraded' }) },
             )
             .finally(() => {
-               deletingRef.current.delete(name)
+               deletionsRef.current.delete(name)
                setSettled(current => current.filter(candidate => candidate !== name))
             })
+         deletionsRef.current.set(name, deletion)
       }
    }, [store, settled])
 
@@ -169,6 +171,7 @@ export function useRecoveryCopies(store: RecoveryCopyStore | null, openDocuments
       confirming,
       later,
       readOnlyTabsRef,
+      deletionsRef,
       adoptLaunch,
       discard,
       addCopyTab,

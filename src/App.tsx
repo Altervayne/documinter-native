@@ -14,6 +14,7 @@ import { NameTakenError } from './lib/filesystem/filesystemBackend'
 import { tinExportFailureText, tinImportFailureText } from './lib/tinFailureMessage'
 import { loadSessionDocuments, saveAndReadBack, saveCopyToFolder, SaveAsCopyLeftError } from './lib/documentPersistence'
 import { createDiskQuestions } from './lib/diskQuestions'
+import { blurFocusedField } from './lib/focusedField'
 import { createFirstSaves } from './lib/firstSaves'
 import { createOwnSaves } from './lib/ownSaves'
 import { readMint } from './lib/filesystem/mintFile'
@@ -59,7 +60,7 @@ import { fillCounted, fillShown, reportError, type ErrorContext } from './lib/er
 import { publishOpenDocuments, mirroredChangeCount } from './lib/recovery/recoveryMirror'
 import { lastSavedAt } from './lib/recovery/documentStanding'
 import { isRecoveryOfferHeld, readRestoredTabs, releaseRecoveryOfferHold, writeRestoredTabs } from './lib/recovery/restoredTabs'
-import { holdSwitchNotice, keepTabsAsCopies, removeQuietly, tabsKeptOnSwitch, takeSwitchNotice } from './lib/recovery/switchKeptTabs'
+import { takeSwitchNotice } from './lib/recovery/switchKeptTabs'
 import { canSaveTab, firstTabHoldingOffer, prepareRecoveryLaunch } from './lib/recovery/recoveryOffer'
 import { binderPathsIgnoreCase, nativeRecoveryStore } from './lib/recovery/nativeRecoveryCopies'
 import { typstNodeLabel } from './lib/typst/nodeLabel'
@@ -77,6 +78,7 @@ import { readNewDocumentDefaults } from './lib/newDocumentDefaults'
 import { useSectionMutations } from './hooks/useSectionMutations'
 import { useAppShortcuts } from './hooks/useAppShortcuts'
 import { useSaveOnLeave, useSchemaSession } from './hooks/useSchemaDraft'
+import { useLeaving } from './hooks/useLeaving'
 import { useReviewTabs } from './hooks/useReviewTabs'
 import { useTabSkips } from './hooks/useTabSkips'
 import { tabReviewKey } from './lib/schemaReview'
@@ -448,6 +450,12 @@ export default function App() {
          refreshHistoryFlags()
       }
       setOpenDocumentsInState(action)
+   })
+   // The deferred edits render now. The mirror counts as behind until that render, as for any other edit.
+   const [handOverEdits] = useState(() => (): void => {
+      if (deferredEditsRef.current.length === 0) return
+      hasUnmirroredEditRef.current = true
+      setOpenDocuments(documents => documents)
    })
    // The deferred edits render in a task of their own after the next paint, so the keystroke that made them paints
    // first, and in one render however many keys came in meanwhile. Their compile ahead starts first, so the compiler
@@ -1124,58 +1132,15 @@ export default function App() {
    // The schema open in the Schemas section, with an undo of its own that no document shares.
    const schemaSession = useSchemaSession(t)
 
-   // Native only: a Binder switch unmounts App and its autosave cleanup only clears the timer, so the host
-   // awaits this first. The open schema and every bound tab with unsaved work are saved; every never-saved tab holding content is kept as a
-   // recovery copy of this Binder, offered again when it opens. False (a failed save or copy, already
-   // reported) cancels the switch.
-   const registerSwitchFlush = nativeBinder?.registerSwitchFlush
-   const binderName = nativeBinder?.activeName ?? ''
-   const reopenedFromRef = useRef(recovery.reopenedFrom)
-   useEffect(() => { reopenedFromRef.current = recovery.reopenedFrom })
-   const reportKeepFailedRef = useRef<(failure: unknown, tabCount: number) => void>(() => {})
-   // The copies the last prepare created: what an abandoned switch deletes.
-   const switchCopiesRef = useRef<string[]>([])
-   useEffect(() => {
-      reportKeepFailedRef.current = (failure, tabCount) => {
-         reportError('recovery.keep-on-switch', failure, { tabCount, trigger: 'manual' }, { shown: t.switchKeepFailed })
-      }
+   // Before a Binder switch, a closed window or an update: unsaved work is saved, or kept as recovery copies.
+   const tinImportRef = useRef<Promise<void> | null>(null)
+   useLeaving({
+      t, openDocumentsRef, hasUnmirroredEditRef, readOnlyTabsRef, tinImportRef, schemaSession, firstSaves,
+      store:        RECOVERY_STORE,
+      reopenedFrom: recovery.reopenedFrom,
+      deletionsRef: recovery.deletionsRef,
+      handOverEdits, untilMirror, saveBeforeLeaving,
    })
-   useEffect(() => {
-      if (registerSwitchFlush === undefined || binderPath === null) return
-      return registerSwitchFlush({
-         prepare: async () => {
-            if (!(await schemaSession.flush())) return false
-            const unsaved = openDocumentsRef.current.filter(document => document.documentId !== null
-               && (document.saveStatus === 'dirty' || document.saveStatus === 'saving') && canSaveTab(document.tabKey, readOnlyTabsRef.current))
-            for (const { tabKey } of unsaved) {
-               // A tab closed meanwhile has nothing left to save.
-               if ((await saveBeforeLeaving(tabKey)) === null && openDocumentsRef.current.some(document => document.tabKey === tabKey)) return false
-            }
-            const kept = tabsKeptOnSwitch(openDocumentsRef.current, readOnlyTabsRef.current)
-            if (kept.length === 0 || RECOVERY_STORE === null) return true
-            try {
-               const written = await keepTabsAsCopies(kept, {
-                  store:        RECOVERY_STORE,
-                  binderPath,
-                  now:          Date.now(),
-                  reopenedFrom: reopenedFromRef.current,
-                  changeCount:  mirroredChangeCount,
-               })
-               switchCopiesRef.current = written.created
-            } catch (failure) {
-               reportKeepFailedRef.current(failure, kept.length)
-               return false
-            }
-            holdSwitchNotice({ count: kept.length, binderName })
-            return true
-         },
-         abandon: () => {
-            holdSwitchNotice(null)
-            if (RECOVERY_STORE !== null) void removeQuietly(RECOVERY_STORE, switchCopiesRef.current)
-            switchCopiesRef.current = []
-         },
-      })
-   }, [registerSwitchFlush, saveBeforeLeaving, binderPath, binderName, readOnlyTabsRef, schemaSession])
 
    // The line the last switch left about the tabs it kept with the Binder it left.
    useEffect(() => {
@@ -1538,7 +1503,7 @@ export default function App() {
    // refreshes the list. The open schema is saved and closed before a Replace, and opened again when that fails. A merge
    // that takes the Tin's version of it saves it first, so an edit made meanwhile stops the merge. A merge can write to any
    // schema here, if only its skips, so the open one is read again after it.
-   const runTinImport = useCallback(async (tin: TinFile, mode: 'merge' | 'replace', targetFolderId: string, takes?: SchemaTakes) => {
+   const writeTinImport = useCallback(async (tin: TinFile, mode: 'merge' | 'replace', targetFolderId: string, takes?: SchemaTakes) => {
       const openSchemaId = schemaSession.getOpen()?.record.id
       const takesOpenSchema = openSchemaId !== undefined && takes?.has(openSchemaId) === true
       if (mode === 'replace' && !(await schemaSession.close())) return
@@ -1563,6 +1528,12 @@ export default function App() {
          if (mode === 'replace' && openSchemaId !== undefined) await schemaSession.open(openSchemaId).catch(() => 'missing')
       }
    }, [showToast, t, formatTinCounts, replaceTabs, backend, schemaSession])
+
+   const runTinImport = useCallback((tin: TinFile, mode: 'merge' | 'replace', targetFolderId: string, takes?: SchemaTakes): Promise<void> => {
+      const run = settleAfter(() => writeTinImport(tin, mode, targetFolderId, takes), () => { tinImportRef.current = null })
+      tinImportRef.current = run
+      return run
+   }, [writeTinImport])
 
    // Merge chosen: graft into the target folder straight away (non-destructive), unless a schema is here at another
    // version, which is asked about first.
@@ -1916,8 +1887,7 @@ export default function App() {
    // The focused field is blurred first, so its latest text is in the source the dialog reads.
    const [promotionRequest, setPromotionRequest] = useState<{ source: DocumintSource; documentId: string | null } | null>(null)
    function handlePromoteToTypst(): void {
-      const active = document.activeElement as HTMLElement | null
-      if (active && (active.isContentEditable || active.tagName === 'INPUT' || active.tagName === 'TEXTAREA')) active.blur()
+      blurFocusedField()
       // On the next tick, once a blur's commit has landed in the ref.
       setTimeout(() => {
          const sourceTab = openDocumentsRef.current.find(document => document.tabKey === activeTabKeyRef.current)
@@ -2678,7 +2648,7 @@ export default function App() {
             <MainMenu
                section={shown.section}
                onSelectSection={selectSection}
-               binderName={binderName || t.areaBinder}
+               binderName={nativeBinder?.activeName || t.areaBinder}
                refreshToken={binderRefreshToken}
                openTabs={homeOpenTabs}
                asking={askState.asking}

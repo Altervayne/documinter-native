@@ -37,6 +37,7 @@ import { useTypstEditingState } from './useTypstEditingState'
 import { useTypstTextEditing, type TextCaretStore } from './useTypstTextEditing'
 import { useTypstTextKeys } from './useTypstTextKeys'
 import { FIT_WIDTH } from '../lib/typst/canvasZoom'
+import { blurFocusedField } from '../lib/focusedField'
 import { flowDocument, leaf } from '../lib/typst/emitTestDocuments'
 import { findNode } from '../lib/typst/model/nodeIndex'
 import { TypstTextInput } from '../molecules/TypstTextInput'
@@ -196,5 +197,43 @@ describe('backspace through an EditContext', () => {
       expect([modelText(), caret()]).toEqual(['foo barx baz', 8])
       // The EditContext mirrors the field and the caret.
       expect([input().editContext.text, input().editContext.selectionStart]).toEqual(['foo barx baz', 8])
+   })
+})
+
+describe('leaving the text being composed, to save', () => {
+   /** Chromium ends the composition as the element loses the focus. */
+   function compose(text: string): void {
+      const element = input()
+      const { editContext } = element
+      act(() => { editContext.dispatchEvent(new Event('compositionstart')) })
+      editContext.updateText(3, 3, text)
+      act(() => { editContext.dispatchEvent(Object.assign(new Event('textupdate'), { updateRangeStart: 3, updateRangeEnd: 3, text })) })
+      element.addEventListener('blur', () => { editContext.dispatchEvent(new Event('compositionend')) }, { once: true })
+   }
+
+   beforeEach(() => {
+      act(() => stage.editing?.startEditing(PARAGRAPH))
+      act(() => stage.store?.set({ target: PARAGRAPH, selection: { anchor: 3, caret: { offset: 3, prefersEnd: false, goalX: null } }, page: 0, serial: 1 }))
+   })
+
+   it('commits it, and keeps the focus and the caret on the page', () => {
+      compose('\u00ea')
+      expect(modelText()).toBe('foo bar baz')
+      let isLeft = false
+      act(() => { isLeft = blurFocusedField() })
+      expect(isLeft).toBe(true)
+      expect(modelText()).toBe('foo\u00ea bar baz')
+      expect(document.activeElement).toBe(input())
+      expect(caret()).toBe(4)
+   })
+
+   it('does not take the focus when nothing is composed', () => {
+      const element = input()
+      const blurred = vi.fn()
+      element.addEventListener('blur', blurred)
+      expect(document.activeElement).toBe(element)
+      expect(blurFocusedField()).toBe(false)
+      expect(blurred).not.toHaveBeenCalled()
+      expect(caret()).toBe(3)
    })
 })

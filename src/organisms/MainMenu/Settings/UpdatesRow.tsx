@@ -24,6 +24,7 @@ function resultLine(state: UpdaterState, t: T): string | null {
       case 'upToDate':    return t.updateUpToDate
       case 'available':
       case 'downloading':
+      case 'held':
       case 'ready':       return t.updateAvailableLine.replace('{version}', state.update.version)
       case 'error':
          return (state.update ? t.updateInstallFailed : t.updateCheckFailed).replace('{reason}', () => state.message)

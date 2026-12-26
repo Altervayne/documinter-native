@@ -35,6 +35,7 @@ const OPERATION_DESCRIPTIONS = {
    'recovery.delete':               'Deleting a recovery copy',
    'recovery.restore':              'Restoring a recovery copy',
    'recovery.keep-on-switch':       'Keeping the never-saved tabs for a Binder switch',
+   'recovery.keep-on-close':        'Keeping unsaved work while the app closes',
    'pagination.measure':            'Measuring the pages',
    'pagination.paginate':           'Laying out the pages',
 

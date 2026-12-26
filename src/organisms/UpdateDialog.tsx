@@ -1,8 +1,9 @@
 /*
  * The update prompt: a dialog that opens when a check finds a newer version. It names the version with a short
  * excerpt of the release notes; Update now turns it into a progress bar until the installer takes over and the
- * app restarts. A failed install shows its reason with a retry. Later closes it and remembers the version, so
- * startup stays quiet about it until a newer one ships. Mount once: it also schedules the check after launch.
+ * app restarts. A failed install, or work that could not be saved first, shows its reason with a retry. Later
+ * closes it and remembers the version, so startup stays quiet about it until a newer one ships. Mount once: it also
+ * schedules the check after launch.
  */
 
 // -- React Imports --
@@ -90,6 +91,10 @@ function UpdateDialogContent() {
    }
 
    const failed = state.kind === 'error'
+   const held = state.kind === 'held'
+   let body = t.updateDialogBody.replace('{version}', update.version)
+   if (held) body = state.message
+   if (failed) body = t.updateInstallFailed.replace('{reason}', () => state.message)
    return (
       <ModalFrame
          onDismiss={dismissUpdatePrompt}
@@ -100,16 +105,16 @@ function UpdateDialogContent() {
             <div className="flex items-center justify-end gap-2 px-4 py-3 border-t border-border">
                <Button size="sm" variant="ghost" onClick={dismissUpdatePrompt}>{t.updateLater}</Button>
                <Button size="sm" variant="primary" onClick={() => void installAnnouncedUpdate()}>
-                  {failed ? t.updateRetry : t.updateNow}
+                  {failed || held ? t.updateRetry : t.updateNow}
                </Button>
             </div>
          }
       >
          <div className="flex flex-col gap-3 px-4 py-3">
             <p className="text-sm text-muted leading-relaxed">
-               {failed ? t.updateInstallFailed.replace('{reason}', () => state.message) : t.updateDialogBody.replace('{version}', update.version)}
+               {body}
             </p>
-            {!failed && notes !== '' && (
+            {!failed && !held && notes !== '' && (
                <p className="whitespace-pre-line rounded-md bg-control px-3 py-2 text-xs leading-relaxed text-muted">{notes}</p>
             )}
          </div>
