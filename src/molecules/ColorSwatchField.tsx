@@ -3,8 +3,8 @@ import { useEffect, useRef, useState } from 'react'
 import type { ReactNode } from 'react'
 import { createPortal } from 'react-dom'
 
-// -- Library Imports --
-import { ColorPicker } from 'react-piqua-color'
+// -- Atom Imports --
+import { ColorPicker } from '../atoms/ColorPicker'
 
 // -- Hook Imports --
 import { DEFAULT_MARGIN, useViewportClampedPosition } from '../hooks/useViewportClampedPosition'

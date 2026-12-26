@@ -4,7 +4,9 @@ import { createPortal } from 'react-dom'
 
 // -- Library Imports --
 import { Palette } from 'lucide-react'
-import { ColorPicker } from 'react-piqua-color'
+
+// -- Atom Imports --
+import { ColorPicker } from '../atoms/ColorPicker'
 
 // -- Hook Imports --
 import { useViewportClampedPosition } from '../hooks/useViewportClampedPosition'

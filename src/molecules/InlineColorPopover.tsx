@@ -1,6 +1,6 @@
 import { useLayoutEffect, useRef, useState } from 'react'
 import type { RefObject } from 'react'
-import { ColorPicker } from 'react-piqua-color'
+import { ColorPicker } from '../atoms/ColorPicker'
 
 // #########
 // # TYPES #

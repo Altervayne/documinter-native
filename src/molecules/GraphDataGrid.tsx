@@ -16,8 +16,10 @@ import {
 import { CSS } from '@dnd-kit/utilities'
 
 // -- Library Imports --
-import { ColorPicker } from 'react-piqua-color'
 import { GripVertical, GripHorizontal, X } from 'lucide-react'
+
+// -- Atom Imports --
+import { ColorPicker } from '../atoms/ColorPicker'
 
 // -- Hook Imports --
 import { useViewportClampedPosition } from '../hooks/useViewportClampedPosition'

@@ -1,6 +1,8 @@
 // -- Library Imports --
 import { Palette } from 'lucide-react'
-import { ColorPicker } from 'react-piqua-color'
+
+// -- Atom Imports --
+import { ColorPicker } from '../atoms/ColorPicker'
 
 // -- Lib Imports --
 import { clsx } from '../lib/clsx'
