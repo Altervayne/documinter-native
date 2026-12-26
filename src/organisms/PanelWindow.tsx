@@ -7,6 +7,7 @@ import { MoreHorizontal, PanelLeft, PanelRight, X } from 'lucide-react'
 
 // -- Library Imports --
 import { PopAWindow } from 'react-pop-a-window'
+import type { WindowGeometry } from 'react-pop-a-window'
 
 // -- Component / Lib / Context Imports --
 import { HeaderActionButton } from '../atoms/HeaderActionButton'
@@ -66,6 +67,7 @@ export function PanelWindow({ panelId, placement, body, onGripPointerDown, dragg
    const descriptor = PANEL_REGISTRY[panelId]
    const [menu, setMenu] = useState<MenuAnchor | null>(null)
    const actionsRef = useRef<HTMLSpanElement>(null)
+   const reportedOpenRef = useRef(false)
 
    // The package draws the title bar and takes no handler for it; the actions live inside it, so the right-click
    // listener goes on their closest title bar.
@@ -84,6 +86,16 @@ export function PanelWindow({ panelId, placement, body, onGripPointerDown, dragg
    function openFromMore(event: ReactMouseEvent<HTMLButtonElement>) {
       const rect = event.currentTarget.getBoundingClientRect()
       setMenu({ x: rect.left, y: rect.bottom + 4, fromMore: true })
+   }
+
+   // The package reports the geometry once on opening, after shrinking the window to fit. That is not the size the
+   // user chose: saved, it would keep the panel small after the app window grows again.
+   function commitGeometry(geometry: WindowGeometry) {
+      if (!reportedOpenRef.current) {
+         reportedOpenRef.current = true
+         return
+      }
+      onCommitPlacement({ top: geometry.top, left: geometry.left, width: geometry.width, height: geometry.height })
    }
 
    const DockIcon = dockSide === 'left' ? PanelLeft : PanelRight
@@ -105,14 +117,7 @@ export function PanelWindow({ panelId, placement, body, onGripPointerDown, dragg
          sheetFallback={false}
          animateIn={false}
          dimmed={dragging}
-         // The package hands back (geometry, corners); the dock persists only geometry, the same
-         // top/left/width/height shape as WindowPlacement.
-         onGeometryCommit={geometry => onCommitPlacement({
-            top:    geometry.top,
-            left:   geometry.left,
-            width:  geometry.width,
-            height: geometry.height,
-         })}
+         onGeometryCommit={commitGeometry}
          closeLabel={t.dockClosePanel}
          resizeLabel={t.blockWindowResize}
          // A right-click inside a popped-out panel must not fall through to the document context menu

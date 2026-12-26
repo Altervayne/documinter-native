@@ -57,9 +57,9 @@ const drag: DockDragApi = {
    registerDock:     () => {},
 }
 
-/** The recorded actions, without the geometry a floating window commits when it mounts and clamps. */
+/** The recorded actions. */
 function actions(): Array<[string, unknown[]]> {
-   return calls.filter(([name]) => name !== 'setFloatingPlacement')
+   return calls
 }
 
 function render(element: ReactNode): void {
@@ -219,16 +219,26 @@ describe('a workspace pane header', () => {
 describe('a floating panel window', () => {
    const PLACEMENT = { top: 120, left: 200, width: 280, height: 320 }
 
-   function renderWindow(): HTMLElement {
+   function renderWindow(placement = PLACEMENT): HTMLElement {
       const dock = recordingDock({
          layout:              { left: null, right: null },
          view:                { left: null, right: null },
-         shownFloatingPanels: { data: PLACEMENT },
+         shownFloatingPanels: { data: placement },
          dockSideOf:          () => 'right',
       })
       render(createElement(DockedWorkspace, { dock, panelBodies: bodies, children: null }))
       return document.body.querySelector<HTMLElement>('.paw-window')!
    }
+
+   it('keeps the chosen size when it opens in an app window too small for it, and saves a resize', () => {
+      const window = renderWindow({ ...PLACEMENT, height: 880 })
+      expect(parseInt(window.style.height, 10)).toBeLessThan(880)
+      expect(actions()).toEqual([])
+      const grip = window.querySelector<HTMLElement>('.paw-window-resize')!
+      act(() => { grip.dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowRight', bubbles: true })) })
+      act(() => { grip.dispatchEvent(new KeyboardEvent('keyup', { key: 'ArrowRight', bubbles: true })) })
+      expect(actions()).toEqual([['setFloatingPlacement', ['data', expect.objectContaining({ width: PLACEMENT.width + 10 })]]])
+   })
 
    it('docks with its Dock button, titled with the side', () => {
       const window = renderWindow()
