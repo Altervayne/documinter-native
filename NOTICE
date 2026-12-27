@@ -10,6 +10,27 @@ WARRANTY; without even the implied warranty of MERCHANTABILITY or FITNESS FOR A
 PARTICULAR PURPOSE. See the GNU Affero General Public License for more details.
 
 ==============================================================================
+EXCEPTION FOR EXPORTED DOCUMENTS
+==============================================================================
+
+As an additional permission under Section 7 of the GNU Affero General Public
+License, version 3, the documents you export with Documinter (HTML, PDF, and
+Typst files, with the files exported beside them) are exempt from that license.
+This includes the parts of Documinter's own code that an export places in them,
+such as styles, scripts, and Typst code. You may use, modify, and share your
+exported documents freely, under any terms you choose.
+
+This exception covers exported documents exclusively. It does not cover:
+
+  - Documinter itself, or any other use of its source code;
+  - the Documinter name, the Documinter logo, and the "Made with Documinter"
+    credit. They may stay in an exported document as Documinter placed them,
+    but they remain under the trademark and brand notice below;
+  - the fonts placed in an export, which keep their own licenses.
+
+Your own content, including any logo or watermark image you add, stays yours.
+
+==============================================================================
 TRADEMARK & BRAND NOTICE
 ==============================================================================
 
@@ -25,7 +46,7 @@ covers the source code only; it grants no right to use the Documinter name,
 logo, or brand identity.
 
 You may use, modify, and redistribute the source code under the terms of the
-GNU Affero General Public License v3.0. However, you may not use the Documinter name or logo in a
-way that suggests endorsement by or affiliation with the original project, and
-any substantial fork or redistribution should adopt its own distinct name and
-logo.
+GNU Affero General Public License, version 3. However, you may not use the
+Documinter name or logo in a way that suggests endorsement by or affiliation
+with the original project, and any substantial fork or redistribution should
+adopt its own distinct name and logo.

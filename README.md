@@ -156,6 +156,12 @@ Documinter's source code is licensed under the **[GNU Affero General Public Lice
 redistribute the code under those terms. If you distribute a modified version, or let people use one
 over a network, you must offer them its source code under the same license.
 
+**The documents you export are yours.** Exported documents, and only those, are exempt from the
+AGPL, including the Documinter code an export places in them: use, modify, and share them freely,
+under any terms. The exception does not cover the Documinter logo or the "Made with Documinter"
+credit, which may stay in your documents as placed but remain protected as described below. The full
+wording is in the [`NOTICE`](./NOTICE) file.
+
 The **"Documinter" name** and the **Documinter logo and visual identity** (including
 `public/favicon.svg`, `src/assets/logo-color.svg`, `src/assets/logo.svg`, and
 `src/atoms/Logo.tsx`) are a trademark of Florian Douay and remain his exclusive copyright, © 2026
