@@ -420,10 +420,10 @@ describe('the About page', () => {
       const page = container.querySelector('[data-about]')
       expect(page?.textContent).toContain('Documinter')
       expect(page?.textContent).toContain(`Version ${APP_VERSION}`)
-      expect(page?.textContent).toContain('Documinter and its logo are trademarks of Florian Douay. The code is under the Apache License 2.0.')
+      expect(page?.textContent).toContain('Documinter and its logo are trademarks of Florian Douay. The code is under the GNU AGPL 3.0 license.')
       const link = page?.querySelector('a')
-      expect(link?.getAttribute('href')).toBe('https://www.apache.org/licenses/LICENSE-2.0')
-      expect(link?.textContent).toBe('Apache License 2.0')
+      expect(link?.getAttribute('href')).toBe('https://www.gnu.org/licenses/agpl-3.0.html')
+      expect(link?.textContent).toBe('GNU AGPL 3.0 license')
    })
 
    it('is a centred card with the logo and the name in the mint, the version and the tagline', () => {

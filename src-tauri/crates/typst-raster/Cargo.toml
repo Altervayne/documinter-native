@@ -3,7 +3,7 @@ name = "typst-raster"
 version = "0.1.0"
 description = "Documinter's preview page rasterizer: a page's visual hash, its raster and PNG, and the damage between two rasters"
 authors = ["Florian Douay"]
-license = "Apache-2.0"
+license = "AGPL-3.0-only"
 edition = "2021"
 publish = false
 

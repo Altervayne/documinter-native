@@ -1710,7 +1710,7 @@ export const translations = {
       homeOpenOne:         '1 document open',
       hintMainMenu:        'Back to documents',
       aboutVersion:        'Version {version}',
-      aboutBrand:          'Documinter and its logo are trademarks of Florian Douay. The code is under the Apache License 2.0.',
+      aboutBrand:          'Documinter and its logo are trademarks of Florian Douay. The code is under the GNU AGPL 3.0 license.',
       searchSettings:      'Search settings',
       catGeneral:          'General',
       catAppearance:       'Appearance',
@@ -2089,7 +2089,7 @@ export const translations = {
       // About page
       menuAbout:       'About',
       aboutTagline:    'Personal documentation builder',
-      aboutLicense:    'Apache License 2.0',
+      aboutLicense:    'GNU AGPL 3.0 license',
       // Title bar
       docTitle:        'Document title',
       // Export HTML
@@ -5361,7 +5361,7 @@ export const translations = {
       homeOpenOne:         '1 document ouvert',
       hintMainMenu:        'Retour aux documents',
       aboutVersion:        'Version {version}',
-      aboutBrand:          'Documinter et son logo sont des marques de Florian Douay. Le code est sous licence Apache 2.0.',
+      aboutBrand:          'Documinter et son logo sont des marques de Florian Douay. Le code est sous licence GNU AGPL 3.0.',
       searchSettings:      'Rechercher un paramètre',
       catGeneral:          'Général',
       catAppearance:       'Apparence',
@@ -5740,7 +5740,7 @@ export const translations = {
       // About page
       menuAbout:       'À propos',
       aboutTagline:    'Éditeur de documentation personnel',
-      aboutLicense:    'Licence Apache 2.0',
+      aboutLicense:    'Licence GNU AGPL 3.0',
       // Title bar
       docTitle:        'Titre du document',
       // Export HTML

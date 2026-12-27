@@ -5,7 +5,7 @@
 
   **A native, WYSIWYG documentation builder. Click to edit, drag to arrange, and export a self-contained HTML page or a paged PDF.**
 
-  [![License: Apache 2.0](https://img.shields.io/badge/License-Apache_2.0-blue.svg)](./LICENSE)
+  [![License: AGPL v3](https://img.shields.io/badge/License-AGPL_v3-blue.svg)](./LICENSE)
   ![Platform: Windows](https://img.shields.io/badge/platform-Windows_x64-informational)
   ![Version](https://img.shields.io/badge/version-2.0.0-success)
   ![Built with Tauri](https://img.shields.io/badge/built_with-Tauri_2-24C8DB)
@@ -151,13 +151,15 @@ and Linux are not yet packaged.
 
 ## License
 
-Documinter's source code is licensed under the **[Apache License 2.0](./LICENSE)**. Copyright ©
-2026 Florian Douay. You are free to use, study, modify, and redistribute the code under those terms.
+Documinter's source code is licensed under the **[GNU Affero General Public License v3.0](./LICENSE)**
+(`AGPL-3.0-only`). Copyright © 2026 Florian Douay. You are free to use, study, modify, and
+redistribute the code under those terms. If you distribute a modified version, or let people use one
+over a network, you must offer them its source code under the same license.
 
 The **"Documinter" name** and the **Documinter logo and visual identity** (including
 `public/favicon.svg`, `src/assets/logo-color.svg`, `src/assets/logo.svg`, and
 `src/atoms/Logo.tsx`) are a trademark of Florian Douay and remain his exclusive copyright, © 2026
-Florian Douay, all rights reserved. They are **not** covered by the Apache 2.0 license, which
-grants no trademark rights. If you fork or redistribute the code, please use your own name and
+Florian Douay, all rights reserved. They are **not** covered by the AGPL, and no
+trademark rights are granted. If you fork or redistribute the code, please use your own name and
 logo rather than the Documinter identity, and do not imply endorsement or affiliation. See the
 [`NOTICE`](./NOTICE) file.

@@ -33,7 +33,7 @@
     "createUpdaterArtifacts": true,
     "publisher": "Florian Douay",
     "copyright": "Copyright © 2026 Florian Douay",
-    "license": "Apache-2.0",
+    "license": "AGPL-3.0-only",
     "category": "Productivity",
     "shortDescription": "WYSIWYG documentation builder",
     "longDescription": "Documinter is a WYSIWYG documentation builder for composing rich technical documents and exporting them as self-contained HTML or paged PDF.",
