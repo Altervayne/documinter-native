@@ -328,3 +328,62 @@ describe('a right-click on a shape', () => {
       expect(onRetargetedContextMenu).not.toHaveBeenCalled()
    })
 })
+
+describe('a press on something in front of the selected item', () => {
+   // The paragraph is drawn over the star here; the point is on both.
+   const behind: Partial<ComponentProps<typeof FramedCanvasPage>> = {
+      regions:      [REGIONS[1], REGIONS[0]],
+      selectedId:   'star',
+      candidates:   { ...CONTEXT, selectedId: 'star' },
+      isTextRegion: id => id === 'para',
+   }
+
+   function dispatchOnParagraph(type: 'pointerdown' | 'mousedown' | 'click', x: number, y: number): void {
+      const button = container.querySelector<HTMLElement>('[data-region-id="para"]')
+      act(() => { button?.dispatchEvent(new MouseEvent(type, { bubbles: true, clientX: x, clientY: y })) })
+   }
+
+   it('presses the selected item, and the text in front waits for the click to take its caret', () => {
+      const onRegionPointerDown = vi.fn()
+      const onTextPress = vi.fn(() => true)
+      const onSelect = vi.fn()
+      renderPage({ ...behind, onRegionPointerDown, onTextPress, onSelect })
+      dispatchOnParagraph('pointerdown', 150, 175)
+      dispatchOnParagraph('mousedown', 150, 175)
+      expect(onRegionPointerDown.mock.calls.map(call => call[0])).toEqual(['star'])
+      expect(onTextPress).not.toHaveBeenCalled()
+      dispatchOnParagraph('click', 150, 175)
+      expect(onTextPress).toHaveBeenCalledOnce()
+      expect(onSelect).not.toHaveBeenCalled()
+   })
+
+   it('places no caret on the click that ends a drag', () => {
+      const onTextPress = vi.fn(() => true)
+      renderPage({ ...behind, onTextPress })
+      dispatchOnParagraph('pointerdown', 150, 175)
+      dispatchOnParagraph('mousedown', 150, 175)
+      dispatchOnParagraph('click', 190, 175)
+      expect(onTextPress).not.toHaveBeenCalled()
+   })
+
+   it('goes to what is in front where the selected item is not under the pointer, or is not selected', () => {
+      const onRegionPointerDown = vi.fn()
+      const onTextPress = vi.fn(() => true)
+      renderPage({ ...behind, onRegionPointerDown, onTextPress })
+      dispatchOnParagraph('pointerdown', 500, 190)
+      dispatchOnParagraph('mousedown', 500, 190)
+      renderPage({ ...behind, selectedId: null, candidates: CONTEXT, onRegionPointerDown, onTextPress })
+      dispatchOnParagraph('pointerdown', 150, 175)
+      dispatchOnParagraph('mousedown', 150, 175)
+      expect(onRegionPointerDown).not.toHaveBeenCalled()
+      expect(onTextPress).toHaveBeenCalledTimes(2)
+   })
+
+   it('leaves the press to the text while the selected item is typed in', () => {
+      const onTextPress = vi.fn(() => true)
+      renderPage({ ...behind, isTyping: true, onTextPress })
+      dispatchOnParagraph('pointerdown', 150, 175)
+      dispatchOnParagraph('mousedown', 150, 175)
+      expect(onTextPress).toHaveBeenCalledOnce()
+   })
+})

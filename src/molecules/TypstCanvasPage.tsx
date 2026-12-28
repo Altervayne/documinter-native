@@ -17,6 +17,8 @@ import type { GuideLineView } from '../lib/typst/guideView'
 import type { NodeId } from '../lib/typst/model/types'
 
 // -- Lib Imports --
+import { isPastDragActivation } from '../lib/dragActivation'
+import { movableTargetOf } from '../lib/typst/editPermissions'
 import { regionNodeId } from '../lib/typst/model/nodeIndex'
 import { boxOnPage, paddedRegionBox, REGION_PADDING_PX } from '../lib/typst/svgMetrics'
 import { breakMarkerBox } from '../lib/typst/pageBreakMarkers'
@@ -62,7 +64,8 @@ interface TypstCanvasPageProps {
    /** The selection's text is being typed in: its ring is a hairline. */
    isTyping?:     boolean
    /** A press on a region, offered first to text typed on the page; true when it placed the caret there, and the
-    *  region's own press stands down. */
+    *  region's own press stands down. A press that could drag the selected item behind the text is offered on its
+    *  click instead, once it is known not to be a drag. */
    onTextPress?:  (regionId: string, copy: CopyTrail | null, event: MouseEvent<HTMLElement>) => boolean
    /** Whether a region prints text typed on the page: it shows the I-beam and its press is the text's. */
    isTextRegion?: (regionId: string) => boolean
@@ -232,6 +235,8 @@ export function TypstCanvasPage({
 }: TypstCanvasPageProps) {
    const wrapperRef = usePageFrameRef()
    const toolbarRef = useRef<HTMLDivElement>(null)
+   // Where a press on the selected item behind something else began, until its click; null for any other press.
+   const pressBehind = useRef<{ x: number; y: number } | null>(null)
    const [hoveredId, setHoveredId] = useState<string | null>(null)
    const [hoveredGuideId, setHoveredGuideId] = useState<string | null>(null)
 
@@ -270,9 +275,30 @@ export function TypstCanvasPage({
       return regionElementOf(nodeId)?.getBoundingClientRect() ?? fallback
    }
 
-   /** A press on a region. On a shape's missed area it presses what lies there: an item that may then move, or a guide
+   /** The selected placed item, when a press on `region` lands on it behind that region: the drag is the selection's,
+    *  and what is in front keeps the click. Null when the region is the item's own, or while its text is typed in. */
+   function selectedItemBehind(region: ClickRegion, event: MouseEvent<HTMLElement>): { nodeId: NodeId; copy: CopyTrail | null } | null {
+      const point = pointOf(event)
+      if (candidates === undefined || point === undefined || selectedId === null || isTyping) return null
+      const { document } = candidates
+      const itemId = movableTargetOf(document, selectedId)
+      if (itemId === null || movableTargetOf(document, regionNodeId(document, region.id)) === itemId) return null
+      const pageFacts = { index: pageIndex, masterId, widthPt: page.widthPt, heightPt: page.heightPt }
+      for (const candidate of candidatesAt({ ...candidates, regions, scale }, pageFacts, point)) {
+         if (candidate.kind === 'node' && movableTargetOf(document, candidate.nodeId) === itemId) return { nodeId: itemId, copy: candidate.copy }
+      }
+      return null
+   }
+
+   /** A press on a region. The selected item takes it wherever it lies under the pointer. On a shape's missed area it presses what lies there: an item that may then move, or a guide
     *  that may then be dragged; the template and the empty page press nothing. */
    function handleRegionPointerDown(region: ClickRegion, event: PointerEvent<HTMLElement>): void {
+      const behind = event.button === 0 ? selectedItemBehind(region, event) : null
+      pressBehind.current = behind === null ? null : { x: event.clientX, y: event.clientY }
+      if (behind !== null) {
+         onRegionPointerDown?.(behind.nodeId, event, behind.copy)
+         return
+      }
       if (event.button === 0 && isTextRegion?.(region.id) === true) return
       const first = firstUnder(region, event)
       if (first === undefined) {
@@ -288,6 +314,13 @@ export function TypstCanvasPage({
     *  selected by the press, and with nothing selectable under it the click goes on to the canvas, as a click on the
     *  empty page. */
    function handleRegionClick(region: ClickRegion, event: MouseEvent<HTMLElement>): void {
+      const pressed = pressBehind.current
+      pressBehind.current = null
+      if (pressed !== null && isTextRegion?.(region.id) === true && !isPastDragActivation(pressed.x, pressed.y, event.clientX, event.clientY)
+         && onTextPress?.(region.id, region.copy ?? null, event) === true) {
+         event.stopPropagation()
+         return
+      }
       const first = firstUnder(region, event)
       if (first === undefined) {
          event.stopPropagation()
@@ -372,7 +405,9 @@ export function TypstCanvasPage({
                   data-region-copy={copyAttribute(region.copy)}
                   data-column-lines={region.columnLines?.join(' ')}
                   onPointerDown={event => handleRegionPointerDown(region, event)}
-                  onMouseDown={event => onTextPress?.(region.id, region.copy ?? null, event)}
+                  onMouseDown={event => {
+                     if (pressBehind.current === null) onTextPress?.(region.id, region.copy ?? null, event)
+                  }}
                   onClick={event => handleRegionClick(region, event)}
                   onDoubleClick={event => handleRegionDoubleClick(region, event)}
                   onContextMenu={event => handleRegionContextMenu(region, event)}

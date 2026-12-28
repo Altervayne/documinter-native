@@ -397,7 +397,7 @@ export function useTypstTextEditing({ scrollRef, mode, shownResult, shownDocumen
          write(target, selection, point.page)
          isClickTakenRef.current = true
          inputRef.current?.focus({ preventScroll: true })
-         if (hit !== null && shownText !== null && model !== null && event.detail === 1 && !isChip) {
+         if (hit !== null && shownText !== null && model !== null && event.detail === 1 && !isChip && event.type === 'mousedown') {
             dragFrom(target, selection.anchor, hit.printing, shownText, model.text, point.page)
          }
          return true

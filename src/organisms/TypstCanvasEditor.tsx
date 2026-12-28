@@ -773,7 +773,14 @@ export function TypstCanvasEditor({
          const nodeId = regionNodeId(typst, regionId)
          if (!points.isActive && nodeId !== editing.textEditing?.nodeId) placed.beginPress(nodeId, pageIndex, event, copy)
       },
-      pressText:           text.pressText,
+      pressText:           (regionId, copy, event) => {
+         if (event.type !== 'click') return text.pressText(regionId, copy, event)
+         // Offered on its click: a drag that ended here keeps it, and a caret placed now has no later click to take.
+         if (placed.takeClick()) return true
+         const isPlaced = text.pressText(regionId, copy, event)
+         if (isPlaced) text.takeClick()
+         return isPlaced
+      },
       resizeWidth:         handleResizeWidth,
       goToError:           handleGoToError,
       replacePageBreak:    handleReplacePageBreak,
