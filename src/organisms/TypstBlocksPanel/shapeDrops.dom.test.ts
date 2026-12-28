@@ -8,13 +8,14 @@ import { placeOfDrop, type CatalogDropTarget, type ShapeCardDrop } from '../../l
 import { PT_PER_MM } from '../../lib/typst/pageContentArea'
 import { translations } from '../../lib/i18n'
 import { catalogDropAt } from './useCatalogCardDrag'
-import { readDropBodies, readShapeClickDrop, readShapeDrop } from './canvasGeometry'
+import { holdOfDrop, readDropBodies, readShapeClickDrop, readShapeDrop } from './canvasGeometry'
 import type { PlacedNode } from '../../lib/typst/model/types'
 
 // A Shapes card held over a document of two A4 pages, each drawn 760 px wide one under the other, both laid out with
-// the Letterhead template. In content mode the shape becomes an item of the template on the list of the page it is
-// dropped on, free; with the template open, an item of its every-page list, position locked. Either way it lands
-// behind the text, at its drop size centered on the pointer, and holds nothing.
+// the Letterhead template; the only paragraph starts on the first one. In content mode the shape anchors to the block
+// under its top edge, and on a page no block starts on becomes a free item of the template, on the list of that page;
+// with the template open, an item of its every-page list, position locked. Either way it lands behind the text, at its
+// drop size centered on the pointer, and holds nothing.
 
 const A4 = { widthPt: 595.28, heightPt: 841.89 }
 const PAGE_LEFT = 120
@@ -64,6 +65,19 @@ function shapeDrop(target: CatalogDropTarget | null): ShapeCardDrop {
    return target.drop
 }
 
+type AnchoredShapeDrop = Extract<ShapeCardDrop, { kind: 'anchored' }>
+type PageShapeDrop = Extract<ShapeCardDrop, { kind: 'page' }>
+
+function anchoredDrop(drop: ShapeCardDrop | null): AnchoredShapeDrop {
+   if (drop?.kind !== 'anchored') throw new Error('an anchored drop')
+   return drop
+}
+
+function pageDrop(drop: ShapeCardDrop | null): PageShapeDrop {
+   if (drop?.kind !== 'page') throw new Error('a page item drop')
+   return drop
+}
+
 beforeEach(() => {
    // jsdom has no CSS.escape; the fixture's ids need no escaping.
    Object.assign(globalThis, { CSS: { escape: (value: string) => value } })
@@ -91,15 +105,37 @@ afterEach(() => {
 })
 
 describe('a Shapes card held over a document page', () => {
-   it('lands at its drop size centered on the pointer, free, on the list of the page it is held over', () => {
-      const first = shapeDrop(catalogDropAt(document, null, 'star', ...screen(0, 300, 500), true))
+   it('lands at its drop size centered on the pointer, anchored to the block under its top edge', () => {
+      const first = anchoredDrop(shapeDrop(catalogDropAt(document, null, 'star', ...screen(0, 300, 500), true)))
       expect(first.framePt.width).toBeCloseTo(30 * PT_PER_MM)
       expect(first.framePt.height).toBeCloseTo(28.5 * PT_PER_MM)
       expect(first.framePt.x + first.framePt.width / 2).toBeCloseTo(300, 1)
       expect(first.framePt.y + first.framePt.height / 2).toBeCloseTo(500, 1)
-      expect([first.masterId, first.pages, first.lock, first.bands]).toEqual(['master', 'first', null, null])
-      const following = shapeDrop(catalogDropAt(document, null, 'ellipse', ...screen(1, 300, 500), true))
-      expect([following.page, following.pages]).toEqual([1, 'following'])
+      expect([first.anchorId, first.bands]).toEqual(['intro', null])
+      expect(first.dx.value).toBeCloseTo(first.framePt.x / PT_PER_MM - 20, 0)
+      expect(first.anchorBox.left).toBeCloseTo(PAGE_LEFT + 20 * PT_PER_MM * SCALE, 3)
+      expect(first.anchorPoint.x).toBeCloseTo(first.anchorBox.left, 3)
+   })
+
+   it('anchors to a block starting on the later page it is held over', () => {
+      const longer = { ...document, flow: [...document.flow, leaf('later', 'p', { richText: [{ text: 'On page two.' }] })] }
+      canvas.querySelector('[data-page-index="1"]')?.append(region(1, 'later', 20 * PT_PER_MM, 20 * PT_PER_MM, 170 * PT_PER_MM, 14))
+      const later = anchoredDrop(shapeDrop(catalogDropAt(longer, null, 'ellipse', ...screen(1, 300, 500), true)))
+      expect([later.page, later.anchorId]).toEqual([1, 'later'])
+      const inserted = insertCatalogNode(longer, newCatalogNode('ellipse', translations.en, () => 'halo-two'), placeOfDrop({ kind: 'shape', drop: later }))
+      expect(inserted.document.flow.map(node => node.id)).toEqual(['intro', 'halo-two', 'later'])
+   })
+
+   it('is a free page item, on the list of that page, where no block starts on it', () => {
+      const following = pageDrop(shapeDrop(catalogDropAt(document, null, 'ellipse', ...screen(1, 300, 500), true)))
+      expect([following.page, following.masterId, following.pages, following.lock, following.bands]).toEqual([1, 'master', 'following', null, null])
+      const first = pageDrop(shapeDrop(catalogDropAt({ ...document, flow: [] }, null, 'star', ...screen(0, 300, 500), true)))
+      expect([first.pages, first.lock]).toEqual(['first', null])
+   })
+
+   it('holds its outline exactly where it was held until the page shows it', () => {
+      const target = catalogDropAt(document, null, 'star', ...screen(0, 300, 500), true) as CatalogDropTarget
+      expect(holdOfDrop(canvas, target)).toEqual({ page: 0, shape: { kind: 'outline', box: shapeDrop(target).framePt } })
    })
 
    it('lands as a line with no height', () => {
@@ -114,7 +150,17 @@ describe('a Shapes card held over a document page', () => {
       expect(held?.guides.some(guide => guide.orientation === 'vertical')).toBe(true)
    })
 
-   it('makes a page item behind the text, holding nothing, on that list', () => {
+   it('makes an item behind the text right before its anchor, holding nothing, with no alignment', () => {
+      const target = catalogDropAt(document, null, 'star', ...screen(0, 300, 500), true)
+      const inserted = insertCatalogNode(document, newCatalogNode('star', translations.en, () => 'seal'), placeOfDrop(target as CatalogDropTarget))
+      expect(inserted.touched).toEqual(['seal'])
+      expect(inserted.document.masters).toBe(document.masters)
+      expect(inserted.document.flow.map(node => node.id)).toEqual(['seal', 'intro'])
+      expect(inserted.document.flow[0]).toMatchObject({ layer: 'background', body: [], shape: { kind: 'star', points: 5, innerRatio: 0.45 } })
+      expect(inserted.document.flow[0]).not.toHaveProperty('align')
+   })
+
+   it('makes a page item behind the text, holding nothing, on a page with nothing to anchor to', () => {
       const target = catalogDropAt(document, null, 'star', ...screen(1, 300, 500), true)
       const node = newCatalogNode('star', translations.en, () => 'seal')
       const inserted = insertCatalogNode(document, node, placeOfDrop(target as CatalogDropTarget))
@@ -129,7 +175,7 @@ describe('a Shapes card held over a document page', () => {
 
 describe('a Shapes card held over the open template', () => {
    it('makes a position locked item of the every-page list, with the template\'s bands drawn', () => {
-      const drop = shapeDrop(catalogDropAt(document, 'master', 'polygon', ...screen(0, 300, 30), true))
+      const drop = pageDrop(shapeDrop(catalogDropAt(document, 'master', 'polygon', ...screen(0, 300, 30), true)))
       expect([drop.pages, drop.lock]).toEqual([null, 'position'])
       expect(drop.bands).not.toBeNull()
       const node = newCatalogNode('polygon', translations.en, () => 'hexagon')
@@ -160,22 +206,25 @@ describe('a Shapes card clicked', () => {
       canvas.getBoundingClientRect = () => rect(0, 0, 2000, 600)
    })
 
-   it('lands centered in the part of the page in view, as a free item on the list of that page, behind the text', () => {
-      const drop = readShapeClickDrop(document, canvas, null, 'star')
-      if (drop === null) throw new Error('a click drop')
-      expect([drop.page, drop.masterId, drop.pages, drop.lock, drop.bands]).toEqual([0, 'master', 'first', null, null])
+   it('lands centered in the part of the page in view, anchored to the block under it, behind the text', () => {
+      const drop = anchoredDrop(readShapeClickDrop(document, canvas, null, 'star'))
+      expect([drop.page, drop.anchorId, drop.bands]).toEqual([0, 'intro', null])
       expect(drop.framePt.width).toBeCloseTo(30 * PT_PER_MM)
       expect(drop.framePt.x + drop.framePt.width / 2).toBeCloseTo(A4.widthPt / 2, 1)
       const node = newCatalogNode('star', translations.en, () => 'seal')
       const inserted = insertCatalogNode(document, node, placeOfDrop({ kind: 'shape', drop }))
       expect(inserted.touched).toEqual(['seal'])
-      expect(inserted.document.masters[0].first?.items?.at(-1)).toMatchObject({ id: 'seal', layer: 'background', body: [] })
+      expect(inserted.document.flow[0]).toMatchObject({ id: 'seal', layer: 'background', body: [] })
+   })
+
+   it('lands as a free page item with nothing to anchor to', () => {
+      expect(pageDrop(readShapeClickDrop({ ...document, flow: [] }, canvas, null, 'star'))).toMatchObject({ page: 0, masterId: 'master', pages: 'first', lock: null })
    })
 
    it('makes a position locked item of the every-page list while the template is open', () => {
-      const drop = readShapeClickDrop(document, canvas, 'master', 'ellipse')
-      expect([drop?.pages, drop?.lock]).toEqual([null, 'position'])
-      expect(drop?.bands).not.toBeNull()
+      const drop = pageDrop(readShapeClickDrop(document, canvas, 'master', 'ellipse'))
+      expect([drop.pages, drop.lock]).toEqual([null, 'position'])
+      expect(drop.bands).not.toBeNull()
    })
 
    it('lands nowhere while no page of the open template is in view', () => {

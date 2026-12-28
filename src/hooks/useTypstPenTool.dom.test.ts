@@ -11,7 +11,9 @@ import { TypstEditingProvider, useTypstEditing, type TypstEditing } from '../con
 import { useTypstEditingState } from './useTypstEditingState'
 import { useTypstPenTool, type TypstPenTool } from './useTypstPenTool'
 import { useTypstTemplateCanvas } from './useTypstTemplateCanvas'
+import { leaf } from '../lib/typst/emitTestDocuments'
 import { PT_PER_MM } from '../lib/typst/pageContentArea'
+import { REGION_PADDING_PX } from '../lib/typst/svgMetrics'
 import type { TypstHeldMarks } from './useTypstHeldMarks'
 import type { CanvasZoom } from '../lib/typst/canvasZoom'
 import type { TypstPageDescriptor } from '../lib/typst/compilePreview'
@@ -32,11 +34,11 @@ const A4: TypstPageDescriptor = { hash: 'a', widthPt: 595.2756, heightPt: 841.88
 const PAGES: readonly TypstPageDescriptor[] = [A4]
 const MARGIN = 20 * PT_PER_MM
 
-function letterhead(): TypstDocument {
+function letterhead(flow: TypstDocument['flow'] = []): TypstDocument {
    return {
       styles:  { base: 'plain' },
       masters: [{ id: 'master', name: 'Letterhead', paper: 'a4', margins: { top: 20, right: 20, bottom: 20, left: 20 }, items: [] }],
-      flow:    [],
+      flow,
       assets:  {},
    }
 }
@@ -125,9 +127,13 @@ beforeEach(() => {
    const mount = document.createElement('div')
    container.appendChild(mount)
    root = createRoot(mount)
-   act(() => root.render(createElement(LangProvider, { lang: 'en', setLang: () => {}, children:
-      createElement(ToastProvider, { children: createElement(Harness) }) })))
+   show()
 })
+
+function show(): void {
+   act(() => root.render(createElement(LangProvider, { lang: 'en', setLang: () => {}, children:
+      createElement(ToastProvider, { children: createElement(Harness, { key: stage.document.flow.length }) }) })))
+}
 
 afterEach(() => {
    act(() => root.unmount())
@@ -168,6 +174,20 @@ function key(name: string, options: KeyboardEventInit = {}): KeyboardEvent {
 function openTemplateWithPen(): void {
    act(() => editing().enterTemplate('master'))
    act(() => editing().armPen())
+}
+
+/** Opens the letterhead with two paragraphs in its flow, drawn at 100 and 300 pt down the page. */
+function openWithParagraphs(): void {
+   stage.document = letterhead([leaf('intro', 'p', { richText: [{ text: 'One' }] }), leaf('body', 'p', { richText: [{ text: 'Two' }] })])
+   for (const [id, top] of [['intro', 100], ['body', 300]] as const) {
+      const region = document.createElement('button')
+      region.setAttribute('data-region-id', id)
+      region.getBoundingClientRect = () => ({
+         left: MARGIN - REGION_PADDING_PX, top: top - REGION_PADDING_PX, right: 500 + REGION_PADDING_PX, bottom: top + 40 + REGION_PADDING_PX,
+      } as DOMRect)
+      canvasRef.current?.querySelector('[data-page-index="0"]')?.append(region)
+   }
+   show()
 }
 
 function items(): PlacedNode[] {
@@ -264,7 +284,48 @@ describe('drawing with the pen', () => {
       expect(stage.commits).toEqual([])
    })
 
-   it('lands on the page\'s own template list from a document page, free', () => {
+   it('anchors an open path to the block under its top edge on a document page, where it was drawn, in one commit', () => {
+      openWithParagraphs()
+      act(() => editing().armPen())
+      click(100, 310)
+      click(300, 400)
+      key('Enter')
+      expect(stage.commits).toEqual([{ undoKind: 'typst-structure', coalesce: false }])
+      expect(stage.document.flow.map(node => node.kind)).toEqual(['block', 'placed', 'block'])
+      const path = stage.document.flow[1] as PlacedNode
+      expect(path).toMatchObject({ layer: 'background', body: [], shape: { kind: 'path', closed: false }, frame: { stroke: { widthPt: 1 } } })
+      expect(path).not.toHaveProperty('align')
+      expect(path).not.toHaveProperty('lock')
+      expect(path.dx.value * PT_PER_MM).toBeCloseTo(100 - MARGIN, 0)
+      expect(stage.document.masters[0].first).toBeUndefined()
+      expect(editing().selectedId).toBe(path.id)
+      expect(stage.holds).toEqual([`placed:${path.id}`])
+   })
+
+   it('anchors a closed path the same way', () => {
+      openWithParagraphs()
+      act(() => editing().armPen())
+      click(100, 110)
+      click(200, 110)
+      click(150, 180)
+      click(100, 110)
+      expect(stage.commits).toHaveLength(1)
+      expect(stage.document.flow.map(node => node.kind)).toEqual(['placed', 'block', 'block'])
+      expect(stage.document.flow[0]).toMatchObject({ shape: { kind: 'path', closed: true }, frame: { fill: '#e8eef6' } })
+   })
+
+   it('stays an item of the open template over a document that has text', () => {
+      openWithParagraphs()
+      openTemplateWithPen()
+      click(100, 310)
+      click(300, 400)
+      key('Enter')
+      expect(items()).toHaveLength(1)
+      expect(items()[0].lock).toBe('position')
+      expect(stage.document.flow).toHaveLength(2)
+   })
+
+   it('lands on the page\'s own template list from a document page with nothing to anchor to, free', () => {
       act(() => editing().armPen())
       click(100, 100)
       click(300, 100)

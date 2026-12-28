@@ -27,7 +27,7 @@ export type CatalogBlockKind =
    | 'math' | 'code' | 'raw'
    | ShapeCardKind
 
-/** A kind a Shapes card inserts: a page item drawing that shape, with nothing in it. */
+/** A kind a Shapes card inserts: a placed item drawing that shape, with nothing in it. */
 export type ShapeCardKind = 'rectangle' | 'ellipse' | 'line' | 'polygon' | 'star'
 
 /** A card that inserts nothing: a click runs an action, and it is never dropped. The Path card arms the pen, which

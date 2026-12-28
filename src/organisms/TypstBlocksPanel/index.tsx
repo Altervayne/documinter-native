@@ -78,7 +78,7 @@ export function TypstBlocksPanel() {
 
    /** Where a click inserts, and the page the new block lands on: after the selection, or with nothing selected
     *  after the last flow block in view; at the end of the flow when the page is not on screen. A Shapes card
-    *  lands at the center of the page in view, as a page item behind the text. */
+    *  lands at the center of the page in view, behind the text. */
    function clickPlacement(kind: CatalogBlockKind): { place: InsertionPlace; hold: InsertionHold | null } | null {
       const canvas = findCanvas()
       const { selectedId } = tabState

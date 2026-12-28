@@ -3,7 +3,8 @@
  * a smooth point. Nothing compiles while a path is drawn: the overlay draws the points over the page. Escape cancels
  * the path, then leaves the pen, before anything else hears it (a template open behind the pen stays open). Enter or a
  * double-click ends an open path, a click on the first point closes it, and Ctrl+Z takes the last point back. The
- * finished path is one commit: a page item behind the text, on the open template or on the page's own.
+ * finished path is one commit, behind the text: on the open template, or on a document page anchored to the block
+ * under it (a page item where no block starts on the page).
  */
 
 // -- React Imports --
@@ -18,11 +19,12 @@ import type { TypstPageDescriptor } from '../lib/typst/compilePreview'
 import type { PathNode, PageMaster } from '../lib/typst/model/types'
 import type { PageRect } from '../lib/typst/pageContentArea'
 import type { PenAim, PenAimOptions, PenView } from '../lib/typst/penGeometry'
+import type { NewShape } from '../lib/typst/model/placedOperations'
 import type { TypstHeldMarks } from './useTypstHeldMarks'
 
 // -- Utils Imports --
 import { pageFrameOf, pagePointOf } from '../lib/typst/canvasPages'
-import { insertMasterShape } from '../lib/typst/model/placedOperations'
+import { insertAnchoredShape, insertMasterShape } from '../lib/typst/model/placedOperations'
 import { TYPST_STRUCTURE_UNDO_KIND } from '../lib/typst/model/undoKinds'
 import { contentAreaOfPage } from '../lib/typst/pageContentArea'
 import { aimPoint, draggedNode, isNearPoint, pathFrameLength, penPath } from '../lib/typst/penGeometry'
@@ -30,6 +32,7 @@ import { planShapeDrop } from '../lib/typst/placedCommit'
 import { unrotatedRect } from '../lib/typst/placedGeometry'
 import { STARTING_FILL, STARTING_STROKE } from '../lib/typst/shapeDefaults'
 import { isTypingTarget } from '../lib/typingTarget'
+import { readRegions } from '../organisms/TypstBlocksPanel/canvasGeometry'
 
 // #########
 // # TYPES #
@@ -154,23 +157,29 @@ export function useTypstPenTool({ canvasRef, pages, pageMasters, snapping, held,
       setHover(null)
       const facts = pageOf(current.page)
       const framed = penPath(current.nodes, closed)
-      if (facts === null || framed === null) {
+      const canvas = canvasRef.current
+      if (facts === null || framed === null || canvas === null) {
          setPen('armed')
          return
       }
       const rect = unrotatedRect(framed.frame)
-      const drop = planShapeDrop(current.page, rect, facts.size, facts.master.id, templateMasterId !== null)
+      const inTemplate = templateMasterId !== null
       const id = crypto.randomUUID()
       const before = editing.document
-      const touched = editing.commit(TYPST_STRUCTURE_UNDO_KIND, document => insertMasterShape(document, drop.masterId, drop.pages, id, {
+      const drop = planShapeDrop(before, {
+         page: current.page, frameRect: rect, pageSize: facts.size, masterId: facts.master.id, inTemplate, regions: inTemplate ? [] : readRegions(canvas),
+      })
+      const path: NewShape = {
          shape:  { kind: 'path', closed: framed.closed, nodes: framed.nodes },
          at:     { dx: drop.dx, dy: drop.dy },
          width:  pathFrameLength(framed.frame.width),
          height: pathFrameLength(framed.frame.height),
          // An open path is a stroke, as a line is; a closed one is filled, as the other shapes are.
          frame:  closed ? { fill: STARTING_FILL } : { stroke: { ...STARTING_STROKE } },
-         ...(drop.lock === null ? {} : { lock: drop.lock }),
-      }), { coalesce: false })
+      }
+      const touched = editing.commit(TYPST_STRUCTURE_UNDO_KIND, document => (drop.kind === 'anchored'
+         ? insertAnchoredShape(document, drop.anchorId, id, path)
+         : insertMasterShape(document, drop.masterId, drop.pages, id, drop.lock === null ? path : { ...path, lock: drop.lock })), { coalesce: false })
       if (touched.length === 0) {
          setPen('armed')
          return

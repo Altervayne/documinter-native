@@ -159,11 +159,34 @@ describe('planShapeDrop', () => {
       expect(placedDropFrame({ x: 300, y: 250 }, { widthPt: 100, heightPt: 0 })).toEqual({ x: 250, y: 250, width: 100, height: 0 })
    })
 
-   it('makes a free item of the page\'s list from a document page, a position locked one of every page from the template', () => {
-      const frame = { x: 10 * PT_PER_MM, y: 20 * PT_PER_MM, width: 30 * PT_PER_MM, height: 30 * PT_PER_MM }
-      expect(planShapeDrop(0, frame, A4, 'master', false)).toEqual({ masterId: 'master', pages: 'first', dx: { unit: 'mm', value: 10 }, dy: { unit: 'mm', value: 20 }, lock: null })
-      expect(planShapeDrop(3, frame, A4, 'master', false).pages).toBe('following')
-      expect(planShapeDrop(3, frame, A4, 'master', true)).toMatchObject({ pages: null, lock: 'position' })
+   const frameRect = { x: 10 * PT_PER_MM, y: 90 * PT_PER_MM, width: 30 * PT_PER_MM, height: 30 * PT_PER_MM }
+   const input = { page: 0, frameRect, pageSize: A4, masterId: 'master', inTemplate: false, regions: REGIONS }
+
+   it('anchors to the block under its top edge on a document page, as a Placed item card dropped there does', () => {
+      const drop = planShapeDrop(invoice(), input)
+      expect(drop).toEqual({ kind: 'anchored', ...planPlacedDrop(invoice(), 0, frameRect, REGIONS) })
+      expect(drop).toMatchObject({ anchorId: 'body', anchorBox: { x: 57, y: 230 } })
+   })
+
+   it('anchors to the first block starting on a later page, not to one running onto it', () => {
+      const drop = planShapeDrop(invoice(), { ...input, page: 1, frameRect: { ...frameRect, y: 60 } })
+      expect(drop).toMatchObject({ kind: 'anchored', anchorId: 'rest', dy: { unit: 'mm', value: ptToMm(60 - 170 - LINE_TOP) } })
+   })
+
+   it('counts a line, which has no height, from its own y', () => {
+      const drop = planShapeDrop(invoice(), { ...input, frameRect: { x: 57, y: 240, width: 100, height: 0 } })
+      expect(drop).toMatchObject({ kind: 'anchored', anchorId: 'body', dx: { value: 0 }, dy: { value: ptToMm(240 - 230 - LINE_TOP) } })
+   })
+
+   it('makes a free item of the page\'s list on a page no block starts on', () => {
+      const drop = planShapeDrop(invoice(), { ...input, regions: [] })
+      expect(drop).toEqual({ kind: 'page', masterId: 'master', pages: 'first', dx: { unit: 'mm', value: 10 }, dy: { unit: 'mm', value: 90 }, lock: null })
+      const withoutRest = REGIONS.filter(entry => entry.id !== 'rest')
+      expect(planShapeDrop(invoice(), { ...input, page: 1, regions: withoutRest })).toMatchObject({ kind: 'page', pages: 'following', lock: null })
+   })
+
+   it('makes a position locked item of every page with the template open, whatever lies under it', () => {
+      expect(planShapeDrop(invoice(), { ...input, inTemplate: true })).toMatchObject({ kind: 'page', pages: null, lock: 'position' })
    })
 })
 

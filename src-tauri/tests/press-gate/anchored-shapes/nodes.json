@@ -1,0 +1,86 @@
+[
+  {
+    "id": "card",
+    "file": "/main.typ",
+    "start": 354,
+    "end": 517,
+    "anchor": "place-card"
+  },
+  {
+    "id": "text-1",
+    "file": "/main.typ",
+    "start": 519,
+    "end": 752
+  },
+  {
+    "id": "rule",
+    "file": "/main.typ",
+    "start": 754,
+    "end": 914,
+    "anchor": "place-rule"
+  },
+  {
+    "id": "swoosh",
+    "file": "/main.typ",
+    "start": 916,
+    "end": 1137,
+    "anchor": "place-swoosh"
+  },
+  {
+    "id": "text-2",
+    "file": "/main.typ",
+    "start": 1139,
+    "end": 1372
+  },
+  {
+    "id": "flag",
+    "file": "/main.typ",
+    "start": 1374,
+    "end": 1630,
+    "anchor": "place-flag"
+  },
+  {
+    "id": "text-3",
+    "file": "/main.typ",
+    "start": 1632,
+    "end": 1865
+  },
+  {
+    "id": "badge",
+    "file": "/main.typ",
+    "start": 1867,
+    "end": 2182,
+    "anchor": "place-badge"
+  },
+  {
+    "id": "totals",
+    "file": "/main.typ",
+    "start": 2184,
+    "end": 2208
+  },
+  {
+    "id": "break",
+    "file": "/main.typ",
+    "start": 2210,
+    "end": 2222
+  },
+  {
+    "id": "opening",
+    "file": "/main.typ",
+    "start": 2224,
+    "end": 2457
+  },
+  {
+    "id": "panel",
+    "file": "/main.typ",
+    "start": 2459,
+    "end": 2610,
+    "anchor": "place-panel"
+  },
+  {
+    "id": "later",
+    "file": "/main.typ",
+    "start": 2612,
+    "end": 2845
+  }
+]

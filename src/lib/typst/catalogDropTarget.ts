@@ -60,18 +60,22 @@ export interface DropBody {
    copies?:    readonly ScreenBox[]
 }
 
-/** A Placed item card held over a page: the frame it lands as, on screen and in page points, the block it anchors
- *  to with the offsets from it, the anchor's box and reference point on screen, and the guides the frame snapped to
- *  (screen x of a vertical line, screen y of a horizontal one, across the page's screen extent). */
-export interface PlacedCardDrop {
-   page:        number
-   frame:       ScreenBox
-   framePt:     PageRect
+/** The block a held frame anchors to, with the offsets from it, its box and its reference point on screen. */
+export interface HeldAnchor {
    anchorId:    NodeId
    dx:          Length
    dy:          Length
    anchorBox:   ScreenBox
    anchorPoint: { x: number; y: number }
+}
+
+/** A Placed item card held over a page: the frame it lands as, on screen and in page points, the block it anchors
+ *  to, and the guides the frame snapped to (screen x of a vertical line, screen y of a horizontal one, across the
+ *  page's screen extent). */
+export interface PlacedCardDrop extends HeldAnchor {
+   page:        number
+   frame:       ScreenBox
+   framePt:     PageRect
    guides:      readonly ScreenGuide[]
 }
 
@@ -113,21 +117,19 @@ export interface TemplatePageDrop {
 }
 
 /** A Shapes card held over a page: the frame it lands as, on screen and in page points, the guides it snapped to,
- *  and the page item it makes there, behind the text: on the open template's every-page list, position locked, or
- *  from a document page on its template's list for that page (Stay on page), free. `bands` while the template is
- *  open. */
-export interface ShapeCardDrop {
+ *  and the item it makes there, behind the text. On a document page it is anchored to the block under it, or, with
+ *  none to anchor to, a page item on its template's list for that page, free; on the open template, a page item of
+ *  its every-page list, position locked. `bands` while the template is open. */
+export type ShapeCardDrop = {
    page:     number
    frame:    ScreenBox
    framePt:  PageRect
    guides:   readonly ScreenGuide[]
-   masterId: NodeId
-   pages:    MasterPages | null
-   dx:       Length
-   dy:       Length
-   lock:     PlacedLock | null
    bands:    TemplateBandBoxes | null
-}
+} & (
+   | { kind: 'anchored' } & HeldAnchor
+   | { kind: 'page'; masterId: NodeId; pages: MasterPages | null; dx: Length; dy: Length; lock: PlacedLock | null }
+)
 
 /** A position in a body with the line drawn for it (none when the drop fills the body) and the lone empty
  *  paragraph the dropped block takes the place of, if any. */
@@ -140,7 +142,7 @@ export interface BodyDropTarget {
 }
 
 /** A resolved drop: a gap of the main flow, a position in a body, a placed item landing where the card is held, a
- *  shape item made on the page, or, while a page template is open, a gap of a header or footer band or a new item of
+ *  new shape landing where it is held, or, while a page template is open, a gap of a header or footer band or a new item of
  *  the template. */
 export type CatalogDropTarget =
    | { kind: 'flow'; gap: InsertionGap }
@@ -213,7 +215,7 @@ function nearestBox(boxes: readonly ScreenBox[], x: number, y: number): ScreenBo
 }
 
 /** Whether a card's block may join a header or footer band of a page template; a Placed item card and a Shapes card
- *  make a page item wherever they are held, and a page break or a table of contents has no place in a template. */
+ *  make a page item of it wherever they are held, and a page break or a table of contents has no place in a template. */
 export function cardEntersBands(kind: CatalogBlockKind): boolean {
    return !isTopLevelCard(kind) && kind !== 'placed' && !isShapeCardKind(kind)
 }
@@ -341,8 +343,9 @@ export function placeOfDrop(target: CatalogDropTarget): InsertionPlace {
       case 'band':     return { kind: 'body', parent: masterRegionParent(target.drop.masterId, target.drop.band, null), index: target.drop.index, replaces: null }
       case 'pageItem': return { kind: 'pageItem', masterId: target.drop.masterId, itemId: crypto.randomUUID(), dx: target.drop.dx, dy: target.drop.dy }
       case 'shape': {
-         const { masterId, pages, dx, dy, lock } = target.drop
-         return { kind: 'pageShape', masterId, pages, dx, dy, lock }
+         const { drop } = target
+         if (drop.kind === 'anchored') return { kind: 'anchored', anchorId: drop.anchorId, dx: drop.dx, dy: drop.dy }
+         return { kind: 'pageShape', masterId: drop.masterId, pages: drop.pages, dx: drop.dx, dy: drop.dy, lock: drop.lock }
       }
    }
 }

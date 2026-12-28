@@ -66,7 +66,7 @@ function isOverCanvas(pointerX: number, pointerY: number): boolean {
 
 /** Where a drop at the pointer lands, or null off the page. Resolved against the live page geometry, so a scroll
  *  during the drag is followed. A Placed item card lands where it is held, snapped unless Alt is down, and so does a
- *  Shapes card, always as a page item behind the text; a library `preset` lands like the Shapes card it routes as, at
+ *  Shapes card, behind the text, on a page with no block to anchor to as a page item; a library `preset` lands like the Shapes card it routes as, at
  *  its own size. While a page template is open (`templateMasterId`) every card goes into it. Insert here in the page's
  *  menu lands there too. */
 export function catalogDropAt(
@@ -100,7 +100,7 @@ export function catalogDropAt(
 
 /** Drags a catalog card onto the page: a ghost of the card follows the pointer and, over the page, the landing
  *  spot shows: the insertion line in the flow, in a grid cell or across a placed item, the whole body a drop fills,
- *  or for a Placed item card the frame it lands as with the pin to its anchor; with a page template open, the
+ *  or for a Placed item or Shapes card the frame it lands as with the pin to its anchor; with a page template open, the
  *  template's bands and the frame of the page item it makes. A release over the page calls `onDrop`, or `onRefused`
  *  for a Placed item card with no block to anchor to. */
 export function useCatalogCardDrag(

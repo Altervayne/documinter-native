@@ -6,8 +6,8 @@
  * anchor, so an anchor that started on an earlier page would carry it there). A page no block starts on takes no
  * item, unless the item is already anchored on that page. An item of a repeat's template is one item drawn in every
  * copy: a move keeps its anchor and writes its offsets, the same in every copy, and never re-anchors it to a block
- * of the page (another copy's, or one outside the repeat). A shape card makes a
- * page item wherever it is dropped: on the open template, or from a document page by the Stay on page rule.
+ * of the page (another copy's, or one outside the repeat). A new shape anchors
+ * as a Placed item card does; with a template open, or on a page no block starts on, it is a page item.
  */
 
 // -- Type Imports --
@@ -57,22 +57,31 @@ export interface PlacedMoveInput {
    regions:          readonly ClickRegion[]
 }
 
-/** Where a new shape item dropped on a page goes: a page list of a master (every page when `pages` is null), at
- *  offsets from the page's top-left corner, with the lock it starts with. */
-export interface ShapeDrop {
-   masterId: NodeId
-   pages:    MasterPages | null
-   dx:       Length
-   dy:       Length
-   lock:     PlacedLock | null
-}
-
-/** Where a new placed item dropped on the page goes: right before `anchorId`, at offsets from it. */
+/** Where a new placed item dropped on the page goes: right before `anchorId`, at offsets from it. `anchorBox` is the
+ *  anchor's box on the page. */
 export interface PlacedDrop {
    anchorId:  NodeId
    dx:        Length
    dy:        Length
    reference: PlacedReference
+   anchorBox: PageRect
+}
+
+/** Where a new shape item dropped on a page goes: anchored to a block of the flow, or on a page list of a master
+ *  (every page when `pages` is null), at offsets from the page's top-left corner, with the lock it starts with. */
+export type ShapeDrop =
+   | { kind: 'anchored' } & PlacedDrop
+   | { kind: 'page'; masterId: NodeId; pages: MasterPages | null; dx: Length; dy: Length; lock: PlacedLock | null }
+
+export interface ShapeDropInput {
+   page:       number
+   /** The shape's frame as it was held, on `page`. */
+   frameRect:  PageRect
+   pageSize:   PageSize
+   /** The page template `page` is laid out with, and whether it is open. */
+   masterId:   NodeId
+   inTemplate: boolean
+   regions:    readonly ClickRegion[]
 }
 
 // ###########
@@ -122,8 +131,9 @@ export function planPlacedDrop(document: TypstDocument, page: number, frameRect:
    const anchorId = reanchorTarget(document, page, frameRect.y, regions)
    if (anchorId === null) return null
    const reference = referenceOn(document, anchorId, page, regions)
-   if (reference === null) return null
-   return { anchorId, ...offsetsForRect(reference, frameRect), reference }
+   const anchorBox = regionOf(regions, anchorId, page, null)
+   if (reference === null || anchorBox === undefined) return null
+   return { anchorId, ...offsetsForRect(reference, frameRect), reference, anchorBox }
 }
 
 /** The frame a card shows at a page point, centered on the point: by default a new placed item's width, one line
@@ -140,13 +150,15 @@ export function placedDropFrame(
    }
 }
 
-/** Where a shape card dropped with its frame at `frameRect` on `page` (laid out with `masterId`) lands. With the
- *  template open (`inTemplate`) it joins the template's every-page list, position locked as every item made there;
- *  from a document page it joins the list for that page, first or following, and starts free. */
-export function planShapeDrop(page: number, frameRect: PageRect, pageSize: PageSize, masterId: NodeId, inTemplate: boolean): ShapeDrop {
+/** Where a new shape lands. With the template open it joins the template's every-page list, position locked as every
+ *  item made there. On a document page it anchors to the block under its top edge, or, on a page no block starts on,
+ *  joins the template's list for that page, first or following, and starts free. */
+export function planShapeDrop(document: TypstDocument, { page, frameRect, pageSize, masterId, inTemplate, regions }: ShapeDropInput): ShapeDrop {
+   const anchored = inTemplate ? null : planPlacedDrop(document, page, frameRect, regions)
+   if (anchored !== null) return { kind: 'anchored', ...anchored }
    const plan = planStayOnPage({ page, box: orientedFrameOf(frameRect, 0) }, pageSize, masterId)
    const pages = inTemplate || plan.target.kind !== 'page' ? null : plan.target.pages
-   return { masterId, pages, dx: plan.position.dx, dy: plan.position.dy, lock: inTemplate ? 'position' : null }
+   return { kind: 'page', masterId, pages, dx: plan.position.dx, dy: plan.position.dy, lock: inTemplate ? 'position' : null }
 }
 
 /** What a resize to `frame` writes: the frame's size in millimetres, and the offsets that keep the resized frame

@@ -2,7 +2,7 @@
  * Operations on placed items: their geometry (offsets, frame size, rotation, a page item's alignment), the look
  * of their frame, their layer and lock, where they live (on the page or anchored to a node, moved in one step
  * with the geometry that keeps them where they are drawn), a new page item made from nodes dropped on a
- * template, and an image frame's shape: with no height it follows its picture's shape, with one the picture fills
+ * template, a new shape on the page or anchored to a node, and an image frame's shape: with no height it follows its picture's shape, with one the picture fills
  * it by its fit, and it goes back to following when a picture first lands in it or on Fit frame to image. A
  * shape item keeps its size through every change, a line its width alone, a path a zero size on an axis it is flat
  * along; a path's frame follows its curve after an edit of its nodes. Like every node operation they return
@@ -414,17 +414,15 @@ export function insertMasterItem(
    return placeInto(document, document, parent, null, item)
 }
 
-/** A new shape item on a template, behind the text and with no body: last on the named list of the master (every
- *  page when `pages` is null). Its id must be new to the document. */
-export function insertMasterShape(document: TypstDocument, masterId: NodeId, pages: MasterPages | null, id: NodeId, drop: NewShape): OperationResult {
+/** The item a new shape makes, behind the text and with no body, without the alignment only a page item has; null
+ *  for a shape, a size or a paint that cannot be stored, or an id the document already uses. */
+function newShapeItem(document: TypstDocument, id: NodeId, drop: NewShape): PlacedNode | null {
    const { shape, at, width, height, frame, lock } = drop
-   if (findMaster(document, masterId) === null || !isValidShape(shape)) return unchanged(document)
-   if (!isFiniteLength(at.dx) || !isFiniteLength(at.dy) || !isShapeSize(shape, width)) return unchanged(document)
-   if (shape.kind === 'line' ? height !== undefined : height === undefined || !isShapeSize(shape, height)) return unchanged(document)
-   if (frame !== undefined && (Object.keys(frame).length === 0 || frame.inset !== undefined || !isValidFramePatch(frame))) return unchanged(document)
-   let item: PlacedNode = {
-      kind: 'placed', id, align: at.align ?? 'top-left', dx: { ...at.dx }, dy: { ...at.dy }, width: { ...width }, layer: 'background', body: [],
-   }
+   if (!isValidShape(shape)) return null
+   if (!isFiniteLength(at.dx) || !isFiniteLength(at.dy) || !isShapeSize(shape, width)) return null
+   if (shape.kind === 'line' ? height !== undefined : height === undefined || !isShapeSize(shape, height)) return null
+   if (frame !== undefined && (Object.keys(frame).length === 0 || frame.inset !== undefined || !isValidFramePatch(frame))) return null
+   let item: PlacedNode = { kind: 'placed', id, dx: { ...at.dx }, dy: { ...at.dy }, width: { ...width }, layer: 'background', body: [] }
    if (height !== undefined) item = { ...item, height: { ...height } }
    if (lock !== undefined) item = { ...item, lock }
    if (frame !== undefined) {
@@ -433,8 +431,24 @@ export function insertMasterShape(document: TypstDocument, masterId: NodeId, pag
       item = { ...item, frame: { ...frame, ...stroke, ...fill } }
    }
    item = { ...item, shape: storedShape(shape) }
-   if (!idsAreFresh(document, [item])) return unchanged(document)
-   return placeInto(document, document, masterRegionParent(masterId, 'items', pages), null, item)
+   return idsAreFresh(document, [item]) ? item : null
+}
+
+/** A new shape item on a template, behind the text and with no body: last on the named list of the master (every
+ *  page when `pages` is null). Its id must be new to the document. */
+export function insertMasterShape(document: TypstDocument, masterId: NodeId, pages: MasterPages | null, id: NodeId, drop: NewShape): OperationResult {
+   const item = newShapeItem(document, id, drop)
+   if (item === null || findMaster(document, masterId) === null) return unchanged(document)
+   return placeInto(document, document, masterRegionParent(masterId, 'items', pages), null, { ...item, align: drop.at.align ?? 'top-left' })
+}
+
+/** A new shape item anchored to a node of the main flow, behind the text and with no body: right before that node, in
+ *  front of the items already anchored to it. Its id must be new to the document. */
+export function insertAnchoredShape(document: TypstDocument, anchorId: NodeId, id: NodeId, drop: Omit<NewShape, 'lock'>): OperationResult {
+   const item = newShapeItem(document, id, drop)
+   const anchor = findNode(document, anchorId)
+   if (item === null || anchor === null || anchor.region !== 'flow' || !canAnchor(anchor.node)) return unchanged(document)
+   return placeInto(document, document, anchor.parent, anchor.index, item)
 }
 
 // ##########

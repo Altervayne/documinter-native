@@ -10,9 +10,10 @@ import type { InsertionHold } from '../../hooks/useTypstInsertion'
 import type { InsertionPlace } from '../../lib/typst/catalogInsertion'
 import type { ShapePreset } from '../../lib/typst/shapePresets'
 import type {
-   CatalogDropTarget, DropBody, PlacedCardDrop, ScreenBox, ScreenGuide, ShapeCardDrop, TemplateBandBoxes,
+   CatalogDropTarget, DropBody, HeldAnchor, PlacedCardDrop, ScreenBox, ScreenGuide, ShapeCardDrop, TemplateBandBoxes,
 } from '../../lib/typst/catalogDropTarget'
 import type { CatalogBlockKind, ShapeCardKind } from '../../lib/typst/blockKinds'
+import type { PlacedDrop } from '../../lib/typst/placedCommit'
 import type { SnapGuide } from '../../lib/typst/placedTransform'
 import type { ClickRegion } from '../../lib/typst/compilePreview'
 import type { FlowNodeBoxes, InsertionGap, NodeBox, PageContentArea } from '../../lib/typst/insertionGap'
@@ -35,7 +36,7 @@ import { presetDropSizePt } from '../../lib/typst/shapePresets'
 import { keptOnPaper, snapMove } from '../../lib/typst/placedTransform'
 import { REGION_PADDING_PX } from '../../lib/typst/svgMetrics'
 import { drawnColumnSpans } from '../../lib/typst/regionGeometry'
-import { copyOfAttribute, regionElementsOf, regionOf, regionSelector } from '../../lib/typst/copyRegions'
+import { copyOfAttribute, regionElementsOf, regionSelector } from '../../lib/typst/copyRegions'
 
 // #########
 // # TYPES #
@@ -119,8 +120,19 @@ function pageElementAt(canvas: Element, pointerX: number, pointerY: number): Ele
    })
 }
 
+/** The block a drop anchors to, as the held frame points at it on screen. */
+function heldAnchorOf(frame: PageFrame, drop: PlacedDrop): HeldAnchor {
+   return {
+      anchorId:    drop.anchorId,
+      dx:          drop.dx,
+      dy:          drop.dy,
+      anchorBox:   toScreenBox(frame, drop.anchorBox),
+      anchorPoint: { x: frame.left + drop.reference.x * frame.pxPerPt, y: frame.top + drop.reference.y * frame.pxPerPt },
+   }
+}
+
 /** Every node box drawn over the pages, in its page's points: the compile's boxes as the page shows them. */
-function readRegions(canvas: Element): ClickRegion[] {
+export function readRegions(canvas: Element): ClickRegion[] {
    const regions: ClickRegion[] = []
    canvas.querySelectorAll('[data-region-id]').forEach(element => {
       const page = pageIndexOf(element)
@@ -345,24 +357,19 @@ export function readPlacedDrop(typstDocument: TypstDocument, canvas: Element, po
    const targets = [area, { x: 0, y: 0, width: size.widthPt, height: size.heightPt }, ...flowBoxes]
    const snapped = keptOnPaper(snapMove(placedDropFrame(pointer), targets, SNAP_THRESHOLD_PX / frame.pxPerPt, free), 0, size)
    const drop = planPlacedDrop(typstDocument, page, snapped.rect, regions)
-   const anchor = drop === null ? undefined : regionOf(regions, drop.anchorId, page, null)
-   if (drop === null || anchor === undefined) return null
+   if (drop === null) return null
    return {
       page,
-      frame:       toScreenBox(frame, snapped.rect),
-      framePt:     snapped.rect,
-      anchorId:    drop.anchorId,
-      dx:          drop.dx,
-      dy:          drop.dy,
-      anchorBox:   toScreenBox(frame, anchor),
-      anchorPoint: { x: frame.left + drop.reference.x * frame.pxPerPt, y: frame.top + drop.reference.y * frame.pxPerPt },
-      guides:      toScreenGuides(frame, size, snapped.guides),
+      frame:   toScreenBox(frame, snapped.rect),
+      framePt: snapped.rect,
+      guides:  toScreenGuides(frame, size, snapped.guides),
+      ...heldAnchorOf(frame, drop),
    }
 }
 
 /** The drop a Shapes card makes on one page with its frame centered on `centerOf(frame)` (a page point): snapped to the
- *  page's text area and its center lines (not with `free`), held on the paper, made a page item behind the text
- *  (planShapeDrop). A library `preset` sets the frame's size in place of the card's. Null when the page or its template
+ *  page's text area and its center lines (not with `free`), held on the paper, placed behind the text where
+ *  planShapeDrop puts it. A library `preset` sets the frame's size in place of the card's. Null when the page or its template
  *  is gone, or when the open template `templateMasterId` is not the one the page is laid out with. */
 function shapeDropOn(
    typstDocument:    TypstDocument,
@@ -381,22 +388,25 @@ function shapeDropOn(
    const targets = [contentAreaOfPage(master, page, size), { x: 0, y: 0, width: size.widthPt, height: size.heightPt }]
    const held = placedDropFrame(centerOf(frame), preset === undefined ? shapeDropSizePt(kind) : presetDropSizePt(preset))
    const snapped = keptOnPaper(snapMove(held, targets, SNAP_THRESHOLD_PX / frame.pxPerPt, free), 0, size)
-   const drop = planShapeDrop(page, snapped.rect, size, masterId, templateMasterId !== null)
+   const inTemplate = templateMasterId !== null
+   const drop = planShapeDrop(typstDocument, {
+      page, frameRect: snapped.rect, pageSize: size, masterId, inTemplate, regions: inTemplate ? [] : readRegions(canvas),
+   })
    const bandRects = templateMasterId === null ? null : templateBandRects(master, size)
    return {
       page,
       frame:   toScreenBox(frame, snapped.rect),
       framePt: snapped.rect,
       guides:  toScreenGuides(frame, size, snapped.guides),
-      ...drop,
+      ...(drop.kind === 'anchored' ? { kind: drop.kind, ...heldAnchorOf(frame, drop) } : drop),
       bands:   bandRects === null ? null : { header: toScreenBox(frame, bandRects.header), footer: toScreenBox(frame, bandRects.footer) },
    }
 }
 
 /**
  * Where a Shapes card held at the pointer lands: its frame at its drop size, centered on the pointer, snapped to the
- * page's text area and its center lines (not with `free`) and held on the paper, made a page item behind the text. While
- * the template `templateMasterId` is open, only over a page laid out with it. Null off the pages.
+ * page's text area and its center lines (not with `free`) and held on the paper, anchored behind the text to the block
+ * under its top edge, or a page item on a page with none. While the template `templateMasterId` is open, only over a page laid out with it. Null off the pages.
  */
 export function readShapeDrop(
    typstDocument:    TypstDocument,

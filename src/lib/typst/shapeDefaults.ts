@@ -1,5 +1,5 @@
 /*
- * What a Shapes card makes: a page item drawing its shape, with nothing in it, at the size it is dropped at and in
+ * What a Shapes card makes: a placed item drawing its shape, with nothing in it, at the size it is dropped at and in
  * its starting paint. A polygon starts with six sides, a star with five points notched at 0.45 of their radius; both
  * sizes are their tight bounds, so the frame is what they draw. A line is as long as its width, with no height.
  */

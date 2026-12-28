@@ -12,7 +12,7 @@ import { findNode } from './model/nodeIndex'
 import { isEmptyNode } from './emptyNodes'
 import { insertNodes, removeNodes } from './model/operations'
 import { anchoredIndicesIn } from './model/placedAnchors'
-import { insertMasterItem, insertMasterShape } from './model/placedOperations'
+import { insertAnchoredShape, insertMasterItem, insertMasterShape } from './model/placedOperations'
 import { newRepeatNode } from './model/repeatOperations'
 import { isSlot } from './model/slotSetting'
 import { resolveParent } from './model/treeUpdate'
@@ -22,6 +22,7 @@ import { NEW_DIVIDER_COLOR } from './styles/divider'
 
 // -- Type Imports --
 import type { CatalogBlockKind, ShapeCardKind } from './blockKinds'
+import type { NewShape } from './model/placedOperations'
 import type {
    BlockNode, FlowNode, Length, LeafType, MasterPages, NodeId, OperationResult, ParentRef, PlacedLock, PlacedNode, TypstDocument,
 } from './model/types'
@@ -33,8 +34,8 @@ import type { T } from '../i18n'
 
 /** Where a new node goes: right after a node, at an index of the main flow, at an index of a grid cell, a placed
  *  item's body or a page template's header or footer (`replaces` names the lone empty paragraph it takes the place
- *  of), right before the node a placed item is anchored to at offsets from it (a Placed item card dropped at a
- *  point), into a new item of a page template at offsets from the page's top-left corner (`itemId` names the item
+ *  of), right before the node a placed item is anchored to at offsets from it (a Placed item card or a new shape
+ *  dropped at a point), into a new item of a page template at offsets from the page's top-left corner (`itemId` names the item
  *  a card other than the Placed item card is wrapped in), a new shape item on a page list of a template (every page
  *  when `pages` is null) with the lock it starts with, or at the end of the flow. */
 export type InsertionPlace =
@@ -153,17 +154,22 @@ function pageItemOf(node: FlowNode, itemId: NodeId): { id: NodeId; body: FlowNod
    return { id: itemId, body: [node], width: PLACED_DEFAULT_WIDTH }
 }
 
-/** A new shape item on a page list of a template, at offsets from the page's top-left corner. */
-function insertShapeItem(document: TypstDocument, item: PlacedNode, masterId: NodeId, pages: MasterPages | null, at: { dx: Length; dy: Length }, lock: PlacedLock | null): OperationResult {
+/** A new shape item where `place` puts it: anchored to a node, on a page list of a template, or on the template a card
+ *  is clicked on, position locked. Any other place takes none. */
+function insertShapeItem(document: TypstDocument, item: PlacedNode, place: InsertionPlace): OperationResult {
    if (item.shape === undefined || item.width === undefined) return { document, touched: [] }
-   return insertMasterShape(document, masterId, pages, item.id, {
+   if (place.kind !== 'anchored' && place.kind !== 'pageShape' && place.kind !== 'pageItem') return { document, touched: [] }
+   const drop: NewShape = {
       shape:  item.shape,
-      at:     { dx: at.dx, dy: at.dy },
+      at:     { dx: place.dx, dy: place.dy },
       width:  item.width,
       ...(item.height === undefined ? {} : { height: item.height }),
       ...(item.frame === undefined ? {} : { frame: item.frame }),
-      ...(lock === null ? {} : { lock }),
-   })
+   }
+   if (place.kind === 'anchored') return insertAnchoredShape(document, place.anchorId, item.id, drop)
+   const pages = place.kind === 'pageItem' ? null : place.pages
+   const lock = place.kind === 'pageItem' ? 'position' : place.lock
+   return insertMasterShape(document, place.masterId, pages, item.id, lock === null ? drop : { ...drop, lock })
 }
 
 function insertAtEnd(document: TypstDocument, node: FlowNode): OperationResult {
@@ -210,15 +216,11 @@ function replaceEmpty(document: TypstDocument, node: FlowNode, parent: ParentRef
 /**
  * Inserts a node. After a node, it joins that node's list; when that list refuses it (a page break inside a
  * container) it goes after the node's top-level ancestor instead. A node on a page template sends the new
- * node to the end of the flow: the catalog fills the flow, never a template. A shape item is a page item only: it
- * lands on a page list, behind the text, and nowhere else.
+ * node to the end of the flow: the catalog fills the flow, never a template. A shape item lands anchored to a
+ * node or on a page list, behind the text, and nowhere else.
  */
 export function insertCatalogNode(document: TypstDocument, node: FlowNode, place: InsertionPlace): OperationResult {
-   if (node.kind === 'placed' && node.shape !== undefined) {
-      if (place.kind === 'pageShape') return insertShapeItem(document, node, place.masterId, place.pages, place, place.lock)
-      if (place.kind === 'pageItem') return insertShapeItem(document, node, place.masterId, null, place, 'position')
-      return { document, touched: [] }
-   }
+   if (node.kind === 'placed' && node.shape !== undefined) return insertShapeItem(document, node, place)
    switch (place.kind) {
       case 'pageShape':
          return { document, touched: [] }

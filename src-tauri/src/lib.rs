@@ -131,6 +131,10 @@ mod typst_captions_tests;
 #[cfg(test)]
 mod typst_shapes_tests;
 
+// Shape items of the main flow: at their offsets from the paragraph they are anchored to, behind the text.
+#[cfg(test)]
+mod typst_anchored_shapes_tests;
+
 // Gradient and tiling fills on shape items: each gradient's kind, stops and angle, the tilings, the scaled alpha.
 #[cfg(test)]
 mod typst_shape_paints_tests;

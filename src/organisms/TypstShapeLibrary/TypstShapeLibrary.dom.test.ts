@@ -19,8 +19,9 @@ import type { OperationResult, PageMaster, TypstDocument } from '../../lib/typst
 
 // The Shape library over the Blocks panel's Library card, on a document of two A4 pages drawn 760 px wide one under the
 // other. A tile clicked drops its shape at the center of the page in view; a tile dragged onto the page lands as a
-// Shapes card does (decision 7): a page item behind the text, on the template's list for that page, free, or with the
-// template open on its every-page list with Position locked. Either way one undo step.
+// Shapes card does: behind the text, anchored to the block under it, or on a page with none a free item of the
+// template's list for that page; with the template open, on its every-page list with Position locked. Either way one
+// undo step.
 
 declare global {
    var IS_REACT_ACT_ENVIRONMENT: boolean
@@ -140,6 +141,14 @@ afterEach(() => {
 // ###########
 // # HELPERS #
 // ###########
+
+/** Draws the paragraph of the flow at the top of the first page. */
+function drawIntro(): void {
+   const region = document.createElement('button')
+   region.setAttribute('data-region-id', 'intro')
+   region.getBoundingClientRect = () => rect(PAGE_LEFT + 57 * SCALE, pageTop(0) + 57 * SCALE, 481 * SCALE, 20 * SCALE)
+   canvas.querySelector('[data-page-index="0"]')?.append(region)
+}
 
 function libraryCard(): HTMLButtonElement {
    const card = Array.from(container.querySelectorAll<HTMLButtonElement>('button[aria-pressed]'))
@@ -299,6 +308,18 @@ describe('a tile clicked', () => {
       expect(item?.height?.value).toBeCloseTo(sizePt.heightPt / PT_PER_MM, 2)
    })
 
+   it('drops its shape anchored to the block under it, in one undo step', () => {
+      drawIntro()
+      mount()
+      openLibrary()
+      act(() => tile('heart').click())
+      act(() => tile('octagon').click())
+      expect(commits).toHaveLength(2)
+      expect(scene.document.flow.map(node => (node.kind === 'placed' ? node.shape?.kind : node.id))).toEqual(['path', 'polygon', 'intro'])
+      expect(scene.document.flow[0]).toMatchObject({ layer: 'background', body: [], shape: SHAPE_PRESETS.find(preset => preset.id === 'heart')!.shape })
+      expect(scene.document.masters[0].first).toBeUndefined()
+   })
+
    it('lands a polygon or a star as the parametric shape, so its sides stay editable', () => {
       mount()
       openLibrary()
@@ -367,6 +388,20 @@ describe('a tile dragged onto the page', () => {
       expect(item?.shape?.kind).toBe('path')
       expect(item?.width?.value).toBeCloseTo(30, 2)
       expect(item?.height?.value).toBeLessThan(30)
+   })
+
+   it('lands anchored to the block it is held over, the pin naming that block, in one undo step', () => {
+      drawIntro()
+      mount()
+      openLibrary()
+      const spot = screen(0, 300, 200)
+      press(tile('burst'), 10, 10)
+      moveTo(spot[0], spot[1])
+      expect(document.body.textContent).toContain('Anchor: The first paragraph.')
+      expect(document.body.querySelector('[data-shape-drop-chip]')).toBeNull()
+      release(spot[0], spot[1])
+      expect(commits).toEqual([{ kind: TYPST_STRUCTURE_UNDO_KIND, touched: [expect.any(String)] }])
+      expect(scene.document.flow).toMatchObject([{ kind: 'placed', layer: 'background', shape: { kind: 'star', points: 12 } }, { id: 'intro' }])
    })
 
    it('lands in the open template\'s every-page list, position locked, with the template\'s bands drawn', () => {

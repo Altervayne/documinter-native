@@ -1,0 +1,62 @@
+[
+  {
+    "id": "card",
+    "anchor": "text-1",
+    "page": 0,
+    "side": "left",
+    "dx": -2,
+    "dy": -2,
+    "width": 120,
+    "height": 16
+  },
+  {
+    "id": "rule",
+    "anchor": "text-2",
+    "page": 0,
+    "side": "left",
+    "dx": 0,
+    "dy": -3,
+    "width": 60,
+    "height": 0
+  },
+  {
+    "id": "swoosh",
+    "anchor": "text-2",
+    "page": 0,
+    "side": "left",
+    "dx": 70,
+    "dy": 4,
+    "width": 30,
+    "height": 10
+  },
+  {
+    "id": "flag",
+    "anchor": "text-3",
+    "page": 0,
+    "side": "left",
+    "dx": 10,
+    "dy": 1,
+    "width": 20,
+    "height": 12
+  },
+  {
+    "id": "badge",
+    "anchor": "totals",
+    "page": 0,
+    "side": "right",
+    "dx": -5,
+    "dy": -1,
+    "width": 30,
+    "height": 28.5
+  },
+  {
+    "id": "panel",
+    "anchor": "later",
+    "page": 1,
+    "side": "left",
+    "dx": 5,
+    "dy": 0,
+    "width": 50,
+    "height": 20
+  }
+]

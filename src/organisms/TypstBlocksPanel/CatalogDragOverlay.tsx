@@ -6,7 +6,7 @@ import { LayoutTemplate } from 'lucide-react'
 
 // -- Type Imports --
 import type { CatalogCardDrag } from './useCatalogCardDrag'
-import type { PlacedCardDrop, ScreenBox, ScreenGuide, ShapeCardDrop, TemplateBandBoxes } from '../../lib/typst/catalogDropTarget'
+import type { HeldAnchor, PlacedCardDrop, ScreenBox, ScreenGuide, ShapeCardDrop, TemplateBandBoxes } from '../../lib/typst/catalogDropTarget'
 import type { TemplateBand } from '../../lib/typst/templateDropTarget'
 
 // -- Lib / Context Imports --
@@ -28,7 +28,7 @@ import { TypstBlockPuck } from '../../molecules/TypstBlockPuck'
 
 const ANCHOR_NAME_LENGTH = 32
 
-// The chip naming where a held shape will live hangs this far under its frame.
+// The chip naming the template a held shape will be an item of hangs this far under its frame.
 const PAGE_CHIP_GAP_PX = 6
 
 const DROP_FRAME_CLASS = 'pointer-events-none fixed z-[9999] rounded-[2px] border-[1.5px] border-dashed border-(--paper-accent) bg-(--paper-accent)/8'
@@ -85,40 +85,47 @@ export function CatalogDragOverlay({ drag }: { drag: CatalogCardDrag }) {
 /** A Placed item card held over the page: not an insertion line, since a placed item does not go between blocks,
  *  but the frame it lands as, the guides it snapped to, and the pin to the block it will move with. */
 function PlacedDropMarks({ drop }: { drop: PlacedCardDrop }) {
-   const { t } = useLang()
-   const document = useTypstDocument()
-   const anchor = findNode(document, drop.anchorId)?.node
-   const frame = markBoxOf(drop.frame)
    return (
       <>
          <GuideLines guides={drop.guides} />
-         {anchor !== undefined && (
-            <TypstAnchorPin
-               itemCenter={{ x: frame.left + frame.width / 2, y: frame.top + frame.height / 2 }}
-               anchorPoint={drop.anchorPoint}
-               anchorBox={markBoxOf(drop.anchorBox)}
-               label={t.typstPlacedAnchorChip.replace('{name}', () => nodeDisplayName(anchor, t, ANCHOR_NAME_LENGTH))}
-               side={sideOfNode(anchor)}
-               chipBelow
-               position="fixed"
-            />
-         )}
-         <div aria-hidden="true" className={DROP_FRAME_CLASS} style={frame} />
+         <HeldAnchorPin frame={drop.frame} anchor={drop} />
+         <div aria-hidden="true" className={DROP_FRAME_CLASS} style={markBoxOf(drop.frame)} />
       </>
    )
 }
 
+/** The pin from a held frame to the block it will move with, its chip naming that block. */
+function HeldAnchorPin({ frame, anchor }: { frame: ScreenBox; anchor: HeldAnchor }) {
+   const { t } = useLang()
+   const document = useTypstDocument()
+   const node = findNode(document, anchor.anchorId)?.node
+   if (node === undefined) return null
+   return (
+      <TypstAnchorPin
+         itemCenter={{ x: (frame.left + frame.right) / 2, y: (frame.top + frame.bottom) / 2 }}
+         anchorPoint={anchor.anchorPoint}
+         anchorBox={markBoxOf(anchor.anchorBox)}
+         label={t.typstPlacedAnchorChip.replace('{name}', () => nodeDisplayName(node, t, ANCHOR_NAME_LENGTH))}
+         side={sideOfNode(node)}
+         chipBelow
+         position="fixed"
+      />
+   )
+}
+
 /** A Shapes card held over the page: the frame it lands as, the guides it snapped to, the open template's bands, and
- *  under the frame a chip naming the page template it becomes an item of. */
+ *  where it will live: the pin to the block it will move with, or under the frame a chip naming the page template it
+ *  becomes an item of. */
 function ShapeDropMarks({ drop }: { drop: ShapeCardDrop }) {
    const { t } = useLang()
    const document = useTypstDocument()
-   const master = findMaster(document, drop.masterId)
+   const master = drop.kind === 'page' ? findMaster(document, drop.masterId) : null
    const frame = markBoxOf(drop.frame)
    return (
       <>
          {drop.bands !== null && <TemplateBandMarks bands={drop.bands} target={null} />}
          <GuideLines guides={drop.guides} />
+         {drop.kind === 'anchored' && <HeldAnchorPin frame={drop.frame} anchor={drop} />}
          <div aria-hidden="true" className={DROP_FRAME_CLASS} style={frame} />
          {master !== null && (
             <span

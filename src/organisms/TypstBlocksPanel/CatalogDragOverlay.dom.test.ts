@@ -8,9 +8,11 @@ import { LangProvider } from '../../contexts/LangContext'
 import { TypstEditingProvider, type TypstEditing } from '../../contexts/TypstEditingContext'
 import { blankTypstDocument } from '../../lib/typst/model/blank'
 import { sequentialIds } from '../../lib/typst/model/fixtures'
+import { flowDocument, leaf } from '../../lib/typst/emitTestDocuments'
 import { CatalogDragOverlay } from './CatalogDragOverlay'
 import { isRefusedCardDrop } from './useCatalogCardDrag'
 import type { CatalogCardDrag } from './useCatalogCardDrag'
+import type { ShapeCardDrop } from '../../lib/typst/catalogDropTarget'
 
 declare global {
    var IS_REACT_ACT_ENVIRONMENT: boolean
@@ -104,7 +106,7 @@ describe('a Shapes card held over the page', () => {
    it('shows the frame it lands as and, under it, the template it becomes an item of', () => {
       const blank = blankTypstDocument({ masterName: 'Letterhead', newId: sequentialIds('n') })
       const drop = {
-         page: 0, frame: { left: 100, top: 50, right: 200, bottom: 140 }, framePt: { x: 0, y: 0, width: 100, height: 90 }, guides: [],
+         kind: 'page' as const, page: 0, frame: { left: 100, top: 50, right: 200, bottom: 140 }, framePt: { x: 0, y: 0, width: 100, height: 90 }, guides: [],
          masterId: blank.masters[0].id, pages: 'first' as const, dx: { unit: 'mm' as const, value: 0 }, dy: { unit: 'mm' as const, value: 0 }, lock: null, bands: null,
       }
       const drag: CatalogCardDrag = { kind: 'paragraph', pointerX: 150, pointerY: 95, cardWidth: 180, catalogWidth: 220, isOverCanvas: true, target: { kind: 'shape', drop }, isRefused: false }
@@ -116,5 +118,22 @@ describe('a Shapes card held over the page', () => {
       expect([chip?.style.left, chip?.style.top]).toEqual(['100px', '146px'])
       const frame = Array.from(document.body.querySelectorAll<HTMLElement>('.border-dashed')).find(element => element.style.width === '100px')
       expect(frame?.style.height).toBe('90px')
+      expect(document.body.textContent).not.toContain('Anchor:')
+   })
+
+   it('is pinned to the block it will move with, named as for a Placed item card, with no template chip', () => {
+      const flow = [leaf('intro', 'p', { richText: [{ text: 'The first paragraph' }] })]
+      const drop: ShapeCardDrop = {
+         kind: 'anchored', page: 0, frame: { left: 100, top: 50, right: 200, bottom: 140 }, framePt: { x: 0, y: 0, width: 100, height: 90 }, guides: [], bands: null,
+         anchorId: 'intro', dx: { unit: 'mm', value: 0 }, dy: { unit: 'mm', value: 0 }, anchorBox: { left: 80, top: 40, right: 600, bottom: 60 }, anchorPoint: { x: 80, y: 42 },
+      }
+      const drag: CatalogCardDrag = { kind: 'star', pointerX: 150, pointerY: 95, cardWidth: 180, catalogWidth: 220, isOverCanvas: true, target: { kind: 'shape', drop }, isRefused: false }
+      const editing = { document: flowDocument(flow) } as unknown as TypstEditing
+      for (const [lang, label] of [['en', 'Anchor: The first paragraph'], ['fr', 'Ancre : The first paragraph']] as const) {
+         const overlay = createElement(TypstEditingProvider, { value: editing, children: createElement(CatalogDragOverlay, { drag }) })
+         act(() => root.render(createElement(LangProvider, { lang, setLang: () => {}, children: overlay })))
+         expect(document.body.textContent).toContain(label)
+         expect(document.body.querySelector('[data-shape-drop-chip]')).toBeNull()
+      }
    })
 })

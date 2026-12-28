@@ -4,7 +4,8 @@ import { findNode } from './nodeIndex'
 import { updateLeaf } from './operations'
 import { parseTypstDocument } from './parse'
 import {
-   convertShapeToPath, fitFrameToImage, frameFitRefusal, imageFrameAspect, imageFrameHolding, insertMasterItem, insertMasterShape, isImageFrame,
+   convertShapeToPath, fitFrameToImage, frameFitRefusal, imageFrameAspect, imageFrameHolding, insertAnchoredShape, insertMasterItem, insertMasterShape,
+   isImageFrame,
    normalizedRotation, placedPathOf, repositionPlaced, setImageFit, setPlacedFrame, setPlacedGeometry, setPlacedLayer, setPlacedLock,
    setPlacedOpacity, setPlacedPath, setPlacedShape, settleImageFrames,
 } from './placedOperations'
@@ -423,6 +424,62 @@ describe('insertMasterShape', () => {
       expect(insertMasterShape(document, 'master-main', null, 'fresh', { shape: rectangle, at, width: mm(10), height: mm(10), frame: {} }).document).toBe(document)
       expect(insertMasterShape(document, 'master-main', null, 'seal', { shape: rectangle, at, width: mm(10), height: mm(10) }).document).toBe(document)
       expect(insertMasterShape(document, 'ghost', null, 'fresh', { shape: rectangle, at, width: mm(10), height: mm(10) }).document).toBe(document)
+   })
+})
+
+describe('insertAnchoredShape', () => {
+   const at = { dx: mm(4), dy: mm(-2) }
+   const card = { shape: { kind: 'rectangle' } as PlacedShape, at, width: mm(80), height: mm(20), frame: { fill: '#e8eef6' } }
+
+   it('adds a bodiless item behind the text right before its anchor, in front of the items already there, and survives a save', () => {
+      const result = insertAnchoredShape(invoice(), 'totals', 'card', card)
+      expect(result.touched).toEqual(['card'])
+      expect(result.document.flow.map(node => node.id)).toEqual(['a', 'seal', 'card', 'totals', 'section', 'body', 'b'])
+      expect(placedIn(result.document, 'card')).toEqual({
+         kind: 'placed', id: 'card', dx: mm(4), dy: mm(-2), width: mm(80), height: mm(20), layer: 'background', frame: { fill: '#e8eef6' }, shape: { kind: 'rectangle' }, body: [],
+      })
+      expectRoundTrip(result.document)
+   })
+
+   it('takes a line, an open and a closed path, each read back from a save', () => {
+      const nodes = [{ x: 0, y: 0 }, { x: 1, y: 0.5 }, { x: 0, y: 1 }]
+      const stroke = { widthPt: 1, color: '#7d8a9c' }
+      const line = insertAnchoredShape(invoice(), 'a', 'line', { shape: { kind: 'line' }, at, width: mm(60), frame: { stroke } }).document
+      const open = insertAnchoredShape(line, 'a', 'open', { shape: { kind: 'path', closed: false, nodes }, at, width: mm(30), height: mm(10), frame: { stroke } }).document
+      const all = insertAnchoredShape(open, 'b', 'closed', { shape: { kind: 'path', closed: true, nodes }, at, width: mm(30), height: mm(10), frame: { fill: '#e8eef6' } }).document
+      expect(all.flow.map(node => node.id)).toEqual(['line', 'open', 'a', 'seal', 'totals', 'section', 'body', 'closed', 'b'])
+      expect(placedIn(all, 'line')).not.toHaveProperty('height')
+      expect(placedIn(all, 'open').shape).toMatchObject({ kind: 'path', closed: false })
+      expectRoundTrip(all)
+   })
+
+   it('refuses what a page item refuses, and an anchor that cannot carry it', () => {
+      const document = invoice()
+      expect(insertAnchoredShape(document, 'totals', 'fresh', { ...card, height: undefined }).document).toBe(document)
+      expect(insertAnchoredShape(document, 'totals', 'fresh', { ...card, frame: { inset: mm(1) } }).document).toBe(document)
+      expect(insertAnchoredShape(document, 'totals', 'fresh', { ...card, shape: { kind: 'polygon', sides: 2 } }).document).toBe(document)
+      expect(insertAnchoredShape(document, 'totals', 'a', card).document).toBe(document)
+      for (const anchorId of ['section', 'seal', 'stamp', 'gone']) expect(insertAnchoredShape(document, anchorId, 'fresh', card).document, anchorId).toBe(document)
+   })
+
+   it('moves to another anchor, and stays on the page as any placed item does', () => {
+      const document = insertAnchoredShape(invoice(), 'totals', 'card', card).document
+      const moved = repositionPlaced(document, 'card', { kind: 'anchor', anchorId: 'b' }, at).document
+      expect(moved.flow.map(node => node.id)).toEqual(['a', 'seal', 'totals', 'section', 'body', 'card', 'b'])
+      const onPage = repositionPlaced(document, 'card', { kind: 'page', masterId: 'master-main', pages: null }, at).document
+      expect(onPage.masters[0].items.at(-1)).toMatchObject({ id: 'card', align: 'top-left', lock: 'position', shape: { kind: 'rectangle' } })
+   })
+
+   it('keeps a path\'s points where they are when its frame changes under a right-aligned anchor', () => {
+      const nodes = [{ x: 0, y: 0 }, { x: 1, y: 0 }, { x: 1, y: 1 }]
+      const document = insertAnchoredShape(invoice(), 'totals', 'path', { ...card, shape: { kind: 'path', closed: true, nodes } }).document
+      const current = placedPathOf(placedIn(document, 'path'))
+      if (current === null) throw new Error('no path')
+      // The left point pulled out by a quarter of the width: the right edge, which the offsets count from, stays.
+      const edited = setPlacedPath(document, 'path', { ...current, nodes: [{ x: -0.25, y: 0 }, ...nodes.slice(1)] }).document
+      expect(placedIn(edited, 'path').width?.value).toBeCloseTo(100, 3)
+      expect(placedIn(edited, 'path').dx.value).toBeCloseTo(4, 3)
+      expect(placedIn(edited, 'path').dy.value).toBeCloseTo(-2, 3)
    })
 })
 

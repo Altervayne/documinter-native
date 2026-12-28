@@ -215,7 +215,7 @@ describe('a Shapes card', () => {
    const blank = () => blankTypstDocument({ masterName: 'Page', newId: sequentialIds('blank') })
    const at = { dx: { unit: 'mm' as const, value: 20 }, dy: { unit: 'mm' as const, value: 14 } }
 
-   it('makes a page item behind the text that holds nothing, a line with no height', () => {
+   it('makes a placed item behind the text that holds nothing, a line with no height', () => {
       const star = newCatalogNode('star', t, sequentialIds('star'))
       expect(star).toMatchObject({ kind: 'placed', layer: 'background', shape: { kind: 'star', points: 5, innerRatio: 0.45 }, body: [] })
       expect(star).toMatchObject({ width: { unit: 'mm', value: 30 }, height: { unit: 'mm', value: 28.5 } })
@@ -234,7 +234,7 @@ describe('a Shapes card', () => {
       expect(result.document.masters[0].first?.items?.[0].lock).toBeUndefined()
    })
 
-   it('lands as a position locked item of the template from a click there, and never in a list of the flow', () => {
+   it('lands as a position locked item of the template from a click there, and never at a place that names no anchor', () => {
       const document = blank()
       const rectangle = newCatalogNode('rectangle', t, sequentialIds('band'))
       const clicked = insertCatalogNode(document, rectangle, { kind: 'pageItem', masterId: 'blank-1', itemId: 'unused', ...at })
@@ -242,6 +242,21 @@ describe('a Shapes card', () => {
       for (const place of [{ kind: 'end' }, { kind: 'flowIndex', index: 0 }, { kind: 'after', nodeId: document.flow[0].id }] as const) {
          expect(insertCatalogNode(document, rectangle, place).document).toBe(document)
       }
+   })
+
+   it('lands right before the block it is anchored to, every kind, with no alignment and no lock, and reads back from a save', () => {
+      const document = flowDocument([leaf('intro', 'p'), leaf('body', 'p')])
+      for (const kind of ['rectangle', 'ellipse', 'line', 'polygon', 'star'] as const) {
+         const shape = newCatalogNode(kind, t, sequentialIds('shape'))
+         const result = insertCatalogNode(document, shape, { kind: 'anchored', anchorId: 'body', ...at })
+         expect(result.touched, kind).toEqual([shape.id])
+         expect(result.document.flow.map(node => node.id), kind).toEqual(['intro', shape.id, 'body'])
+         expect(result.document.flow[1], kind).toEqual({ ...shape, ...at })
+         const parsed = parseTypstDocument(JSON.parse(JSON.stringify(serializeTypstDocument(result.document))))
+         expect(parsed.status === 'ok' ? [parsed.notices, parsed.document.flow] : parsed, kind).toEqual([[], result.document.flow])
+      }
+      const star = newCatalogNode('star', t, sequentialIds('star'))
+      expect(insertCatalogNode(document, star, { kind: 'anchored', anchorId: 'gone', ...at }).document).toBe(document)
    })
 })
 
