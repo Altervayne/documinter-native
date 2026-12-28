@@ -1,7 +1,8 @@
-// Writes the Tauri updater manifest (latest.json) for a signed Windows NSIS release build. Run it after
-// a signed `tauri build`. It reads productName and version from src-tauri/tauri.conf.json and the GitHub
-// owner/repo from plugins.updater.endpoints[0], inlines the NSIS installer's .sig, takes the notes from
-// RELEASE_NOTES.md, and writes latest.json beside the installer.
+// Writes the Tauri updater manifest (latest.json) for a signed Windows NSIS release build. It runs after
+// release-build.ps1 has put the build in src-tauri/target/release/bundle/<version>/. It reads productName
+// and version from src-tauri/tauri.conf.json and the GitHub owner/repo from plugins.updater.endpoints[0],
+// inlines the NSIS installer's .sig, takes the notes from RELEASE_NOTES.md, and writes latest.json beside
+// the installer.
 //   node scripts/make-latest-json.mjs                 Use this checkout.
 //   node scripts/make-latest-json.mjs --root DIR      Read and write under DIR instead, laid out like the repo.
 // A missing .sig fails the run: the build ran without the signing variables or without
@@ -56,16 +57,16 @@ if (!productName) fail("tauri.conf.json has no productName.");
 if (!version) fail("tauri.conf.json has no version.");
 const releases = releasesBase(conf);
 
-const nsisDir = join(ROOT, "src-tauri", "target", "release", "bundle", "nsis");
+const bundleDir = join(ROOT, "src-tauri", "target", "release", "bundle", version);
 const installer = `${productName}_${version}_x64-setup.exe`;
-const sigPath = join(nsisDir, `${installer}.sig`);
+const sigPath = join(bundleDir, `${installer}.sig`);
 if (!existsSync(sigPath)) {
   fail(
-    `no signature at ${sigPath}. Build again with TAURI_SIGNING_PRIVATE_KEY and ` +
-      "TAURI_SIGNING_PRIVATE_KEY_PASSWORD set as environment variables, and bundle.createUpdaterArtifacts true.",
+    `no signature at ${sigPath}. Build with npm run release:build, which signs, and keep ` +
+      "bundle.createUpdaterArtifacts true.",
   );
 }
-if (!existsSync(join(nsisDir, installer))) fail(`no installer at ${join(nsisDir, installer)}.`);
+if (!existsSync(join(bundleDir, installer))) fail(`no installer at ${join(bundleDir, installer)}.`);
 
 // GitHub renames uploaded assets, turning spaces into dots, so the URL must name the asset as GitHub
 // stores it ("My App_1.0.0_x64-setup.exe" is served as "My.App_1.0.0_x64-setup.exe").
@@ -87,6 +88,6 @@ const manifest = {
   },
 };
 
-const outPath = join(nsisDir, "latest.json");
+const outPath = join(bundleDir, "latest.json");
 writeFileSync(outPath, `${JSON.stringify(manifest, null, 2)}\n`);
 console.log(`make-latest-json: wrote ${outPath} for ${productName} ${version}.`);

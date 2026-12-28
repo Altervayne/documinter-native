@@ -8,7 +8,13 @@ Run once with -Setup to record the private key's path and its password. Both are
 so only this Windows user on this machine can decrypt it.
 
 Every later run decrypts the password, sets the two signing variables for this process only, runs
-`npm run tauri build` and `npm run release:manifest`, then clears the variables.
+`npm run tauri build`, then clears the variables. The release lands in
+src-tauri\target\release\bundle\<version>\: both installers, the setup's signature, SHA256SUMS.txt and
+latest.json. A version whose folder already exists is refused, so a published release is never
+overwritten by mistake; -Force builds it again over that folder. If only latest.json failed (the
+release notes, say), run `npm run release:manifest`, not this again.
+
+`cargo clean` deletes these folders with everything else; `cargo clean --profile dev` keeps them.
 
 Expects the script in <repo>\scripts and the config in <repo>\src-tauri\tauri.conf.json.
 
@@ -17,8 +23,11 @@ powershell -NoProfile -ExecutionPolicy Bypass -File scripts\release-build.ps1 -S
 
 .EXAMPLE
 powershell -NoProfile -ExecutionPolicy Bypass -File scripts\release-build.ps1
+
+.EXAMPLE
+powershell -NoProfile -ExecutionPolicy Bypass -File scripts\release-build.ps1 -Force
 #>
-param([switch]$Setup)
+param([switch]$Setup, [switch]$Force)
 
 $ErrorActionPreference = 'Stop'
 
@@ -54,6 +63,22 @@ if (-not (Test-Path -LiteralPath $config.keyPath -PathType Leaf)) {
     throw "The key file is gone or moved: $($config.keyPath). Run with -Setup again."
 }
 
+$version = $conf.version
+if (-not $version) { throw 'tauri.conf.json has no version.' }
+$bundleRoot = Join-Path $repo 'src-tauri\target\release\bundle'
+$bundle = Join-Path $bundleRoot $version
+if ((Test-Path -LiteralPath $bundle) -and -not $Force) {
+    throw "$bundle already exists: bump the version, or pass -Force to build $version again over it."
+}
+
+# The one file Tauri just built that matches, or a stop: an older build's file is never taken for this one.
+function Get-BuiltFile([string]$Folder, [string]$Pattern, [datetime]$Since) {
+    $found = @(Get-ChildItem -LiteralPath (Join-Path $bundleRoot $Folder) -File -ErrorAction SilentlyContinue |
+        Where-Object { $_.Name -like $Pattern -and $_.LastWriteTime -ge $Since })
+    if ($found.Count -ne 1) { throw "Expected one new $Pattern in $bundleRoot\$Folder, found $($found.Count)." }
+    return $found[0]
+}
+
 # Set-Content ends the file with a newline, which ConvertTo-SecureString rejects.
 $secure = (Get-Content -LiteralPath $secretPath -Raw).Trim() | ConvertTo-SecureString
 $bstr = [Runtime.InteropServices.Marshal]::SecureStringToBSTR($secure)
@@ -63,11 +88,9 @@ try {
     $env:TAURI_SIGNING_PRIVATE_KEY = $config.keyPath
     $env:TAURI_SIGNING_PRIVATE_KEY_PASSWORD = [Runtime.InteropServices.Marshal]::PtrToStringBSTR($bstr)
 
+    $started = Get-Date
     npm run tauri build
     if ($LASTEXITCODE -ne 0) { throw "npm run tauri build failed (exit $LASTEXITCODE)." }
-
-    npm run release:manifest
-    if ($LASTEXITCODE -ne 0) { throw "npm run release:manifest failed (exit $LASTEXITCODE)." }
 }
 finally {
     Remove-Item Env:TAURI_SIGNING_PRIVATE_KEY -ErrorAction SilentlyContinue
@@ -76,13 +99,44 @@ finally {
     Pop-Location
 }
 
-$version = $conf.version
-$bundle = 'src-tauri/target/release/bundle'
-$setupExe = "$bundle/nsis/${product}_${version}_x64-setup.exe"
-$msi = "$bundle/msi/${product}_${version}_x64_en-US.msi"
-$manifest = "$bundle/nsis/latest.json"
+# All three are found before the version's folder is touched.
+$builtSetup = Get-BuiltFile 'nsis' "${product}_${version}_x64-setup.exe" $started
+$builtSignature = Get-BuiltFile 'nsis' "${product}_${version}_x64-setup.exe.sig" $started
+$builtMsi = Get-BuiltFile 'msi' "${product}_*_x64_en-US.msi" $started
+
+New-Item -ItemType Directory -Force -Path $bundle | Out-Null
+# Neither is true of the build about to land here.
+foreach ($name in 'latest.json', 'SHA256SUMS.txt') {
+    $stale = Join-Path $bundle $name
+    if (Test-Path -LiteralPath $stale) { Remove-Item -LiteralPath $stale -Force }
+}
+foreach ($file in $builtSetup, $builtSignature, $builtMsi) {
+    Move-Item -LiteralPath $file.FullName -Destination (Join-Path $bundle $file.Name) -Force
+}
+# The updater only takes the setup, so the MSI's own signature is not kept.
+Remove-Item -LiteralPath "$($builtMsi.FullName).sig" -Force -ErrorAction SilentlyContinue
+
+$sums = foreach ($file in $builtSetup, $builtMsi) {
+    '{0}  {1}' -f (Get-FileHash -LiteralPath (Join-Path $bundle $file.Name) -Algorithm SHA256).Hash.ToUpperInvariant(), $file.Name
+}
+[System.IO.File]::WriteAllText((Join-Path $bundle 'SHA256SUMS.txt'), (($sums -join "`n") + "`n"), [System.Text.Encoding]::ASCII)
+
+Push-Location $repo
+try {
+    npm run release:manifest
+    if ($LASTEXITCODE -ne 0) {
+        throw 'latest.json was not written, the installers are ready. Fix what it names, then run: npm run release:manifest'
+    }
+}
+finally { Pop-Location }
+
+$folder = "src-tauri/target/release/bundle/$version"
+$assets = ($builtSetup.Name, $builtMsi.Name, 'latest.json' | ForEach-Object { "`"$folder/$_`"" }) -join ' '
+# A version like 3.0.0-rc.1 is a pre-release: the updater, which reads the latest full release, offers it to nobody.
+$prerelease = if ($version -like '*-*') { ' --prerelease' } else { '' }
 
 Write-Host ''
-Write-Host "Built and signed $product $version."
+Write-Host "Built and signed $product $version, in $folder"
+$sums | ForEach-Object { Write-Host "  $_" }
 Write-Host 'Once RELEASE_NOTES.md is final and the release commit is pushed, publish with:'
-Write-Host "  gh release create v$version `"$setupExe`" `"$msi`" `"$manifest`" --title `"$product $version`" --notes-file RELEASE_NOTES.md"
+Write-Host "  gh release create v$version $assets --title `"$product $version`" --notes-file RELEASE_NOTES.md$prerelease"

@@ -130,10 +130,11 @@ Vite 8 yet), so a plain `npm install` is enough.
 **Build installers**
 
 ```bash
-npm run tauri build
+npm run release:build
 ```
 
-The NSIS (`.exe`) and WiX (`.msi`) installers are written to `src-tauri/target/release/bundle/`.
+The signed NSIS (`.exe`) and WiX (`.msi`) installers, their checksums, and the update manifest are
+written to `src-tauri/target/release/bundle/<version>/`. This needs the project's signing key.
 
 **Tests and checks**
 
