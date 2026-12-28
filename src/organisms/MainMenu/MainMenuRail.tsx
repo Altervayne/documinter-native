@@ -92,7 +92,7 @@ function RailItem({ section, current, label, icon, folded, onSelect, count = 0, 
                data-rail-count={section}
                className={clsx(
                   'ml-auto grid h-[18px] min-w-5 place-items-center rounded-full px-1.5 text-[11px] leading-none font-semibold',
-                  countTone === 'red' ? 'bg-red/16 text-red' : on ? 'bg-border text-muted' : 'bg-hover text-muted',
+                  countTone === 'red' ? 'bg-red/8 text-red' : on ? 'bg-border text-muted' : 'bg-hover text-muted',
                )}
             >
                <CountDigits value={count} fontSize={11} />

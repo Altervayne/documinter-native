@@ -10,9 +10,9 @@
 /* Each slot reads as one unit: its label sits next to its number, and the room a slot keeps for a longer number
    trails after the unit, where it parts the slot from the next one. Label, number and unit share one baseline. */
 .typst-footer-slot { position: relative; display: inline-flex; align-items: baseline; gap: 4px; min-width: 74px; }
-.typst-footer-label { font: 600 10.5px/18px var(--font-mono); color: var(--color-faint); }
+.typst-footer-label { font: 600 10.5px/18px var(--font-mono); color: var(--color-muted); }
 .typst-footer-value { font: 11px/18px var(--font-mono); color: var(--color-muted); font-variant-numeric: tabular-nums; }
-.typst-footer-value.is-auto { font-family: var(--font-sans); font-style: italic; color: var(--color-faint); }
+.typst-footer-value.is-auto { font-family: var(--font-sans); font-style: italic; color: var(--color-muted); }
 .typst-footer-unit { font-size: 10.5px; line-height: 18px; color: var(--color-muted); }
 
 /* ==== The compact length field ==== */

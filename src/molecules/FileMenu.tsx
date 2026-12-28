@@ -144,7 +144,7 @@ function MenuItem({ icon, label, onClick, disabled }: MenuItemProps) {
          onClick={onClick}
          disabled={disabled}
          className={`w-full flex items-center gap-2.5 ${BAND_DROPDOWN_ROW_CLASSES} text-left
-            transition-colors cursor-pointer hover:bg-border/50 text-text
+            transition-colors cursor-pointer hover:bg-hover text-text
             disabled:opacity-40 disabled:cursor-not-allowed disabled:hover:bg-transparent`}
       >
          <span className="text-muted">{icon}</span>

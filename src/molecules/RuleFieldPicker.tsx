@@ -159,7 +159,7 @@ export function RuleFieldPicker({ anchorRect, entriesFor, valueOf, onPick, onCan
             <div className="px-3 py-1.5 text-xs text-muted">{t.typstFieldPickerNoMatch.replace('{query}', () => query)}</div>
          )}
          {entries.some(entry => entry.builtIn === 'outline') && (
-            <div data-outline-path-note="" className="px-3 pb-0.5 pt-1.5 text-[11px] leading-snug text-faint">{t.typstRuleOutlinePathHelp}</div>
+            <div data-outline-path-note="" className="px-3 pb-0.5 pt-1.5 text-[11px] leading-snug text-muted">{t.typstRuleOutlinePathHelp}</div>
          )}
          {newEntry !== undefined && (
             <>

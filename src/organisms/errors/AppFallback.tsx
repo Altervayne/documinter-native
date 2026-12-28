@@ -131,7 +131,7 @@ function FallbackScreen({ entry, documents, kept }: AppFallbackProps) {
                      type="button"
                      onClick={() => setDetailsOpen(wasOpen => !wasOpen)}
                      aria-expanded={detailsOpen}
-                     className="inline-flex items-center gap-1 rounded px-1.5 py-0.5 text-xs leading-4 text-muted hover:text-text hover:bg-border/50 transition-colors cursor-pointer"
+                     className="inline-flex items-center gap-1 rounded px-1.5 py-0.5 text-xs leading-4 text-muted hover:text-text hover:bg-hover transition-colors cursor-pointer"
                   >
                      <span>{t.errorDetails}</span>
                      <ChevronDown size={12} className={clsx('transition-transform duration-150', detailsOpen && 'rotate-180')} />

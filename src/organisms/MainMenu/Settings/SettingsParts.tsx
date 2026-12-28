@@ -34,7 +34,7 @@ export function SettingsGroup({ title, titleHint, keepTitle = false, filter, chi
          {title !== undefined && (filter.ids === null || keepTitle) && (
             <div className="px-4 pt-3 text-[11px] leading-none font-semibold uppercase tracking-[.06em] text-muted">
                {title}
-               {titleHint !== undefined && <small className="ml-2 text-[11.5px] font-normal normal-case tracking-normal text-faint">{titleHint}</small>}
+               {titleHint !== undefined && <small className="ml-2 text-[11.5px] font-normal normal-case tracking-normal text-muted">{titleHint}</small>}
             </div>
          )}
          <div className="divide-y divide-border">{children}</div>

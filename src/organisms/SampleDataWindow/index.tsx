@@ -361,7 +361,7 @@ function problemCountText(problems: number, warnings: number, t: T): string {
 /** The keys of an outline's number cell, listed under the problems. */
 function OutlineKeys() {
    const { t } = useLang()
-   const key = (text: string) => <kbd className="rounded border border-border bg-control px-[5px] font-mono text-[10.5px] leading-[15px] text-text">{text}</kbd>
+   const key = (text: string) => <kbd className="rounded border border-border bg-raised px-[5px] font-mono text-[10.5px] leading-[15px] text-text">{text}</kbd>
    return (
       <div className="flex flex-wrap items-center gap-1.5 text-[11px] leading-4 text-muted">
          {t.typstTreeKeysHint} {key(shortcutText('sampleIndent', t))}{t.typstTreeKeyIndent} {key(shortcutText('sampleOutdent', t))}{t.typstTreeKeyOutdent} {key(shortcutText('sampleMoveUp', t))}{key(shortcutText('sampleMoveDown', t))}{t.typstTreeKeyMove}

@@ -89,7 +89,7 @@ export function NestedItemsField({ table, range }: { table: BlockNode; range: Ta
    return (
       <TypstInspectorField label={t.typstTreeNestField} help={help}>
          <div>
-            <Button size="sm" data-nest-button="" disabled={!hasNestable} className="disabled:cursor-not-allowed disabled:opacity-50 disabled:hover:bg-control" onClick={event => {
+            <Button size="sm" data-nest-button="" disabled={!hasNestable} className="disabled:cursor-not-allowed disabled:opacity-50 disabled:hover:bg-raised" onClick={event => {
                const box = event.currentTarget.getBoundingClientRect()
                setMenuAt({ x: box.left, y: box.bottom + 4 })
             }}>

@@ -21,7 +21,7 @@ export function Button({ variant = 'default', size = 'md', className, children, 
             size === 'icon' && 'p-1.5',
             // The hover is an opaque fill, not a tint over what is behind it, so a button on a document page stays
             // readable.
-            variant === 'default' && 'bg-control border-border text-text hover:bg-hover',
+            variant === 'default' && 'bg-raised border-border text-text hover:bg-hover',
             variant === 'primary' && 'bg-accent-fill border-accent-fill text-on-accent font-semibold hover:brightness-110',
             variant === 'ghost'   && 'bg-transparent border-transparent text-muted hover:text-text hover:bg-hover',
             variant === 'danger'  && 'bg-transparent border-transparent text-red hover:bg-red/10 hover:border-red/20',

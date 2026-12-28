@@ -53,7 +53,7 @@ const ICON_SIZE = 13
 // About eight rows, then the list scrolls.
 const LIST_MAX_HEIGHT_PX = 296
 
-const KEY_CLASS = 'inline-flex h-4 min-w-4 shrink-0 items-center justify-center rounded border border-border bg-control px-1 font-mono text-[10px] leading-none text-muted'
+const KEY_CLASS = 'inline-flex h-4 min-w-4 shrink-0 items-center justify-center rounded border border-border bg-raised px-1 font-mono text-[10px] leading-none text-muted'
 
 const CHIP_CLASS = 'inline-flex h-4 shrink-0 items-center rounded-full border border-border px-1.5 text-[10px] leading-[14px] font-medium whitespace-nowrap text-muted'
 

@@ -88,7 +88,7 @@ export function PreviewPane({ choice, hits, press, followed, mode, onMode }: Pre
                         onClick={() => setOnly(only === kind ? null : kind)}
                         className={clsx(
                            'inline-flex cursor-pointer items-center gap-[7px] rounded-[7px] border py-[3px] pr-2.5 pl-[5px] text-xs leading-[18px] font-medium whitespace-nowrap text-text',
-                           only === kind ? 'border-text bg-raised shadow-[inset_0_0_0_1px_var(--color-text)]' : 'border-border bg-control hover:border-faint hover:bg-hover',
+                           only === kind ? 'border-text bg-raised shadow-[inset_0_0_0_1px_var(--color-text)]' : 'border-border bg-raised hover:border-faint hover:bg-hover',
                         )}
                      >
                         <KindSign kind={kind} />

@@ -85,8 +85,8 @@ export function BinderStripControls({
             type="button"
             onClick={onFiltersToggle}
             aria-expanded={filtersOpen}
-            className={`shrink-0 flex h-7 items-center gap-1.5 rounded-md px-2 text-[12.5px] transition-colors cursor-pointer ${
-               filtersOpen || activeCount > 0 ? 'bg-hover text-text' : 'text-muted hover:text-text hover:bg-hover'
+            className={`shrink-0 flex h-7 items-center gap-1.5 rounded-md border px-2 text-[12.5px] transition-colors cursor-pointer ${
+               filtersOpen || activeCount > 0 ? 'border-accent-fill/50 bg-accent-fill/14 text-accent-text' : 'border-transparent text-muted hover:text-text hover:bg-hover'
             }`}
          >
             <SlidersHorizontal size={13} />
@@ -118,7 +118,7 @@ export function BinderStripControls({
 
 function FilterChip({ label, onRemove }: { label: string; onRemove: () => void }) {
    return (
-      <span className="inline-flex items-center gap-1 pl-2.5 pr-1 py-0.5 rounded-full border border-border bg-control text-text text-xs">
+      <span className="inline-flex items-center gap-1 pl-2.5 pr-1 py-0.5 rounded-full border border-border bg-raised text-text text-xs">
          {label}
          <button
             type="button"
@@ -229,13 +229,13 @@ export function BinderFilters({
 
    const scopeButtonClass = (value: SearchScope) =>
       `px-2.5 py-1.5 text-xs transition-colors cursor-pointer ${
-         scope === value ? 'bg-raised text-text shadow-[inset_0_0_0_1px_var(--color-accent-fill)]' : 'text-muted hover:text-text hover:bg-hover'
+         scope === value ? 'bg-raised text-text shadow-[inset_0_0_0_1px_var(--color-accent-fill)]' : 'bg-raised text-muted hover:text-text hover:bg-hover'
       }`
 
    return (
-      <div data-binder-filters="" className="flex shrink-0 flex-col gap-2.5 border-b border-border bg-panel px-6 py-3">
+      <div data-binder-filters="" className="flex shrink-0 flex-col gap-2.5 border-b border-border bg-panel-head px-6 py-3">
          {open && (
-            <div className="flex flex-col gap-3 rounded-md border border-border bg-control p-3">
+            <div className="flex flex-col gap-3 rounded-md border border-border bg-panel p-3">
                <div className="flex items-center gap-2 flex-wrap">
                   <span className="w-16 shrink-0 text-xs text-muted">{t.binderSearchScope}</span>
                   <div className="flex rounded-md border border-border overflow-hidden w-fit">

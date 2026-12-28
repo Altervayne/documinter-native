@@ -5,7 +5,7 @@
 
 /* ==== Cards ==== */
 
-.style-card { position: relative; flex: none; overflow: hidden; border: 1px solid var(--color-border); border-radius: 8px; background: var(--color-panel); }
+.style-card { position: relative; flex: none; overflow: hidden; border: 1px solid var(--color-border); border-radius: 8px; background: var(--color-raised); }
 .style-card[data-open] { border-color: var(--color-accent-fill); }
 .style-row {
   display: flex; align-items: center; gap: 6px; width: 100%; padding: 4px 6px 4px 4px;
@@ -85,7 +85,7 @@
 
 .style-accent-chip {
   display: inline-flex; flex: none; align-items: center; gap: 5px; height: 24px; padding: 0 8px; cursor: pointer;
-  border: 1px solid var(--color-border); border-radius: 6px; background: var(--color-control);
+  border: 1px solid var(--color-border); border-radius: 6px; background: var(--color-raised);
   color: var(--color-muted); font: 500 11.5px/1 var(--font-sans);
 }
 .style-accent-chip:hover { background: var(--color-hover); color: var(--color-text); }

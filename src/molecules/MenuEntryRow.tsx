@@ -38,10 +38,10 @@ const SIZE_CLASSES = {
 function toneClasses(disabled: boolean, danger: boolean, size: 'compact' | 'dropdown', lit: boolean): string {
    if (disabled) return size === 'compact' ? 'text-faint cursor-default' : 'text-faint cursor-not-allowed'
    if (size === 'dropdown') {
-      if (danger) return 'cursor-pointer text-red/80 hover:text-red hover:bg-red/10'
-      return lit ? 'cursor-pointer text-text bg-border/50' : 'cursor-pointer text-text hover:bg-border/50'
+      if (danger) return 'cursor-pointer text-red hover:text-red hover:bg-red/10'
+      return lit ? 'cursor-pointer text-text bg-hover' : 'cursor-pointer text-text hover:bg-hover'
    }
-   if (danger) return lit ? 'cursor-pointer text-red bg-red/10' : 'cursor-pointer text-red/80 hover:text-red hover:bg-red/10'
+   if (danger) return lit ? 'cursor-pointer text-red bg-red/10' : 'cursor-pointer text-red hover:text-red hover:bg-red/10'
    return lit ? 'cursor-pointer text-text bg-hover' : 'cursor-pointer text-text/75 hover:text-text hover:bg-hover'
 }
 

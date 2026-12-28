@@ -149,7 +149,7 @@ function ImagePicker({ anchorRect, title, path, tools, onPick, onTypePath, onImp
                      data-image-tile={image.path}
                      aria-pressed={image.path === path}
                      onClick={() => onPick(image.path)}
-                     className={`flex cursor-pointer flex-col gap-[3px] rounded-[7px] bg-panel p-1 text-left hover:bg-hover ${
+                     className={`flex cursor-pointer flex-col gap-[3px] rounded-[7px] bg-raised p-1 text-left hover:bg-hover ${
                         image.path === path ? 'shadow-[0_0_0_2px_var(--color-accent-fill)]' : 'shadow-[0_0_0_1px_var(--color-border)]'
                      }`}
                   >

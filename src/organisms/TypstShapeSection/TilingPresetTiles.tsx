@@ -87,7 +87,7 @@ export function TilingPresetTiles({ value, color, labels, ariaLabel, onChange }:
                      'flex min-w-0 cursor-pointer flex-col items-center gap-[3px] rounded-md border px-0.5 pb-[3px] pt-1 text-[10px] font-medium leading-tight transition-colors',
                      isSelected
                         ? 'border-accent-fill bg-selected text-accent-text'
-                        : 'border-border bg-control text-muted hover:border-faint hover:bg-hover hover:text-text',
+                        : 'border-border bg-raised text-muted hover:border-faint hover:bg-hover hover:text-text',
                   )}
                   onClick={() => onChange(preset)}
                   onKeyDown={event => handleKeyDown(event, index)}

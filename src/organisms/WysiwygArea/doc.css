@@ -1011,7 +1011,7 @@
 .graph-grid-btn    {
   display: inline-flex; align-items: center; gap: 0.3rem;
   padding: 0.3rem 0.7rem; border-radius: 6px;
-  background: var(--graph-input); border: 1px dashed var(--color-border); color: var(--graph-muted-strong);
+  background: var(--color-raised); border: 1px dashed var(--color-border); color: var(--graph-muted-strong);
   font-family: inherit; font-size: 0.74rem; font-weight: 600; line-height: 1; cursor: pointer; white-space: nowrap;
   transition: border-color 0.12s, background 0.12s, color 0.12s;
 }
@@ -1274,7 +1274,7 @@
 .presentation-btn {
   display: inline-flex; align-items: center; gap: 0.35rem;
   padding: 0.35rem 0.7rem; border-radius: 6px;
-  background: var(--color-control); border: 1px solid var(--color-border); color: var(--color-text);
+  background: var(--color-raised); border: 1px solid var(--color-border); color: var(--color-text);
   font-family: inherit; font-size: 0.76rem; font-weight: 600; line-height: 1; cursor: pointer;
   transition: border-color 0.12s, background 0.12s, color 0.12s;
 }
@@ -1434,7 +1434,7 @@
 .image-markup-btn {
   display: inline-flex; align-items: center; gap: 0.35rem;
   padding: 0.35rem 0.7rem; border-radius: 6px;
-  background: var(--color-control); border: 1px solid var(--color-border); color: var(--color-text);
+  background: var(--color-raised); border: 1px solid var(--color-border); color: var(--color-text);
   font-family: inherit; font-size: 0.76rem; font-weight: 600; line-height: 1; cursor: pointer;
   transition: border-color 0.12s, background 0.12s, color 0.12s;
 }
@@ -1454,7 +1454,7 @@
 .image-markup-tool {
   display: inline-flex; align-items: center; justify-content: center;
   width: 2.1rem; height: 2.1rem; padding: 0; border-radius: 6px;
-  background: var(--color-control); border: 1px solid var(--color-border); color: var(--color-text);
+  background: var(--color-raised); border: 1px solid var(--color-border); color: var(--color-text);
   cursor: pointer; transition: border-color 0.12s, background 0.12s, color 0.12s;
 }
 .image-markup-tool:hover {
@@ -1505,7 +1505,7 @@
 .segmented-icon-toggle-option {
   display: inline-flex; align-items: center; gap: 0.35rem;
   padding: 0.3rem 0.55rem; border-radius: 6px;
-  background: var(--color-control); border: 1px solid var(--color-border); color: var(--color-muted);
+  background: var(--color-raised); border: 1px solid var(--color-border); color: var(--color-muted);
   font-family: inherit; font-size: 0.74rem; font-weight: 500; line-height: 1; cursor: pointer;
   transition: border-color 0.12s, background 0.12s, color 0.12s;
 }
@@ -1526,7 +1526,7 @@
 }
 .segmented-icon-toggle-option.is-disabled:hover {
   border-color: var(--color-border);
-  background: var(--color-control);
+  background: var(--color-raised);
   color: var(--color-muted);
 }
 .segmented-icon-toggle-icon { display: inline-flex; }
@@ -1544,10 +1544,10 @@
 .line-color-custom { position: relative; display: inline-flex; }
 .line-color-dot {
   position: absolute; right: -3px; bottom: -3px; width: 7px; height: 7px; border-radius: 999px;
-  box-shadow: 0 0 0 1.5px var(--color-control), inset 0 0 0 1px color-mix(in srgb, var(--color-text) 30%, transparent);
+  box-shadow: 0 0 0 1.5px var(--color-raised), inset 0 0 0 1px color-mix(in srgb, var(--color-text) 30%, transparent);
 }
 .segmented-icon-toggle-option.is-selected .line-color-dot {
-  box-shadow: 0 0 0 1.5px color-mix(in srgb, var(--color-accent-fill) 16%, var(--color-control)), inset 0 0 0 1px color-mix(in srgb, var(--color-text) 30%, transparent);
+  box-shadow: 0 0 0 1.5px color-mix(in srgb, var(--color-accent-fill) 16%, var(--color-raised)), inset 0 0 0 1px color-mix(in srgb, var(--color-text) 30%, transparent);
 }
 
 /* Property-panel text-content field for the selected text / callout label. */
@@ -1587,7 +1587,7 @@
 .diagram-shape-btn {
   display: inline-flex; align-items: center; gap: 0.35rem;
   padding: 0.3rem 0.55rem; border-radius: 6px;
-  background: var(--color-control); border: 1px solid var(--color-border); color: var(--color-muted);
+  background: var(--color-raised); border: 1px solid var(--color-border); color: var(--color-muted);
   font-family: inherit; font-size: 0.74rem; font-weight: 500; line-height: 1; cursor: pointer;
   transition: border-color 0.12s, background 0.12s, color 0.12s;
 }
@@ -1643,7 +1643,7 @@
   position: absolute; right: 0.5rem; bottom: 0.5rem; z-index: 4;
   display: inline-flex; align-items: center; gap: 0.15rem;
   padding: 0.15rem; border-radius: 8px;
-  background: color-mix(in srgb, var(--color-control) 92%, transparent);
+  background: color-mix(in srgb, var(--color-raised) 92%, transparent);
   border: 1px solid var(--color-border);
   box-shadow: 0 1px 4px rgba(0, 0, 0, 0.12);
   backdrop-filter: blur(4px);
@@ -1666,7 +1666,7 @@
   position: absolute; left: 0.5rem; top: 0.5rem; z-index: 4;
   display: inline-flex; align-items: center; gap: 0.1rem;
   padding: 0.15rem; border-radius: 8px;
-  background: color-mix(in srgb, var(--color-control) 92%, transparent);
+  background: color-mix(in srgb, var(--color-raised) 92%, transparent);
   border: 1px solid var(--color-border);
   box-shadow: 0 1px 4px rgba(0, 0, 0, 0.12);
   backdrop-filter: blur(4px);
@@ -1711,7 +1711,7 @@
 .diagram-btn {
   display: inline-flex; align-items: center; gap: 0.35rem;
   padding: 0.35rem 0.7rem; border-radius: 6px;
-  background: var(--color-control); border: 1px solid var(--color-border); color: var(--color-text);
+  background: var(--color-raised); border: 1px solid var(--color-border); color: var(--color-text);
   font-family: inherit; font-size: 0.76rem; font-weight: 600; line-height: 1; cursor: pointer;
   transition: border-color 0.12s, background 0.12s, color 0.12s;
 }
@@ -1838,7 +1838,7 @@
   display: flex; align-items: center; gap: 0.45rem;
   width: 100%; padding: 0.4rem 0.55rem; box-sizing: border-box;
   border: 1px solid var(--color-border); border-radius: 7px;
-  background: var(--color-control); color: var(--color-text);
+  background: var(--color-raised); color: var(--color-text);
   font-family: var(--font-sans); font-size: 0.76rem; text-align: left; cursor: pointer;
   transition: border-color 0.12s, background 0.12s, color 0.12s;
 }
@@ -1875,8 +1875,8 @@
 .math-symbol-palette-btn {
   display: flex; align-items: center; justify-content: center;
   min-width: 0; height: 2.2rem; padding: 0.15rem; box-sizing: border-box;
-  border: 1px solid transparent; border-radius: 7px;
-  background: var(--color-control); color: var(--color-text);
+  border: 1px solid var(--color-border); border-radius: 7px;
+  background: var(--color-raised); color: var(--color-text);
   cursor: pointer; overflow: hidden; transition: border-color 0.12s, background 0.12s;
 }
 .math-symbol-palette-btn:hover {
@@ -1898,11 +1898,11 @@
   display: inline-flex; align-items: center; justify-content: center;
   min-width: 2.4rem; height: 1.9rem; padding: 0 0.5rem; box-sizing: border-box;
   border: 1px solid var(--color-border); border-radius: 7px;
-  background: var(--color-control); color: var(--color-text);
+  background: var(--color-raised); color: var(--color-text);
   font-family: var(--font-mono); font-size: 0.82rem; line-height: 1; cursor: pointer;
   transition: border-color 0.12s, background 0.12s, color 0.12s;
 }
-.math-builder-bracket-btn:hover { border-color: var(--color-faint); }
+.math-builder-bracket-btn:hover { border-color: var(--color-faint); background: var(--color-hover); }
 .math-builder-bracket-btn.is-active {
   border-color: color-mix(in srgb, var(--color-accent-fill) 65%, transparent);
   color: var(--color-accent-text);
@@ -1931,10 +1931,10 @@
 .math-builder-stepper-btn {
   display: inline-flex; align-items: center; justify-content: center;
   width: 1.7rem; height: 1.7rem; padding: 0; border-radius: 6px;
-  border: 1px solid var(--color-border); background: var(--color-control); color: var(--color-text);
+  border: 1px solid var(--color-border); background: var(--color-raised); color: var(--color-text);
   cursor: pointer; transition: border-color 0.12s, background 0.12s;
 }
-.math-builder-stepper-btn:hover:not(:disabled) { border-color: var(--color-faint); }
+.math-builder-stepper-btn:hover:not(:disabled) { border-color: var(--color-faint); background: var(--color-hover); }
 .math-builder-stepper-btn:disabled { opacity: 0.4; cursor: default; }
 .math-builder-stepper-value {
   min-width: 1.6rem; text-align: center;

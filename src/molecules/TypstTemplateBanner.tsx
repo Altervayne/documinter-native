@@ -11,7 +11,7 @@ import { Button } from '../atoms/Button'
 import type { TypstPenMode } from '../contexts/TypstEditingContext'
 import type { T } from '../lib/i18n'
 
-const KEY_CLASS = 'rounded border bg-control px-1 font-mono text-[11px] leading-4'
+const KEY_CLASS = 'rounded border bg-raised px-1 font-mono text-[11px] leading-4'
 
 /** What Escape does first while the pen is out: the levels it leaves, one per press, before the template. */
 function escapeStack(pen: TypstPenMode, t: T): string | null {

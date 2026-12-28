@@ -54,7 +54,7 @@ function ShortcutRow({ definition, filter }: { definition: ShortcutDefinition; f
                   {index > 0 && <span className="text-[11px] text-faint">{t.shortcutOr}</span>}
                   <span className="inline-flex items-center gap-[3px]">
                      {keyCapsOf(chord, t).map(cap => (
-                        <kbd key={cap} className="inline-flex h-5 min-w-5 items-center justify-center rounded border border-b-2 border-border bg-control px-1.5 font-mono text-[11px] leading-none text-text">{cap}</kbd>
+                        <kbd key={cap} className="inline-flex h-5 min-w-5 items-center justify-center rounded border border-b-2 border-border bg-raised px-1.5 font-mono text-[11px] leading-none text-text">{cap}</kbd>
                      ))}
                   </span>
                </Fragment>

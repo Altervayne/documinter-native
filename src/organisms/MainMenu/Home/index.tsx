@@ -134,7 +134,7 @@ export function Home({ binderName, refreshToken, openTabs, onNewDocument, onOpen
 
 function ShortcutKey({ keys }: { keys: string }) {
    return (
-      <kbd className="inline-flex h-[18px] items-center rounded border border-border bg-control px-[5px] font-mono text-[11px] leading-none text-muted">
+      <kbd className="inline-flex h-[18px] items-center rounded border border-border bg-raised px-[5px] font-mono text-[11px] leading-none text-muted">
          {keys}
       </kbd>
    )

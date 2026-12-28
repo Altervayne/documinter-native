@@ -34,8 +34,8 @@ const SHAPE_CLASSES: Record<CopyButtonLook, string> = {
 
 const COLOR_CLASSES: Record<CopyButtonLook, string> = {
    toast: 'border-border text-muted hover:text-text',
-   sm:    'bg-control border-border text-text hover:bg-hover',
-   md:    'bg-control border-border text-text hover:bg-hover',
+   sm:    'bg-raised border-border text-text hover:bg-hover',
+   md:    'bg-raised border-border text-text hover:bg-hover',
    band:  'border-band-border text-band-text hover:bg-band-hover',
 }
 

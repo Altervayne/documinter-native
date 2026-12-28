@@ -1114,7 +1114,7 @@ export function WysiwygArea({
          <div
             key={page.id}
             data-page-id={page.id}
-            className={`doc-page relative shadow-lg rounded-sm border-t-4 ${docTheme === 'dark' ? 'doc-dark' : ''}`}
+            className={`doc-page relative shadow-lg rounded-sm border-t-4 ${docTheme === 'dark' ? 'doc-dark ring-1 ring-border' : ''}`}
             style={{
                width:          `${sheetWidth}px`,
                minHeight:      `${sheetHeight}px`,
@@ -1260,7 +1260,7 @@ export function WysiwygArea({
                   // Infinite mode: one centered sheet at the chosen width. The watermark rides behind
                   // .doc-render (z-index in doc.css); an absent watermark changes nothing.
                   <div
-                     className={`relative mx-auto min-h-[92%] my-8 shadow-lg rounded-sm border-t-4 ${docTheme === 'dark' ? 'doc-dark' : ''}`}
+                     className={`relative mx-auto min-h-[92%] my-8 shadow-lg rounded-sm border-t-4 ${docTheme === 'dark' ? 'doc-dark ring-1 ring-border' : ''}`}
                      style={{
                         background: 'var(--doc-canvas-bg)',
                         borderTopColor: docAccent,

@@ -332,17 +332,17 @@ export function SampleOutline({ entry, childKey, numbering, sample, locale, prob
             <table ref={tableRef} className="w-full border-collapse text-xs">
                <thead>
                   <tr>
-                     <th className="sticky top-0 z-[1] border-b border-border bg-window" style={{ width: numberWidth + NUMBER_COLUMN_PADDING_PX }} />
+                     <th className="sticky top-0 z-[1] border-b border-border bg-panel-head" style={{ width: numberWidth + NUMBER_COLUMN_PADDING_PX }} />
                      {[...entry.columns, ...drills].map(column => (
                         <th
                            key={column.key}
-                           className={`sticky top-0 z-[1] whitespace-nowrap border-b border-border bg-window px-1.5 py-1 font-mono text-[11px] font-medium leading-[14px] text-muted ${column.type === 'number' ? 'text-right' : 'text-left'}`}
+                           className={`sticky top-0 z-[1] whitespace-nowrap border-b border-border bg-panel-head px-1.5 py-1 font-mono text-[11px] font-medium leading-[14px] text-muted ${column.type === 'number' ? 'text-right' : 'text-left'}`}
                         >
                            <DataTypeIcon type={column.type} size={11} className="mr-[3px] inline align-[-2px]" />
                            {column.key}
                         </th>
                      ))}
-                     <th className="sticky top-0 z-[1] w-[96px] border-b border-border bg-window" />
+                     <th className="sticky top-0 z-[1] w-[96px] border-b border-border bg-panel-head" />
                   </tr>
                </thead>
                <tbody>

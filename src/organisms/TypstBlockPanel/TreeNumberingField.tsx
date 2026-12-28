@@ -66,7 +66,7 @@ function DeeperCard({ rules, onChange }: { rules: NumberingRules; onChange: (dee
    const { t } = useLang()
    const first = rules.levels.length + 1
    return (
-      <div data-deeper="" className="flex flex-col gap-1.5 rounded-lg border border-border bg-panel px-2 py-[7px]">
+      <div data-deeper="" className="flex flex-col gap-1.5 rounded-lg border border-border bg-raised px-2 py-[7px]">
          <div className="flex min-h-5 items-center gap-2">
             <span className="min-w-0 flex-1 text-[11.5px] leading-tight font-semibold text-text">{t.typstTreeNumDeeper.replace('{level}', String(first))}</span>
             <NumberingResultChip text={firstOutline(rules, rules.levels.length)} title={t.typstTreeNumResultDeeperTitle.replace('{level}', String(first))} />

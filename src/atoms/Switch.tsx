@@ -33,8 +33,8 @@ export function Switch({ checked, onChange, ariaLabel, disabled = false }: Switc
          <span
             aria-hidden="true"
             className={clsx(
-               'absolute top-0.5 size-3.5 rounded-full bg-white transition-[left] duration-120',
-               checked ? 'left-3.5' : 'left-0.5',
+               'absolute top-0.5 size-3.5 rounded-full transition-[left] duration-120',
+               checked ? 'left-3.5 bg-on-accent' : 'left-0.5 bg-white',
             )}
          />
       </button>

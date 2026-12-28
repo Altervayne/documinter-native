@@ -50,7 +50,7 @@ export function PathFields({ node, shape }: { node: PlacedNode; shape: PathShape
                   size="sm"
                   disabled={!canEditPoints}
                   onClick={() => editing.setPen('editing')}
-                  className="disabled:cursor-default disabled:opacity-50 disabled:hover:bg-control"
+                  className="disabled:cursor-default disabled:opacity-50 disabled:hover:bg-raised"
                >
                   <PenTool size={13} />{t.typstShapeEditPoints}
                </Button>

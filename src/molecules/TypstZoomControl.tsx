@@ -74,7 +74,7 @@ export function TypstZoomControl({ zoom, shownPercent, onCommand }: TypstZoomCon
    const stepClasses = 'flex h-[22px] w-6 cursor-pointer items-center justify-center rounded-[5px] text-muted transition-colors hover:bg-hover hover:text-text'
 
    return (
-      <div ref={controlRef} data-zoom-control="" className="inline-flex h-7 shrink-0 items-center gap-px rounded-[7px] border border-border bg-control px-0.5">
+      <div ref={controlRef} data-zoom-control="" className="inline-flex h-7 shrink-0 items-center gap-px rounded-[7px] border border-border bg-raised px-0.5">
          <button
             type="button"
             title={`${t.typstZoomOut} (${shortcutText('zoomOut', t)})`}

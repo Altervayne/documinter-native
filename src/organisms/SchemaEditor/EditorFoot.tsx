@@ -13,7 +13,7 @@ export function EditorFoot({ hints, children }: EditorFootProps) {
       <div className="flex shrink-0 flex-wrap items-center gap-x-[18px] border-t border-border bg-footer px-5 py-1.5 font-sans text-xs leading-5 text-muted">
          {hints.map(([key, text]) => (
             <span key={key} className="inline-flex items-center gap-2">
-               <kbd className="rounded border border-border bg-control px-1.5 font-mono text-[10.5px] text-text">{key}</kbd>
+               <kbd className="rounded border border-border bg-raised px-1.5 font-mono text-[10.5px] text-text">{key}</kbd>
                {text}
             </span>
          ))}

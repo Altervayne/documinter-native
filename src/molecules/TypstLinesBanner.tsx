@@ -121,7 +121,7 @@ export function TypstLinesBanner({ mode, paintOf }: TypstLinesBannerProps) {
             <span className="min-w-0">
                <b className="font-semibold text-text">{t.typstLinesBannerTitle}</b>
                {' '}{before}{mode.tableName}{after}{' '}
-               <kbd className="rounded border border-border bg-control px-1 font-mono text-[11px] leading-4">{t.typstTemplateBannerKey}</kbd>
+               <kbd className="rounded border border-border bg-raised px-1 font-mono text-[11px] leading-4">{t.typstTemplateBannerKey}</kbd>
                {' '}{t.typstTemplateBannerLeave}
             </span>
             <span className="flex-1" />

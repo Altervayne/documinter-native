@@ -45,7 +45,7 @@ export function TypstDiagnosticsStrip({ tone, title, lines, onGoToError, onRepla
    const shownLines = isCollapsible && !isExpanded ? lines.slice(0, COLLAPSED_LINE_COUNT) : lines
 
    const toneClasses = tone === 'error'
-      ? { box: 'border-red/40 bg-red/10', title: 'text-red', line: 'text-red/90', toggle: 'text-red/80 hover:text-red' }
+      ? { box: 'border-red/40 bg-red/10', title: 'text-red', line: 'text-red', toggle: 'text-red' }
       : { box: 'border-yellow/40 bg-yellow/10', title: 'text-yellow', line: 'text-yellow/90', toggle: 'text-yellow/80 hover:text-yellow' }
 
    return (

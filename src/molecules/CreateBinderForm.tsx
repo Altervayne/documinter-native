@@ -71,7 +71,7 @@ export function CreateBinderForm({ busy, onCreate, pickFolder, autoFocus }: Crea
                   title={location ?? undefined}
                   className="min-w-0 flex-1 truncate rounded border border-border bg-control px-2.5 py-1.5 text-[12px]"
                >
-                  {location === null ? <span className="text-faint">{t.welcomeLocationNone}</span> : <span className="text-text">{location}</span>}
+                  {location === null ? <span className="text-muted">{t.welcomeLocationNone}</span> : <span className="text-text">{location}</span>}
                </div>
                <Button size="sm" onClick={() => void choose()} disabled={busy}>
                   <FolderOpen size={13} />

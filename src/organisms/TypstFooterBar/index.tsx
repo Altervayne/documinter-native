@@ -49,7 +49,7 @@ function penHint(pen: TypstPenMode, t: T): string | null {
 function HintText({ text }: { text: string }) {
    // Split on a capture: the keys land at the odd indices.
    return text.split(/\[([^\]]+)\]/).map((part, index) => (index % 2 === 1
-      ? <kbd key={index} className="mx-px rounded border border-border bg-control px-1 font-mono text-[10px] leading-[14px] text-text">{part}</kbd>
+      ? <kbd key={index} className="mx-px rounded border border-border bg-raised px-1 font-mono text-[10px] leading-[14px] text-text">{part}</kbd>
       : part))
 }
 

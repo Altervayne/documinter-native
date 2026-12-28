@@ -24,6 +24,7 @@
    overflow: hidden;
    color: var(--paper-ink);
 }
+html[data-theme="light"] .catalog-thumb:not(.is-dark) { background: #ffffff; }
 .catalog-thumb.is-full-bleed { padding: 0; }
 .catalog-thumb.is-dark { justify-content: flex-start; background: #0f1319; border-bottom-color: #222831; }
 .catalog-thumb.is-flush-vertical { padding-top: 0; padding-bottom: 0; }

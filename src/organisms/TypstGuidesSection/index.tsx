@@ -41,7 +41,7 @@ import './typstGuidesSection.css'
 
 const GUIDES_SECTION_ID = 'guides'
 
-const DISABLED_BUTTON = 'disabled:cursor-default disabled:text-faint disabled:hover:bg-control'
+const DISABLED_BUTTON = 'disabled:cursor-default disabled:text-faint disabled:hover:bg-raised'
 
 /** The id of a guide's position field, so a focus request can reach it. */
 function guideFieldId(masterId: string, guideId: string): string {

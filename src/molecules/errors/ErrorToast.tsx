@@ -121,7 +121,7 @@ export function ErrorToast({ toast, onDismiss, onHold, onPin }: ErrorToastProps)
                type="button"
                onClick={handleDetails}
                aria-expanded={expanded}
-               className="-ml-1.5 inline-flex items-center gap-1 rounded px-1.5 py-0.5 text-xs leading-4 text-muted hover:text-text hover:bg-border/50 transition-colors cursor-pointer whitespace-nowrap"
+               className="-ml-1.5 inline-flex items-center gap-1 rounded px-1.5 py-0.5 text-xs leading-4 text-muted hover:text-text hover:bg-hover transition-colors cursor-pointer whitespace-nowrap"
             >
                <span>{t.errorDetails}</span>
                <ChevronDown size={12} className={clsx('transition-transform duration-150', expanded && 'rotate-180')} />

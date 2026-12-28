@@ -67,7 +67,7 @@ export function NumberingLevelCard({ rules, index, isAdded, onChange, onRemove }
       : t.typstTreeNumNoParentsMany.replace('{last}', String(index))
    const name = t.typstTreeNumLevel.replace('{level}', String(index + 1))
    return (
-      <div data-level-card={index + 1} className={clsx('numbering-level-card flex flex-col gap-1.5 rounded-lg border border-border bg-panel px-2 py-[7px]', isAdded && 'is-added')}>
+      <div data-level-card={index + 1} className={clsx('numbering-level-card flex flex-col gap-1.5 rounded-lg border border-border bg-raised px-2 py-[7px]', isAdded && 'is-added')}>
          <div className="flex min-h-5 items-center gap-2">
             <span className="min-w-0 flex-1 text-[11.5px] leading-tight font-semibold text-text">{name}</span>
             <NumberingResultChip text={firstOutline(rules, index)} title={t.typstTreeNumResultTitle} />
