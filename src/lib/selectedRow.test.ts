@@ -22,7 +22,7 @@ describe('the selected tokens', () => {
       const dark = ruleValues('@theme static')
       const light = ruleValues('html[data-theme="light"]')
       expect(dark['--color-selected']).toBe('color-mix(in srgb, var(--color-accent-fill) 18%, transparent)')
-      expect(dark['--color-selected-hover']).toBe('color-mix(in srgb, var(--color-accent-fill) 26%, var(--color-canvas))')
+      expect(dark['--color-selected-hover']).toBe('color-mix(in srgb, var(--color-accent-fill) 26%, var(--color-panel))')
       expect(light['--color-selected']).toBe('color-mix(in srgb, var(--color-accent-fill) 12%, transparent)')
       expect(light['--color-selected-hover']).toBe('color-mix(in srgb, var(--color-accent-fill) 24%, var(--color-panel))')
    })

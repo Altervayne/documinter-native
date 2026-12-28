@@ -24,7 +24,8 @@ export interface PaletteInputs {
    contrast:     ContrastStep
    /** The title bar, tab strip and window headers neutral instead of in the accent's deep shade. */
    mono:         boolean
-   /** Fields, bars, hover and hairlines leaned to the accent's hue instead of the plain grays. */
+   /** Fields, hover and hairlines leaned to the accent's hue instead of the plain grays, with the panels in light and
+    *  the bars and cards in dark. */
    accentTint:   boolean
 }
 

@@ -43,8 +43,8 @@ export type NewDocumentPaper = 'a4' | 'us-letter'
 /** The band in the accent's deep shade, or Mono: the darkest neutral of the theme. */
 export type BandMode = 'color' | 'mono'
 
-/** The chrome's grays as they are (Neutral gray), or with bars, fields, hover and hairlines leaned to the accent
- *  (Accent tint). One choice for both themes; a palette input. */
+/** The chrome's grays as they are (Neutral gray), or with fields, hover, hairlines and one surface step leaned to the
+ *  accent (Accent tint). One choice for both themes; a palette input. */
 export type SurfaceTone = 'neutral' | 'accent'
 
 // ###########

@@ -9,7 +9,7 @@ export { DEFAULT_TABLES, MONO_BANDS, ROLES, TONE_ROLES, defaultTable, roleVariab
 export type { PaletteTheme, Role, RoleTable } from './roles'
 export { CHECK_RULES, SELECTED_HOVER, SELECTED_SHARE, STEP_FLOORS, STEP_GROUPS, TINT_CHROMA_CAP, checkPalette, solvePalette } from './solver'
 export type {
-   CheckId, DarkStepName, LightStepName, PaletteAdjustment, PaletteCheck, SolvedPalette, StepCheckId, StepName,
+   CheckId, PaletteAdjustment, PaletteCheck, SolvedPalette, StepCheckId, StepName,
 } from './solver'
 export { decodePalette, encodePalette } from './shareString'
 export { ACCENT_TONE_SELECTORS, PALETTE_STYLE_ID, applyPalette, paletteStyleText } from './apply'

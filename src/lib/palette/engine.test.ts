@@ -89,8 +89,9 @@ describe('the default tables', () => {
       expect(monoRule('html[data-theme="light"][data-band="mono"]')).toEqual(MONO_BANDS.light)
    })
 
-   it('give the paper marks the light template blue', () => {
+   it('give the paper marks the light template blue and the light accent', () => {
       expect(INDEX_CSS.match(/--paper-template:\s*(#[0-9a-f]{6})/)?.[1]).toBe(DEFAULT_TABLES.light.neutral.template)
+      expect(INDEX_CSS.match(/--paper-accent:\s*(#[0-9a-f]{6})/)?.[1]).toBe(DEFAULT_TABLES.light.neutral.accentFill)
    })
 
    it('name their custom properties in kebab case', () => {

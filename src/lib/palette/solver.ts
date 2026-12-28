@@ -5,8 +5,8 @@
  * step; under Accent tint the roles the tone changes also lean to the accent's hue. Then every color that carries
  * text or a signal moves in lightness only (hue and chroma kept) until it reaches its goal on every surface it sits
  * on. Before the text, the surface steps are moved apart until each stands its floor off the next, a group of roles
- * at a time and only away from its back. When a goal cannot be reached anywhere, the color takes the lightness that
- * comes closest, and the checks at the end say honestly which minimum, if any, is still unmet.
+ * at a time and one way only, so the order never inverts. When a goal cannot be reached anywhere, the color takes the
+ * lightness that comes closest, and the checks at the end say honestly which minimum, if any, is still unmet.
  */
 
 // -- Lib Imports --
@@ -22,8 +22,8 @@ import type { SurfaceTone } from '../appSettings'
 // #########
 
 export type StepCheckId =
-   | 'stepBarSurface' | 'stepFieldSurface' | 'stepHoverField' | 'stepCanvasSurface'
-   | 'stepFrontSide' | 'stepSideContents' | 'stepContentsCanvas' | 'stepFieldContents' | 'stepHover'
+   | 'stepFrontDialog' | 'stepDialogPage' | 'stepFrontPage' | 'stepPageCanvas'
+   | 'stepFieldPage' | 'stepFieldRaised' | 'stepHoverField' | 'stepBorderRaised'
 
 export type CheckId =
    | 'text' | 'muted' | 'mutedSelected' | 'mutedSelectedHover' | 'faint' | 'accentText' | 'accentRing' | 'onAccent'
@@ -31,11 +31,7 @@ export type CheckId =
    | 'data' | 'template' | 'onTemplate' | 'red' | 'yellow' | 'green'
    | StepCheckId
 
-export type LightStepName = 'surface' | 'bar' | 'field' | 'canvas'
-
-export type DarkStepName = 'front' | 'lightGrey' | 'grey' | 'canvas'
-
-export type StepName = LightStepName | DarkStepName
+export type StepName = 'front' | 'dialog' | 'page' | 'canvas'
 
 interface CheckRule {
    id:         CheckId
@@ -50,8 +46,7 @@ interface CheckRule {
 
 /**
  * Two fills, not a text pair: every role of `fronts` must stand at least `minimum` off every role of `backs` AND
- * be lighter, so a palette that inverts a step fails even at a high ratio. In light the white surfaces are the
- * fronts: every step sits darker behind them.
+ * be lighter, so a palette that inverts a step fails even at a high ratio.
  */
 interface StepRule {
    id:      StepCheckId
@@ -121,7 +116,7 @@ export const SELECTED_SHARE: Record<PaletteTheme, number> = { light: 0.12, dark:
 /** `--color-selected-hover` (src/index.css): the accent's share over one fixed role per theme. */
 export const SELECTED_HOVER: Record<PaletteTheme, { share: number, over: Role }> = {
    light: { share: 0.24, over: 'panel' },
-   dark:  { share: 0.26, over: 'canvas' },
+   dark:  { share: 0.26, over: 'panel' },
 }
 
 /** Every pair the app paints, with its minimum. The solver's result is judged by these alone. */
@@ -150,72 +145,67 @@ export const CHECK_RULES: readonly CheckRule[] = [
 ]
 
 /**
- * The surface steps of each theme. Every role of a group carries one value in the Neutral tables and moves as one
- * (Accent tint leans part of a dark group, which then carries two values that move together). Light steps down
- * from white surfaces: the bars on them, the fields, the canvas. Dark steps up from the grey contents: the dialog
- * grey, then the front; its fields stay out of the front (a field a shade lighter than a card).
+ * The surface steps, the closest first and each lighter than the next in both themes. Every role of a group carries
+ * one value in the Neutral tables and moves as one (Accent tint leans part of the dark dialog step, which then
+ * carries two values that move together).
  */
-export const STEP_GROUPS: { light: Record<LightStepName, readonly Role[]>, dark: Record<DarkStepName, readonly Role[]> } = {
+export const STEP_GROUPS: Record<PaletteTheme, Record<StepName, readonly Role[]>> = {
    light: {
-      surface: ['frame', 'panel', 'window', 'dialog', 'sheet', 'raised', 'tabActive'],
-      bar:     ['panelHead', 'strip', 'footer', 'dialogSide'],
-      field:   ['control'],
-      canvas:  ['canvas'],
+      front:  ['frame', 'panelHead', 'tabActive', 'strip', 'footer', 'raised', 'sheet'],
+      dialog: ['dialog', 'dialogSide'],
+      page:   ['panel', 'window', 'start'],
+      canvas: ['canvas'],
    },
    dark: {
-      front:     ['frame', 'panelHead', 'tabActive', 'strip', 'footer', 'raised'],
-      lightGrey: ['dialog', 'dialogSide'],
-      grey:      ['panel', 'window', 'sheet'],
-      canvas:    ['canvas', 'start'],
+      front:  ['frame', 'panelHead', 'tabActive', 'strip', 'footer', 'raised'],
+      dialog: ['dialog', 'dialogSide'],
+      page:   ['panel', 'window', 'sheet'],
+      canvas: ['canvas', 'start'],
    },
 }
 
-interface LightStepFloors {
-   barOffSurface:    number
-   fieldOffSurface:  number
-   hoverOffField:    number
-   canvasOffSurface: number
-}
-
-interface DarkStepFloors {
-   frontOffSide:      number
-   sideOffContents:   number
-   contentsOffCanvas: number
-   fieldOffContents:  number
-   hover:             number
+interface StepFloors {
+   frontOffDialog: number
+   dialogOffPage:  number
+   frontOffPage:   number
+   pageOffCanvas:  number
+   fieldOffPage:   number
+   fieldOffFront:  number
+   hoverOffField:  number
+   borderOffFront: number
 }
 
 /**
- * How far each step stands off the next. No WCAG minimum applies between two fills: light asks 1.06 for a bar, the
- * canvas and the hover off a field (Windows 11 lays its cards about 1.05 off their page) and 1.12 for a field on a
- * surface; dark steps read larger at the same ratio, so 1.04 from the front to the contents, 1.06 for the contents
- * off the canvas.
+ * How far each step stands off the next. No WCAG minimum applies between two fills: 1.04 is the least that shows
+ * between two neighbors (Windows 11 lays its cards about 1.05 off their page). A field and a hairline are held to
+ * more on the front, where cards and menus put them.
  */
-export const STEP_FLOORS: { light: LightStepFloors, dark: DarkStepFloors } = {
-   light: { barOffSurface: 1.06, fieldOffSurface: 1.12, hoverOffField: 1.06, canvasOffSurface: 1.06 },
-   dark:  { frontOffSide: 1.04, sideOffContents: 1.04, contentsOffCanvas: 1.06, fieldOffContents: 1.1, hover: 1.06 },
+export const STEP_FLOORS: Record<PaletteTheme, StepFloors> = {
+   light: {
+      frontOffDialog: 1.04, dialogOffPage: 1.04, frontOffPage: 1.08, pageOffCanvas: 1.1,
+      fieldOffPage: 1.08, fieldOffFront: 1.08, hoverOffField: 1.06, borderOffFront: 1.3,
+   },
+   dark: {
+      frontOffDialog: 1.04, dialogOffPage: 1.04, frontOffPage: 1.1, pageOffCanvas: 1.06,
+      fieldOffPage: 1.1, fieldOffFront: 1.08, hoverOffField: 1.06, borderOffFront: 1.3,
+   },
 }
 
-/** The step checks of a theme. The hover sits under the field in light and over the front in dark. */
+/** The step checks of a theme. A field, a hover and a hairline step toward the text: darker in light, lighter in dark. */
 function stepRules(theme: PaletteTheme): StepRule[] {
-   if (theme === 'light') {
-      const groups = STEP_GROUPS.light
-      const floors = STEP_FLOORS.light
-      return [
-         { id: 'stepBarSurface',    fronts: groups.surface, backs: groups.bar,    minimum: floors.barOffSurface },
-         { id: 'stepFieldSurface',  fronts: groups.surface, backs: groups.field,  minimum: floors.fieldOffSurface },
-         { id: 'stepHoverField',    fronts: groups.field,   backs: ['hover'],     minimum: floors.hoverOffField },
-         { id: 'stepCanvasSurface', fronts: groups.surface, backs: groups.canvas, minimum: floors.canvasOffSurface },
-      ]
-   }
-   const groups = STEP_GROUPS.dark
-   const floors = STEP_FLOORS.dark
+   const groups = STEP_GROUPS[theme]
+   const floors = STEP_FLOORS[theme]
+   const towardText = (id: StepCheckId, role: Role, off: readonly Role[], minimum: number): StepRule =>
+      theme === 'light' ? { id, fronts: off, backs: [role], minimum } : { id, fronts: [role], backs: off, minimum }
    return [
-      { id: 'stepFrontSide',      fronts: [...groups.front, 'control'], backs: groups.lightGrey, minimum: floors.frontOffSide },
-      { id: 'stepSideContents',   fronts: groups.lightGrey,             backs: groups.grey,      minimum: floors.sideOffContents },
-      { id: 'stepContentsCanvas', fronts: groups.grey,                  backs: groups.canvas,    minimum: floors.contentsOffCanvas },
-      { id: 'stepFieldContents',  fronts: ['control', 'raised'],        backs: groups.grey,      minimum: floors.fieldOffContents },
-      { id: 'stepHover',          fronts: ['hover'],                    backs: groups.front,     minimum: floors.hover },
+      { id: 'stepFrontDialog', fronts: groups.front,  backs: groups.dialog, minimum: floors.frontOffDialog },
+      { id: 'stepDialogPage',  fronts: groups.dialog, backs: groups.page,   minimum: floors.dialogOffPage },
+      { id: 'stepFrontPage',   fronts: groups.front,  backs: groups.page,   minimum: floors.frontOffPage },
+      { id: 'stepPageCanvas',  fronts: groups.page,   backs: groups.canvas, minimum: floors.pageOffCanvas },
+      towardText('stepFieldPage',    'control', groups.page,  floors.fieldOffPage),
+      towardText('stepFieldRaised',  'control', groups.front, floors.fieldOffFront),
+      towardText('stepHoverField',   'hover',   ['control'],  floors.hoverOffField),
+      towardText('stepBorderRaised', 'border',  groups.front, floors.borderOffFront),
    ]
 }
 
@@ -429,7 +419,9 @@ export function solvePalette(inputs: PaletteInputs, theme: PaletteTheme): Solved
    const preferDarker = theme === 'light'
    const chroma = Math.max(0, Math.min(100, inputs.tintStrength)) / 100 * TINT_CHROMA_CAP
    const isHigh = inputs.contrast > 0
-   const surfaceAnchor = theme === 'dark' ? 0.18 : 0.95
+   // White anchors the light surfaces, so the front stays white under every contrast step.
+   const surfaceAnchor = theme === 'dark' ? 0.18 : 1
+   const surfaceSpread = 1 + 0.18 * inputs.contrast
    const textAnchor = theme === 'dark' ? 0.9 : 0.25
 
    const accentInput = theme === 'dark' && inputs.darkAccent !== null ? inputs.darkAccent : inputs.accent
@@ -471,42 +463,40 @@ export function solvePalette(inputs: PaletteInputs, theme: PaletteTheme): Solved
    }
    const neutralRoles = inputs.mono ? [...NEUTRAL_ROLES, ...MONO_NEUTRAL_ROLES] : NEUTRAL_ROLES
    for (const role of neutralRoles) {
-      // In light the white surfaces keep their ceiling under every contrast step (Soft would pull them to about
-      // #fcfcfc and every step behind them darker).
-      const spread = theme === 'light' && STEP_GROUPS.light.surface.includes(role) ? 1 : 1 + 0.18 * inputs.contrast
       table[role] = leanedRoles.includes(role)
-         ? leanToAccent(neutralLadder[role], ladder[role], lean, spread, surfaceAnchor)
-         : retint(ladder[role], inputs.tintHue, chroma, spread, surfaceAnchor)
+         ? leanToAccent(neutralLadder[role], ladder[role], lean, surfaceSpread, surfaceAnchor)
+         : retint(ladder[role], inputs.tintHue, chroma, surfaceSpread, surfaceAnchor)
    }
    for (const role of ['text', 'muted', 'faint'] as const) {
       table[role] = retint(ladder[role], inputs.tintHue, chroma / 2, 1 + 0.12 * inputs.contrast, textAnchor)
    }
 
-   // ==== Steps: each surface stands its floor off the next, moved away from its back only ====
+   // ==== Steps: each surface stands its floor off the next, moved one way only ====
+   const groups = STEP_GROUPS[theme]
+   const floors = STEP_FLOORS[theme]
    if (theme === 'light') {
-      const groups = STEP_GROUPS.light
-      const floors = STEP_FLOORS.light
-      // The white surfaces hold; every step behind them moves darker.
-      solveStep(groups.bar, [{ backs: groups.surface, ratio: floors.barOffSurface }], true)
-      solveStep(groups.field, [{ backs: groups.surface, ratio: floors.fieldOffSurface }], true)
-      solveStep(['hover'], [{ backs: groups.field, ratio: floors.hoverOffField }], true)
-      solveStep(groups.canvas, [{ backs: groups.surface, ratio: floors.canvasOffSurface }], true)
+      // The white front holds; every step behind it moves darker.
+      solveStep(groups.dialog, [{ backs: groups.front, ratio: floors.frontOffDialog }], true)
+      solveStep(groups.page, [
+         { backs: groups.dialog, ratio: floors.dialogOffPage },
+         { backs: groups.front, ratio: floors.frontOffPage },
+      ], true)
    } else {
-      const groups = STEP_GROUPS.dark
-      const floors = STEP_FLOORS.dark
-      // The grey contents hold; the canvas moves darker, every step in front of them lighter.
-      solveStep(groups.canvas, [{ backs: groups.grey, ratio: floors.contentsOffCanvas }], true)
-      solveStep(groups.lightGrey, [{ backs: groups.grey, ratio: floors.sideOffContents }], false)
+      // The page holds; every step in front of it moves lighter.
+      solveStep(groups.dialog, [{ backs: groups.page, ratio: floors.dialogOffPage }], false)
       solveStep(groups.front, [
-         { backs: groups.lightGrey, ratio: floors.frontOffSide },
-         { backs: groups.grey, ratio: floors.fieldOffContents },
+         { backs: groups.dialog, ratio: floors.frontOffDialog },
+         { backs: groups.page, ratio: floors.frontOffPage },
       ], false)
-      solveStep(['control'], [
-         { backs: groups.grey, ratio: floors.fieldOffContents },
-         { backs: groups.lightGrey, ratio: floors.frontOffSide },
-      ], false)
-      solveStep(['hover'], [{ backs: groups.front, ratio: floors.hover }], false)
    }
+   solveStep(groups.canvas, [{ backs: groups.page, ratio: floors.pageOffCanvas }], true)
+   // Toward the text: darker in light, lighter in dark.
+   solveStep(['control'], [
+      { backs: groups.page, ratio: floors.fieldOffPage },
+      { backs: groups.front, ratio: floors.fieldOffFront },
+   ], preferDarker)
+   solveStep(['hover'], [{ backs: ['control'], ratio: floors.hoverOffField }], preferDarker)
+   solveStep(['border'], [{ backs: groups.front, ratio: floors.borderOffFront }], preferDarker)
 
    // ==== Text: a comfortable goal per contrast step, never under AA ====
    solve('text', table.text, [{ on: surfacesOf(TEXT_SURFACES), goal: isHigh ? 14 : 10, minimum: 4.5 }])

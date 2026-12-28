@@ -3,7 +3,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
 import { ACCENT_TONE_SELECTORS, PALETTE_STYLE_ID, applyPalette, paletteStyleText } from './apply'
-import { DEFAULT_INPUTS, type PaletteInputs } from './inputs'
+import { CONTRAST_STEPS, DEFAULT_INPUTS, type PaletteInputs } from './inputs'
 import { BAND_ROLES, ROLES, roleVariable } from './roles'
 import { solvePalette } from './solver'
 import { APP_PALETTE_CHOICE, bootAppPalette, getAppPalette, setAppPalette, subscribeToAppPalette } from './store'
@@ -79,11 +79,23 @@ describe('the generated style', () => {
       expect(paletteStyleText({ ...DEFAULT_INPUTS, mono: true, accentTint: true })).toBeNull()
    })
 
-   it('touches only the app roles: no document variable, no page selector', () => {
+   it('gives the paper marks the light accent in both themes and both tones, a separate dark accent aside', () => {
+      const paperAccent = (inputs: PaletteInputs) => /^:root \{\s*--paper-accent: (#[0-9a-f]{6});\s*\}$/m.exec(paletteStyleText(inputs)!)?.[1]
+      for (const accent of ['#d9468f', '#f5b316', '#ffffff', '#0000ff']) {
+         for (const contrast of CONTRAST_STEPS) {
+            const inputs: PaletteInputs = { ...ROSE, accent, darkAccent: '#f08cc0', contrast }
+            for (const accentTint of [false, true]) {
+               expect(paperAccent({ ...inputs, accentTint }), `${accent} ${contrast} ${accentTint}`).toBe(solvePalette({ ...inputs, accentTint }, 'light').table.accentFill)
+            }
+         }
+      }
+   })
+
+   it('touches only the app roles and the paper accent: no document variable, no page selector', () => {
       const text = paletteStyleText({ ...ROSE, mono: true })!
       expect(text).not.toMatch(/--doc-|\.doc-|@page/)
       const properties = Array.from(text.matchAll(/(--[\w-]+):/g), match => match[1])
-      expect(properties.every(property => property.startsWith('--color-'))).toBe(true)
+      expect(properties.filter(property => !property.startsWith('--color-'))).toEqual(['--paper-accent'])
    })
 })
 

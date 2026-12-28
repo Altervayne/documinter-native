@@ -47,6 +47,7 @@ function roleLabel(role: Role, t: T): string {
       case 'raised':
       case 'control':
       case 'hover':
+      case 'border':
       case 'tabActive':   return t.roleSurfaces
       default:            return t.roleText
    }

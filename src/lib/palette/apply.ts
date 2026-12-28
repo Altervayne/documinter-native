@@ -4,7 +4,8 @@
  * on html[data-theme="light"], each theme's Accent tint under html[data-tone="accent"], and the Mono band under
  * html[data-band="mono"] for each theme. Plus the marks on html: Mono on data-band, the accent tint on data-tone.
  * The Mint colors remove the style, so index.css's hand-checked values apply in either tone.
- * Only `--color-*` roles change: the document page and every export read their own colors, never these.
+ * Only `--color-*` roles change, plus `--paper-accent` for the marks the app draws over a page: the document page and
+ * every export read their own colors, never these.
  */
 
 // -- Lib Imports --
@@ -45,13 +46,16 @@ export function paletteStyleText(inputs: PaletteInputs): string | null {
    const color = { ...inputs, mono: false, accentTint: false }
    const tinted = { ...color, accentTint: true }
    const mono = { ...inputs, mono: true, accentTint: false }
+   const light = solvePalette(color, 'light').table
    return [
       rule(':root', solvePalette(color, 'dark').table, ROLES),
-      rule('html[data-theme="light"]', solvePalette(color, 'light').table, ROLES),
+      rule('html[data-theme="light"]', light, ROLES),
       rule(ACCENT_TONE_SELECTORS.dark, solvePalette(tinted, 'dark').table, TONE_RULE_ROLES),
       rule(ACCENT_TONE_SELECTORS.light, solvePalette(tinted, 'light').table, TONE_RULE_ROLES),
       rule('html[data-band="mono"]', solvePalette(mono, 'dark').table, BAND_ROLES),
       rule('html[data-theme="light"][data-band="mono"]', solvePalette(mono, 'light').table, BAND_ROLES),
+      // The page is white in both app themes, so its marks take the accent solved for light.
+      `:root {\n  --paper-accent: ${light.accentFill};\n}`,
    ].join('\n')
 }
 

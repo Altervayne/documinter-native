@@ -5,21 +5,21 @@ import { DEFAULT_INPUTS, type ContrastStep, type PaletteInputs } from './inputs'
 import { PRESETS } from './presets'
 import { PROTECTED_MIN_CHROMA } from './protectedHues'
 import { BAND_ROLES, DEFAULT_TABLES, MONO_BANDS, ROLES, TONE_ROLES, type PaletteTheme, type Role } from './roles'
-import { SELECTED_SHARE, STEP_GROUPS, TINT_CHROMA_CAP, checkPalette, solvePalette, type SolvedPalette } from './solver'
+import { SELECTED_SHARE, STEP_FLOORS, STEP_GROUPS, TINT_CHROMA_CAP, checkPalette, solvePalette, type SolvedPalette } from './solver'
 
 // -- Type Imports --
 import type { SurfaceTone } from '../appSettings'
 
-// The stress set: a blue, a yellow and a near-black accent, at no tint and full tint, each contrast step, in
-// Color and Mono, light and dark, Neutral gray and Accent tint; then every preset the same way. Every case must pass
-// every minimum, and what the solver reports must be what the checks find.
+// The stress set: ordinary and extreme accents (white, black, the pure hues), at no tint and full tint, each contrast
+// step, in Color and Mono, light and dark, Neutral gray and Accent tint; then every preset the same way. Every case
+// must pass every minimum, and what the solver reports must be what the checks find.
 // Solving is the whole cost of these sweeps, so each case is solved once per run and shared, and each sweep runs
 // one accent (or the presets) in one tone per test, which keeps every test short on a loaded run.
 
 const THEMES: readonly PaletteTheme[] = ['dark', 'light']
 const TONES: readonly SurfaceTone[] = ['neutral', 'accent']
 const CONTRASTS: readonly ContrastStep[] = [-1, 0, 1]
-const STRESS_ACCENTS = ['#3b82f6', '#f5b316', '#111827']
+const STRESS_ACCENTS = ['#3b82f6', '#f5b316', '#111827', '#ffffff', '#000000', '#ffff00', '#ff0000', '#0000ff']
 
 function describeCase(inputs: PaletteInputs, theme: PaletteTheme, tone: SurfaceTone): string {
    return `${theme} ${tone} ${JSON.stringify(inputs)}`
@@ -28,7 +28,7 @@ function describeCase(inputs: PaletteInputs, theme: PaletteTheme, tone: SurfaceT
 function accentCases(accent: string): PaletteInputs[] {
    const cases: PaletteInputs[] = []
    for (const darkAccent of [null, accent]) {
-      for (const tintHue of [Math.round(hexToOklch(accent).h), 30, 250]) {
+      for (const tintHue of [Math.round(hexToOklch(accent).h), 30, 110, 250]) {
          for (const tintStrength of [0, 100]) {
             for (const contrastStep of CONTRASTS) {
                for (const mono of [false, true]) {
@@ -175,19 +175,22 @@ describe('Accent tint', () => {
       }
    })
 
-   it('leans the fields, bars and hairlines to a blue accent, and nothing else', () => {
+   it('leans the fields, hairlines and the tone\'s surface step to a blue accent, and nothing else', () => {
       const inputs: PaletteInputs = { ...DEFAULT_INPUTS, accent: '#3b82f6' }
       const accentHue = hexToOklch('#3b82f6').h
       for (const theme of THEMES) {
          const neutral = solveInTone(inputs, theme, 'neutral').table
          const leaned = solveInTone(inputs, theme, 'accent').table
-         for (const role of ['control', 'hover', 'border'] as const) {
+         for (const role of TONE_ROLES[theme]) {
             const color = hexToOklch(leaned[role])
-            expect(color.c, `${theme} ${role}`).toBeGreaterThan(0.005)
-            expect(Math.abs(color.h - accentHue), `${theme} ${role} ${leaned[role]}`).toBeLessThan(15)
+            // The page is so light that its lean is a trace: rounding to hex moves its hue further.
+            const isPage = theme === 'light' && STEP_GROUPS.light.page.includes(role)
+            expect(color.c, `${theme} ${role}`).toBeGreaterThan(isPage ? 0.002 : 0.005)
+            expect(Math.abs(color.h - accentHue), `${theme} ${role} ${leaned[role]}`).toBeLessThan(isPage ? 30 : 15)
             expect(hexToOklch(neutral[role]).c, `${theme} ${role}`).toBeLessThan(0.002)
          }
-         for (const role of ['panel', 'window', 'sheet', 'canvas'] as const) expect(leaned[role], `${theme} ${role}`).toBe(neutral[role])
+         const surfaces = Object.values(STEP_GROUPS[theme]).flat()
+         for (const role of surfaces.filter(role => !TONE_ROLES[theme].includes(role))) expect(leaned[role], `${theme} ${role}`).toBe(neutral[role])
       }
    })
 
@@ -290,36 +293,54 @@ describe('the surface steps', () => {
       for (const theme of THEMES) {
          for (const tone of TONES) {
             const steps = checkPalette(DEFAULT_TABLES[theme][tone], theme).filter(check => check.id.startsWith('step'))
-            expect(steps).toHaveLength(theme === 'light' ? 4 : 5)
+            expect(steps).toHaveLength(8)
             for (const step of steps) expect(step.pass, `${theme} ${tone} ${step.id} ${step.ratio.toFixed(3)}`).toBe(true)
          }
       }
    })
 
-   it('step down from the white surfaces in light: bars, then fields, then the hover', () => {
-      for (const tone of TONES) {
-         const table = DEFAULT_TABLES.light[tone]
-         for (const role of STEP_GROUPS.light.surface) expect(table[role], `${tone} ${role}`).toBe('#ffffff')
-         expect(luminance(table.panelHead), tone).toBeLessThan(luminance(table.panel))
-         expect(luminance(table.control), tone).toBeLessThan(luminance(table.panelHead))
-         expect(luminance(table.hover), tone).toBeLessThan(luminance(table.control))
+   it('go lighter as a surface gets closer, and toward the text for a field, a hover and a hairline', () => {
+      for (const theme of THEMES) {
+         for (const tone of TONES) {
+            const table = DEFAULT_TABLES[theme][tone]
+            const { front, dialog, page, canvas } = STEP_GROUPS[theme]
+            const closestFirst = [front, dialog, page, canvas].map(roles => roles.map(role => luminance(table[role])))
+            for (let index = 1; index < closestFirst.length; index++) {
+               expect(Math.min(...closestFirst[index - 1]), `${theme} ${tone} ${index}`).toBeGreaterThan(Math.max(...closestFirst[index]))
+            }
+            const direction = theme === 'light' ? -1 : 1
+            for (const [role, surface] of [['control', 'raised'], ['control', 'panel'], ['hover', 'control'], ['border', 'raised']] as const) {
+               expect((luminance(table[role]) - luminance(table[surface])) * direction, `${theme} ${tone} ${role} on ${surface}`).toBeGreaterThan(0)
+            }
+         }
+      }
+   })
+
+   it('hold a field at 1.08 and a hairline at 1.3 on a raised surface, in both themes', () => {
+      for (const theme of THEMES) {
+         expect(STEP_FLOORS[theme].fieldOffFront, theme).toBeGreaterThanOrEqual(1.08)
+         expect(STEP_FLOORS[theme].borderOffFront, theme).toBeGreaterThanOrEqual(1.3)
+         const { raised } = DEFAULT_TABLES[theme].neutral
+         const flat = { ...DEFAULT_TABLES[theme].neutral, control: raised, border: raised }
+         const failing = checkPalette(flat, theme).filter(check => !check.pass).map(check => check.id)
+         expect(failing, theme).toEqual(expect.arrayContaining(['stepFieldRaised', 'stepBorderRaised']))
       }
    })
 
    it('fail when a step is inverted, even at a high ratio', () => {
-      const inverted = { ...DEFAULT_TABLES.light.neutral, panel: '#d8d8dc', window: '#d8d8dc' }
+      const inverted = { ...DEFAULT_TABLES.light.neutral, panel: '#c8c8cc', window: '#c8c8cc' }
       const failing = checkPalette(inverted, 'light').filter(check => !check.pass).map(check => check.id)
-      expect(failing).toContain('stepBarSurface')
+      expect(failing).toContain('stepPageCanvas')
       const darkInverted = { ...DEFAULT_TABLES.dark.neutral, dialog: '#3a3b3f', dialogSide: '#3a3b3f' }
-      expect(checkPalette(darkInverted, 'dark').filter(check => !check.pass).map(check => check.id)).toContain('stepFrontSide')
+      expect(checkPalette(darkInverted, 'dark').filter(check => !check.pass).map(check => check.id)).toContain('stepFrontDialog')
    })
 
-   it('keep the light surfaces white at every contrast step with no tint', () => {
+   it('keep the light front white at every contrast step with no tint', () => {
       for (const tone of TONES) {
          for (const contrastStep of CONTRASTS) {
             for (const mono of [false, true]) {
                const table = solveInTone({ ...DEFAULT_INPUTS, accent: '#3b82f6', contrast: contrastStep, mono }, 'light', tone).table
-               for (const role of STEP_GROUPS.light.surface) expect(table[role], `${tone} ${role} ${contrastStep}`).toBe('#ffffff')
+               for (const role of STEP_GROUPS.light.front) expect(table[role], `${tone} ${role} ${contrastStep}`).toBe('#ffffff')
             }
          }
       }

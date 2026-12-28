@@ -41,8 +41,8 @@ export type BandRole = typeof BAND_ROLES[number]
 const NEUTRAL_DARK: RoleTable = {
    frame: '#2a2b2f', canvas: '#161719', start: '#161719', panel: '#1f2023', panelHead: '#2a2b2f',
    dialog: '#242528', dialogSide: '#242528', strip: '#2a2b2f', footer: '#2a2b2f', window: '#1f2023', sheet: '#1f2023',
-   raised: '#2a2b2f', control: '#2b2d31', hover: '#313337', border: '#323438',
-   text: '#e8e9eb', muted: '#a8abb0', faint: '#7b7e84',
+   raised: '#2a2b2f', control: '#303237', hover: '#37393f', border: '#3f4248',
+   text: '#e8e9eb', muted: '#b1b4b9', faint: '#83868c',
    accentFill: '#2dcea8', accentText: '#2dcea8', onAccent: '#0a0f0d',
    band: '#13493a', bandText: '#e8f5ef', bandMuted: '#b3d6c8', bandHover: '#1a5746', bandBorder: '#245e4d',
    tabActive: '#2a2b2f', tabIdle: '#18191b', tabIdleText: '#b4b7bc', tabIdleHover: '#202124',
@@ -50,33 +50,33 @@ const NEUTRAL_DARK: RoleTable = {
 }
 
 const NEUTRAL_LIGHT: RoleTable = {
-   frame: '#ffffff', canvas: '#e4e4e8', start: '#f7f7f9', panel: '#ffffff', panelHead: '#f6f6f8',
-   dialog: '#ffffff', dialogSide: '#f6f6f8', strip: '#f6f6f8', footer: '#f6f6f8', window: '#ffffff', sheet: '#ffffff',
-   raised: '#ffffff', control: '#f0f1f4', hover: '#e6e8ec', border: '#d6d8de',
-   text: '#1b1c1f', muted: '#5c6067', faint: '#80848b',
+   frame: '#ffffff', canvas: '#e4e4e8', start: '#f5f5f8', panel: '#f5f5f8', panelHead: '#ffffff',
+   dialog: '#fafafc', dialogSide: '#fafafc', strip: '#ffffff', footer: '#ffffff', window: '#f5f5f8', sheet: '#ffffff',
+   raised: '#ffffff', control: '#eaebf0', hover: '#e1e3e8', border: '#d2d4db',
+   text: '#1b1c1f', muted: '#585c63', faint: '#80848b',
    accentFill: '#0a855f', accentText: '#066c4c', onAccent: '#ffffff',
    band: '#0b6b4f', bandText: '#ffffff', bandMuted: '#d3ebe1', bandHover: '#095e45', bandBorder: '#2d8268',
    tabActive: '#ffffff', tabIdle: '#d0d2d6', tabIdleText: '#3a3d43', tabIdleHover: '#dadce0',
    green: '#166534', yellow: '#92400e', red: '#b91c1c', data: '#7c3aed', template: '#1d4ed8', onTemplate: '#ffffff',
 }
 
-/** Per theme and surface tone. Accent tint is Neutral gray with the bars, fields, hover and hairlines leaned to the
- *  accent's hue. */
+/** Per theme and surface tone. Accent tint is Neutral gray with the fields, hover and hairlines leaned to the
+ *  accent's hue, plus the page step in light and the front in dark. */
 export const DEFAULT_TABLES: Record<PaletteTheme, Record<SurfaceTone, RoleTable>> = {
    dark: {
       neutral: NEUTRAL_DARK,
       accent: {
          ...NEUTRAL_DARK,
          frame: '#242c29', raised: '#242c29', tabActive: '#242c29', panelHead: '#242c29', strip: '#242c29', footer: '#242c29',
-         dialogSide: '#1f2623', control: '#242f2b', hover: '#293431', border: '#293732',
+         dialogSide: '#1f2623', control: '#2b3431', hover: '#303b37', border: '#394641',
       },
    },
    light: {
       neutral: NEUTRAL_LIGHT,
       accent: {
          ...NEUTRAL_LIGHT,
-         panelHead: '#f5f7f6', dialogSide: '#f5f7f6', strip: '#f5f7f6', footer: '#f5f7f6',
-         control: '#ebf1ee', hover: '#e3e9e6', border: '#c9d6d0',
+         panel: '#f3f6f5', window: '#f3f6f5', start: '#f3f6f5',
+         control: '#e5ebe8', hover: '#dce3e0', border: '#c5d2cc',
       },
    },
 }
@@ -84,7 +84,7 @@ export const DEFAULT_TABLES: Record<PaletteTheme, Record<SurfaceTone, RoleTable>
 /** The roles Accent tint changes in each theme; every other role is the same in both tones. */
 export const TONE_ROLES: Record<PaletteTheme, readonly Role[]> = {
    dark:  ['frame', 'raised', 'tabActive', 'panelHead', 'strip', 'footer', 'dialogSide', 'control', 'hover', 'border'],
-   light: ['panelHead', 'dialogSide', 'strip', 'footer', 'control', 'hover', 'border'],
+   light: ['panel', 'window', 'start', 'control', 'hover', 'border'],
 }
 
 /** Mono: the band without hue, the darkest neutral of each theme. */

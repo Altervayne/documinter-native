@@ -276,8 +276,8 @@ describe('Appearance', () => {
    it('offers no separate interface tone row: the accent tint is a switch inside App colors', () => {
       render({ category: 'appearance' })
       expect(container.querySelector('[role="radiogroup"][aria-label="Interface tone"]')).toBeNull()
-      expect(switchFor('Tint fields and bars with the accent').getAttribute('aria-checked')).toBe('false')
-      click(switchFor('Tint fields and bars with the accent'))
+      expect(switchFor('Tint fields and borders with the accent').getAttribute('aria-checked')).toBe('false')
+      click(switchFor('Tint fields and borders with the accent'))
       expect(document.documentElement.dataset.tone).toBe('accent')
       expect(localStorage.getItem('documinter-app-palette')).toContain('.t')
       expect(localStorage.getItem('documinter-surface-tone')).toBeNull()
@@ -286,9 +286,9 @@ describe('Appearance', () => {
 
    it('keeps the tint through a theme change', () => {
       render({ category: 'appearance' })
-      click(switchFor('Tint fields and bars with the accent'))
+      click(switchFor('Tint fields and borders with the accent'))
       click(radio('App theme', 'Light'))
-      expect(switchFor('Tint fields and bars with the accent').getAttribute('aria-checked')).toBe('true')
+      expect(switchFor('Tint fields and borders with the accent').getAttribute('aria-checked')).toBe('true')
       expect(document.documentElement.dataset.tone).toBe('accent')
    })
 
