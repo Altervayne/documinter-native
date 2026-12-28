@@ -21,7 +21,7 @@ import { findNode, regionNodeId } from '../lib/typst/model/nodeIndex'
 import { isSlot } from '../lib/typst/model/slotSetting'
 import { geometryKeyOf, modelFieldOf } from '../lib/typst/pageTextField'
 import {
-   caretRectAt, fieldRange, isChipRange, offsetAtPoint, offsetInPrinting, printingOfCaret, rebaseBetween, selectionRects, wordAt,
+   caretRectAt, fieldRange, isChipRange, isOnChipEdge, offsetAtPoint, offsetInPrinting, printingOfCaret, rebaseBetween, selectionRects, wordAt,
    type CaretRect, type FieldPrinting, type SelectionRect, type TextRange,
 } from '../lib/typst/textGeometry'
 import { endFieldOf, isRepeatedCell, isTypableField, isTypableNode } from '../lib/typst/typableFields'
@@ -368,7 +368,8 @@ export function useTypstTextEditing({ scrollRef, mode, shownResult, shownDocumen
             target = { nodeId, field: model.ref, copy, ...(isRepeatedCell(document, nodeId, model.ref) ? { print: hit.print } : {}) }
             const offset = rebaseBetween(shownText, model.text, hit.offset)
             const toModel = (shown: number): number => rebaseBetween(shownText, model.text, shown)
-            const chip = hit.cluster !== null && isChipRange(shownText, { start: hit.cluster[0], end: hit.cluster[1] }) ? hit.cluster : null
+            const isOnChip = hit.cluster !== null && isChipRange(shownText, { start: hit.cluster[0], end: hit.cluster[1] })
+            const chip = isOnChip && (event.detail > 1 || !isOnChipEdge(hit, point.x)) ? hit.cluster : null
             const previous = store.get()
             const range = chip !== null ? { start: toModel(chip[0]), end: toModel(chip[1]) }
                : event.detail >= 3 ? fieldRange(model.text)

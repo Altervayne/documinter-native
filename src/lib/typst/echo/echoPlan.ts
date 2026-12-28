@@ -247,6 +247,8 @@ export function echoLanding(plan: EchoPlan, truth: FieldPrinting | null, advance
    let firstBefore: number | null = null
    let firstAfter: number | null = null
    for (const [start, end, x] of plan.line.clusters) {
+      // The end of a data value broken over two lines: its start is placed on the line above.
+      if (plan.line.continues === true && start === plan.line.clusters[0][0]) continue
       if (end <= start || (start >= plan.offset && start < deletedEnd)) continue
       const isAfter = start >= deletedEnd
       const found = placed.get(isAfter ? start - plan.deleteLength + inserted : start)

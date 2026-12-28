@@ -9,7 +9,7 @@
  */
 
 // -- Utils Imports --
-import { caretAt, caretPlace, codePointBoundaries, linesOf, offsetOnLine, rebaseBetween, wordStartsOf, type FieldPrinting } from './textGeometry'
+import { caretAt, caretPlace, codePointBoundaries, linesOf, offsetOnLine, rebaseBetween, stopsOnLine, wordStartsOf, type FieldPrinting } from './textGeometry'
 
 // -- Type Imports --
 import type { CaretLine } from './verticalCrossing'
@@ -87,15 +87,16 @@ function bareSpot(offset: number): CaretSpot {
    return { offset, prefersEnd: false, goalX: null }
 }
 
-/** Up or Down: the nearest offset to the goal x on the line above or below, within the printing; null on the
- *  printing's first or last line, or without geometry. */
+/** Up or Down: the nearest offset to the goal x on the line above or below, within the printing, past a line a long
+ *  data value fills; null on the printing's first or last line, or without geometry. */
 function lineStep(caret: CaretSpot, field: CaretKeyField, direction: -1 | 1): CaretSpot | null {
    const { modelText, shownText, printing } = field
    if (shownText === null || printing === null) return null
    const place = caretPlace(printing, rebaseBetween(modelText, shownText, caret.offset), caret.prefersEnd)
    if (place === null) return null
    const lines = linesOf(printing)
-   const index = lines.findIndex(line => line.entry === place.entry && line.line === place.line) + direction
+   let index = lines.findIndex(line => line.entry === place.entry && line.line === place.line) + direction
+   while (index >= 0 && index < lines.length && stopsOnLine(printing, lines[index].entry, lines[index].line).length === 0) index += direction
    if (index < 0 || index >= lines.length) return null
    return spotOnLine(printing, lines[index], caret.goalX ?? place.x, shownText, modelText)
 }
@@ -104,10 +105,14 @@ function lineStep(caret: CaretSpot, field: CaretKeyField, direction: -1 | 1): Ca
 function spotOnLine(printing: FieldPrinting, target: { entry: number; line: number }, goalX: number, shownText: string, modelText: string): CaretSpot {
    const boundaries = new Set(codePointBoundaries(shownText))
    const landed = offsetOnLine(printing, target.entry, target.line, goalX, inner => boundaries.has(inner))
-   // The end of a soft-broken line is also the next line's start: draw it on the line it was found on.
-   const drawn = caretAt(printing, landed)
-   const prefersEnd = drawn !== null && (drawn.entry !== target.entry || drawn.line !== target.line)
-   return { offset: rebaseBetween(shownText, modelText, landed), prefersEnd, goalX }
+   return { offset: rebaseBetween(shownText, modelText, landed), prefersEnd: isDrawnElsewhere(printing, landed, target), goalX }
+}
+
+/** Whether an offset found on a line is drawn on another: the end of a soft-broken line is also the next line's start,
+ *  and is drawn on its own line only when the caret prefers the end. */
+function isDrawnElsewhere(printing: FieldPrinting, offset: number, target: { entry: number; line: number }): boolean {
+   const drawn = caretAt(printing, offset)
+   return drawn !== null && (drawn.entry !== target.entry || drawn.line !== target.line)
 }
 
 /** Home or End: the first or last offset of the caret's line; null without geometry. */
@@ -115,10 +120,11 @@ function lineEdge(caret: CaretSpot, field: CaretKeyField, edge: 'start' | 'end')
    const { modelText, shownText, printing } = field
    if (shownText === null || printing === null) return null
    const place = caretPlace(printing, rebaseBetween(modelText, shownText, caret.offset), caret.prefersEnd)
-   const clusters = place === null ? [] : printing[place.entry].lines[place.line].clusters
-   if (clusters.length === 0) return null
-   const shownOffset = edge === 'start' ? Math.min(...clusters.map(cluster => cluster[0])) : Math.max(...clusters.map(cluster => cluster[1]))
-   return { offset: rebaseBetween(shownText, modelText, shownOffset), prefersEnd: edge === 'end', goalX: null }
+   const offsets = place === null ? [] : stopsOnLine(printing, place.entry, place.line).map(stop => stop.offset)
+   if (place === null || offsets.length === 0) return null
+   const shownOffset = edge === 'start' ? Math.min(...offsets) : Math.max(...offsets)
+   const isLineEnd = edge === 'end' && printing[place.entry].lines[place.line].clusters.every(cluster => cluster[1] <= shownOffset)
+   return { offset: rebaseBetween(shownText, modelText, shownOffset), prefersEnd: isLineEnd || isDrawnElsewhere(printing, shownOffset, place), goalX: null }
 }
 
 /** Ctrl+Left: the start of the word before the caret, else the field's start. */

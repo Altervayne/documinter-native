@@ -286,6 +286,10 @@ pub struct GeometryLine {
   #[serde(serialize_with = "serialize_rounded")]
   pub height: f64,
   pub clusters: Vec<Cluster>,
+  /// Whether the line starts inside a data value the line above began: the value is one model unit, so both lines
+  /// hold a cluster of it.
+  #[serde(skip_serializing_if = "std::ops::Not::not")]
+  pub continues: bool,
   #[serde(skip_serializing_if = "Option::is_none")]
   pub runs: Option<Vec<EchoRun>>,
   /// What the walk keeps for the line's unprinted spaces.
@@ -294,17 +298,19 @@ pub struct GeometryLine {
 }
 
 /// The right edge of a line's last glyph, the advance of a space in that glyph's font and size, and the right edge of
-/// the box the line is set in, all in page points.
+/// the box the line is set in, all in page points; and the line's first glyph in reading order, as its model offset
+/// and, in a data value, its byte in the printed value (0 in text).
 #[derive(Debug, Clone, Copy, PartialEq)]
 struct LineTail {
   right: f64,
   space: f64,
   edge: f64,
+  first: (usize, u16),
 }
 
 impl Default for LineTail {
   fn default() -> Self {
-    Self { right: f64::NEG_INFINITY, space: 0.0, edge: f64::NEG_INFINITY }
+    Self { right: f64::NEG_INFINITY, space: 0.0, edge: f64::NEG_INFINITY, first: (usize::MAX, 0) }
   }
 }
 
@@ -465,6 +471,9 @@ type Resolved = Option<(FileId, usize, usize, Option<usize>)>;
 /// A field's lines while the page is walked, keyed by leaf and copy trail.
 type OpenField = (usize, Option<usize>);
 
+/// A cluster while its glyphs are read: its field, its model range, its page x and its right edge.
+type OpenCluster = (OpenField, usize, usize, f64, f64);
+
 struct GeometryWalk<'a> {
   sources: &'a HashMap<FileId, Source>,
   nodes: &'a NodeTable,
@@ -549,6 +558,7 @@ impl<'a> GeometryWalk<'a> {
       let measure = measure_of(&lines);
       for line in &mut lines {
         line.clusters.sort_by(|first, second| first.2.total_cmp(&second.2));
+        line.continues = line.tail.first.1 > 0;
         if let Some(text) = text {
           widen_trailing_spaces(line, leaf, text, &printed, measure);
         }
@@ -649,8 +659,8 @@ impl<'a> GeometryWalk<'a> {
       self.run = Some(EchoRun { x: 0.0, width: 0.0, font: typst_echo::font_id(&text.font), size: text.size.to_pt(), fill, item: self.items });
     }
     let mut pen = Abs::zero();
-    // The cluster being built: its field, its model range, its page x and its right edge.
-    let mut open: Option<(OpenField, usize, usize, f64, f64)> = None;
+    // The cluster being built, and the lowest byte of a data value its glyphs were shaped from.
+    let mut open: Option<(OpenCluster, u16)> = None;
     for glyph in &text.glyphs {
       let advance = glyph.x_advance.at(text.size);
       let left = Point::new(pen, Abs::zero()).transform(ts).x.to_pt();
@@ -670,26 +680,29 @@ impl<'a> GeometryWalk<'a> {
       let Some((model_start, model_end)) = self.leaves.leaves[leaf].model_range(source.text(), byte, end.unwrap_or(byte), &mut self.cursor) else {
         continue;
       };
+      let is_atom = self.leaves.leaves[leaf].segment_at(byte).is_some_and(|segment| segment.kind == SegmentKind::Atom);
+      let value_byte = if is_atom { span_offset } else { 0 };
       let field = (leaf, self.trail_of(leaf));
       match &mut open {
-        Some((open_field, start, open_end, _, edge)) if *open_field == field && *start == model_start => {
+        Some(((open_field, start, open_end, _, edge), first_byte)) if *open_field == field && *start == model_start => {
           *open_end = (*open_end).max(model_end);
           *edge = right;
+          *first_byte = (*first_byte).min(value_byte);
         }
         _ => {
-          if let Some(cluster) = open.take() {
-            self.push_cluster(cluster, top, baseline, bottom);
+          if let Some((cluster, first_byte)) = open.take() {
+            self.push_cluster(cluster, first_byte, top, baseline, bottom);
           }
-          open = Some((field, model_start, model_end, left, right));
+          open = Some(((field, model_start, model_end, left, right), value_byte));
         }
       }
     }
-    if let Some(cluster) = open {
-      self.push_cluster(cluster, top, baseline, bottom);
+    if let Some((cluster, first_byte)) = open {
+      self.push_cluster(cluster, first_byte, top, baseline, bottom);
     }
   }
 
-  fn push_cluster(&mut self, cluster: (OpenField, usize, usize, f64, f64), top: f64, baseline: f64, bottom: f64) {
+  fn push_cluster(&mut self, cluster: OpenCluster, first_byte: u16, top: f64, baseline: f64, bottom: f64) {
     let (field, start, end, left, right) = cluster;
     if !self.lines.contains_key(&field) {
       self.order.push(field);
@@ -703,6 +716,7 @@ impl<'a> GeometryWalk<'a> {
           baseline,
           height: bottom - top,
           clusters: Vec::new(),
+          continues: false,
           runs: self.run.as_ref().map(|_| Vec::new()),
           tail: LineTail::default(),
         });
@@ -718,6 +732,7 @@ impl<'a> GeometryWalk<'a> {
       line.tail.space = self.space;
     }
     line.tail.edge = line.tail.edge.max(self.edge);
+    line.tail.first = line.tail.first.min((start, first_byte));
     if let (Some(run), Some(runs)) = (&self.run, &mut line.runs) {
       match runs.iter_mut().find(|known| known.item == run.item) {
         Some(known) => {

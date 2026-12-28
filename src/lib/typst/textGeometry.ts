@@ -5,7 +5,8 @@
  * field covers (a paragraph running on to the next page stays one printing). An offset's caret stands before the first cluster it starts, else inside the cluster it
  * splits (in proportion), else after the last cluster it ends, so a boundary at a soft line break stands at the start
  * of the next line. A point takes the nearest boundary on its line; on a tie a cluster's start wins, then the smaller
- * offset. Geometry belongs to the shown compile: a model offset is rebased into the text that compile printed before
+ * offset. A data value broken over lines is one unit with a cluster on each: a caret stands before its first piece or
+ * after its last, never at the break. Geometry belongs to the shown compile: a model offset is rebased into the text that compile printed before
  * any lookup, and back after it. Framework free.
  */
 
@@ -121,7 +122,7 @@ function isNearerOnLevel(
 
 /** A field's geometry on one page cut into its prints. A cell of a repeated table row prints once per item under one
  *  copy, so one page holds every item's lines under one entry: a line that starts at or before the start of the line
- *  above, or before its end, starts the next print. */
+ *  above, or before its end, starts the next print, unless it goes on inside the data value the line above began. */
 function printsOnPage(geometry: FieldGeometry): FieldGeometry[] {
    const runs: GeometryLine[][] = []
    let previous: { start: number; end: number } | null = null
@@ -132,7 +133,7 @@ function printsOnPage(geometry: FieldGeometry): FieldGeometry[] {
       }
       const start = Math.min(...line.clusters.map(cluster => cluster[0]))
       const end = Math.max(...line.clusters.map(cluster => cluster[1]))
-      if (previous === null || start <= previous.start || start < previous.end) runs.push([line])
+      if (previous === null || (line.continues !== true && (start <= previous.start || start < previous.end))) runs.push([line])
       else runs[runs.length - 1].push(line)
       previous = { start, end }
    }
@@ -148,7 +149,7 @@ export function printingsIn(entries: readonly FieldGeometry[]): FieldPrinting[] 
       const open = printings.findLast(printing => sameCopy(printing.copy, geometry.copy))
       const previous = open?.pages[open.pages.length - 1]
       const previousEnd = previous === undefined ? 0 : Math.max(0, ...clustersOf(previous).map(cluster => cluster[1]))
-      if (open !== undefined && previous !== undefined && previous.page < geometry.page && previousEnd > 0 && first >= previousEnd) {
+      if (open !== undefined && previous !== undefined && previous.page < geometry.page && previousEnd > 0 && (first >= previousEnd || geometry.lines[0]?.continues === true)) {
          open.pages.push(geometry)
       } else {
          printings.push({ copy: geometry.copy, pages: [geometry] })
@@ -257,24 +258,43 @@ export function lineAt(field: FieldGeometry, y: number): number {
    return best
 }
 
-/** The offset nearest an x on one line of a printing; `isBoundary` names the offsets a caret may stand at inside a
- *  cluster (code point boundaries). */
-export function offsetOnLine(printing: FieldPrinting, entry: number, line: number, x: number, isBoundary: (offset: number) => boolean): number {
-   const candidates: { position: number; offset: number; isStart: boolean }[] = []
-   for (const [start, end, left, advance] of printing[entry].lines[line].clusters) {
-      candidates.push({ position: left, offset: start, isStart: end > start }, { position: left + advance, offset: end, isStart: false })
+/** A place on a line where a caret may stand. */
+interface CaretStop {
+   position: number
+   offset:   number
+   isStart:  boolean
+}
+
+/** Where a caret may stand on one line of a printing: the edges of its clusters and the boundaries inside them, less
+ *  the edges where a data value breaks from the line above or onto the line below. A line holding only the middle of
+ *  a value has none. */
+export function stopsOnLine(printing: FieldPrinting, entry: number, line: number, isBoundary: (offset: number) => boolean = () => false): CaretStop[] {
+   const { clusters, continues } = printing[entry].lines[line]
+   const below = printing[entry].lines[line + 1] ?? printing[entry + 1]?.lines[0]
+   const brokenStart = continues === true ? Math.min(...clusters.map(cluster => cluster[0])) : null
+   const brokenEnd = below?.continues === true ? Math.max(...clusters.map(cluster => cluster[1])) : null
+   const stops: CaretStop[] = []
+   for (const [start, end, left, advance] of clusters) {
+      if (start !== brokenStart) stops.push({ position: left, offset: start, isStart: end > start })
+      if (end !== brokenEnd) stops.push({ position: left + advance, offset: end, isStart: false })
       for (let inner = start + 1; inner < end; inner += 1) {
-         if (isBoundary(inner)) candidates.push({ position: left + (advance * (inner - start)) / (end - start), offset: inner, isStart: false })
+         if (isBoundary(inner)) stops.push({ position: left + (advance * (inner - start)) / (end - start), offset: inner, isStart: false })
       }
    }
-   const nearest = candidates.reduce<(typeof candidates)[number] | null>((best, candidate) => {
+   return stops
+}
+
+/** The offset nearest an x on one line of a printing; `isBoundary` names the offsets a caret may stand at inside a
+ *  cluster (code point boundaries). A line with no stop gives the start of the value running through it. */
+export function offsetOnLine(printing: FieldPrinting, entry: number, line: number, x: number, isBoundary: (offset: number) => boolean): number {
+   const nearest = stopsOnLine(printing, entry, line, isBoundary).reduce<CaretStop | null>((best, candidate) => {
       if (best === null) return candidate
       const gap = Math.abs(candidate.position - x) - Math.abs(best.position - x)
       if (Math.abs(gap) > 1e-9) return gap < 0 ? candidate : best
       if (candidate.isStart !== best.isStart) return candidate.isStart ? candidate : best
       return candidate.offset < best.offset ? candidate : best
    }, null)
-   return nearest?.offset ?? 0
+   return nearest?.offset ?? printing[entry].lines[line].clusters[0]?.[0] ?? 0
 }
 
 /**
@@ -383,6 +403,21 @@ export function wordAt(text: string, offset: number): TextRange {
 /** The offsets where the words of a text start, in order. */
 export function wordStartsOf(text: string): number[] {
    return segmentsOf(text).filter(segment => segment.isWord).map(segment => segment.start)
+}
+
+/** How near a chip's edge a press puts the caret beside it instead of selecting it, in points: at most this, and at
+ *  most a quarter of the chip. */
+const CHIP_EDGE_PT = 4
+
+/** Whether a press at `x` on a chip lands on its outer edge, so the caret goes beside it. Where the chip breaks onto
+ *  another line there is no edge. */
+export function isOnChipEdge(hit: FieldHit, x: number): boolean {
+   if (hit.cluster === null) return false
+   const [start, end, left, advance] = hit.cluster
+   const line = hit.printing[hit.entry].lines.findIndex(candidate => candidate.clusters.includes(hit.cluster as GeometryCluster))
+   const reach = Math.min(CHIP_EDGE_PT, advance / 4)
+   return stopsOnLine(hit.printing, hit.entry, line).some(stop => (stop.offset === start || stop.offset === end) && Math.abs(stop.position - x) <= reach
+      && stop.position >= left - 1e-6 && stop.position <= left + advance + 1e-6)
 }
 
 /** True when a range holds exactly one chip. */

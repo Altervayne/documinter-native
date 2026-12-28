@@ -457,6 +457,48 @@ fn walks_a_chip_as_one_unit_inside_running_text() {
   assert!(printed[0].3 > 20.0, "and as wide as its value: {printed:?}");
 }
 
+/// One field of `markup` typed as text and `#field(..)` calls, each call one unit, walked on a page 200pt wide.
+fn walked_values(setup: &str, markup: &str) -> Vec<FieldGeometry> {
+  let main = format!("{setup}{markup}");
+  let mut segments = Vec::new();
+  let (mut byte, mut units) = (setup.len(), 0);
+  for piece in markup.split_inclusive(')').flat_map(|part| part.split_once('#').map_or(vec![part.to_string()], |(text, call)| vec![text.to_string(), format!("#{call}")])) {
+    if piece.is_empty() {
+      continue;
+    }
+    let (length, kind) = if piece.starts_with('#') { (1, "atom") } else { (utf16_length(&piece), "text") };
+    segments.push((byte, byte + piece.len(), units, units + length, kind.to_string()));
+    byte += piece.len();
+    units += length;
+  }
+  let files = vec![crate::typst_compile::SourceFile { path: "/main.typ".into(), text: main }];
+  let (document, sources) = compile_bundle_with_sources_for_tests(&files).unwrap_or_else(|errors| panic!("compiles: {errors:?}"));
+  let hashes: Vec<u128> = document.pages().iter().map(visual_hash).collect();
+  let leaves = LeafTable::new(vec![LeafEntry { node: "p".into(), field: "body".into(), file: "/main.typ".into(), segments }]);
+  text_geometry(&document, &sources, &NodeTable::new(Vec::new()), &leaves, &hashes, &mut GeometryCache::default()).0
+}
+
+#[test]
+fn a_line_starting_inside_a_wrapped_value_says_so() {
+  let setup = "#set page(width: 200pt, height: 200pt, margin: 10pt)\n#set text(size: 12pt)\n#let field(path) = (name: \"Claire Vasseur\", street: \"12 chemin des Aubiers\", postcode: \"69430\", country: \"France\").at(path)\n";
+  let fields = walked_values(setup, "Attn. #field(\"name\"), #field(\"street\") #field(\"postcode\"), #field(\"country\")");
+  let lines = &fields[0].lines;
+  assert_eq!(lines.len(), 2, "{lines:?}");
+  let value = 9;
+  assert_eq!(lines[0].clusters.iter().filter(|cluster| cluster.1 > cluster.0).map(|cluster| cluster.0).max(), Some(value), "the value starts on the first line: {lines:?}");
+  assert_eq!(lines[1].clusters.first().map(|cluster| (cluster.0, cluster.1)), Some((value, value + 1)), "and ends on the second");
+  assert_eq!(lines.iter().map(|line| line.continues).collect::<Vec<_>>(), [false, true]);
+}
+
+#[test]
+fn a_line_starting_with_a_whole_value_does_not_continue_one() {
+  let setup = "#set page(width: 200pt, height: 200pt, margin: 10pt)\n#set text(size: 12pt)\n#let field(path) = (street: \"Aubiers\").at(path)\n";
+  let fields = walked_values(setup, "The street this letter goes to is #field(\"street\")");
+  let lines = &fields[0].lines;
+  assert_eq!(lines.len(), 2, "{lines:?}");
+  assert!(lines.iter().all(|line| !line.continues), "{lines:?}");
+}
+
 // ####################
 // # UNPRINTED SPACES
 // ####################
@@ -556,8 +598,9 @@ fn widens_a_kept_space_and_the_unprinted_one_after_it_up_to_the_measure() {
     baseline: 8.0,
     height: 10.0,
     clusters,
+    continues: false,
     runs: None,
-    tail: LineTail { right: 20.0, space: 2.5, edge: 100.0 },
+    tail: LineTail { right: 20.0, space: 2.5, edge: 100.0, ..LineTail::default() },
   };
   let clusters = vec![Cluster(0, 1, 10.0, 5.0), Cluster(1, 2, 15.0, 5.0), Cluster(2, 3, 20.0, 0.0)];
   let mut free = line(clusters.clone());

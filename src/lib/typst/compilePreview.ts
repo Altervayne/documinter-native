@@ -126,13 +126,15 @@ export type GeometryCluster = [number, number, number, number]
 
 /** One line of a field on a page, in page points: the tallest ascender's top, the baseline, the height down to the
  *  deepest descender, and the clusters from left to right. While the echo is on, the runs it was printed
- *  with: each one's x and width, font instance id, size in points and fill. */
+ *  with: each one's x and width, font instance id, size in points and fill. `continues` marks a line starting inside
+ *  a data value the line above began: one model unit, with a cluster on both lines. */
 export interface GeometryLine {
-   top:      number
-   baseline: number
-   height:   number
-   clusters: GeometryCluster[]
-   runs?:    { x: number; width: number; font: number; size: number; fill: string | null }[]
+   top:        number
+   baseline:   number
+   height:     number
+   clusters:   GeometryCluster[]
+   continues?: boolean
+   runs?:      { x: number; width: number; font: number; size: number; fill: string | null }[]
 }
 
 /** Where one text field prints on one page: its node and field key (textLeafTable.ts), the copy's trail when it

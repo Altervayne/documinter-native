@@ -3,7 +3,7 @@ import { describe, expect, it } from 'vitest'
 import { FIELD_CHIP_TEXT } from '../inline'
 import { readTestsFile } from './pressGate/goldenFolder'
 import { arrowStepOf, caretCrossing, caretKeyResult, crossingSpot, tabStepOf, type CaretKeyResult, type CaretSelection, type CaretSpot } from './caretNavigation'
-import { caretAt, caretPlace, printingsOf, type FieldPrinting } from './textGeometry'
+import { caretAt, caretPlace, isOnChipEdge, offsetAtPoint, printingsOf, type FieldPrinting } from './textGeometry'
 import type { FieldGeometry } from './compilePreview'
 
 // The caret's keys over the geometry the native walk gives the typing fixtures (typing-geometry/captured/): the
@@ -266,5 +266,75 @@ describe('the keys that walk the fields', () => {
       expect(arrowStepOf(event('ArrowDown'))).toEqual({ step: 1, isVertical: true })
       expect(arrowStepOf(event('ArrowDown', { shiftKey: true }))).toBeNull()
       expect(arrowStepOf(event('Home'))).toBeNull()
+   })
+})
+
+// "Attn. NAME, STREET POSTCODE, COUNTRY" as the walk gives it when the street breaks: its one unit (9) has a cluster on
+// both lines, and the second line says it goes on.
+describe('a data value broken over two lines', () => {
+   const chip = FIELD_CHIP_TEXT
+   const text = `Attn. ${chip}, ${chip} ${chip}, ${chip}`
+   const line = (top: number, clusters: [number, number, number, number][], continues = false): FieldGeometry['lines'][number] =>
+      ({ top, baseline: top + 9, height: 12, clusters, ...(continues ? { continues } : {}) })
+   const first = line(0, [[0, 1, 0, 6], [1, 2, 6, 6], [2, 3, 12, 6], [3, 4, 18, 6], [4, 5, 24, 3], [5, 6, 27, 3], [6, 7, 30, 80], [7, 8, 110, 3], [8, 9, 113, 3], [9, 10, 116, 80]])
+   const second = line(14, [[9, 10, 0, 40], [10, 11, 40, 3], [11, 12, 43, 35], [12, 13, 78, 3], [13, 14, 81, 3], [14, 15, 84, 40]], true)
+   const field = (lines: FieldGeometry['lines'], page = 0, key = 'body'): FieldGeometry => ({ page, node: 'address', field: key, lines })
+   const texts = (): string => text
+
+   it('is one printing, in a paragraph, in a table cell and across a page break', () => {
+      expect(printingsOf([field([first, second])], 'address', 'body')).toHaveLength(1)
+      expect(printingsOf([field([first, second], 0, 'cell:0:0')], 'address', 'cell:0:0')).toHaveLength(1)
+      expect(printingsOf([field([first]), field([second], 1)], 'address', 'body')).toHaveLength(1)
+   })
+
+   it('still parts the rows of a repeated table whose cell is a single value', () => {
+      const rows = field([line(0, [[0, 1, 0, 40]]), line(14, [[0, 1, 0, 20]]), line(26, [[0, 1, 0, 9]], true)], 0, 'cell:0:0')
+      expect(printingsOf([rows], 'address', 'cell:0:0').map(([print]) => print.lines.length)).toEqual([1, 2])
+   })
+
+   const [printing] = printingsOf([field([first, second])], 'address', 'body')
+   const keys = (key: string, selection: CaretSelection): CaretSelection => moved(press(key, selection, { modelText: text, shownText: text, printing }))
+   const lineDrawn = ({ caret }: CaretSelection): number | undefined => caretPlace(printing, caret.offset, caret.prefersEnd)?.line
+
+   it('is stepped into with Down from any place on the line above, and left with Up', () => {
+      for (let offset = 0; offset <= 9; offset += 1) {
+         const down = keys('ArrowDown', caretOf(offset))
+         expect(lineDrawn(down), `down from ${offset}`).toBe(1)
+         expect(lineDrawn(keys('ArrowUp', down)), `up again from ${offset}`).toBe(0)
+      }
+   })
+
+   it('is walked through with Right, and Home and End stay on their line', () => {
+      const walked = [9, 10, 11, 12, 13, 14, 15].map(offset => caretPlace(printing, offset))
+      expect(walked.map(place => [place?.line, place?.x])).toEqual([[0, 116], [1, 40], [1, 43], [1, 78], [1, 81], [1, 84], [1, 124]])
+      const home = keys('Home', caretOf(13))
+      expect([home.caret.offset, lineDrawn(home)]).toEqual([10, 1])
+      const end = keys('End', caretOf(2))
+      expect([end.caret.offset, lineDrawn(end)]).toEqual([9, 0])
+      expect(keys('End', caretOf(11)).caret.offset).toBe(15)
+   })
+
+   it('is passed over when it fills a whole line', () => {
+      const [tall] = printingsOf([field([line(0, [[0, 1, 0, 6], [1, 2, 6, 80]]), line(14, [[1, 2, 0, 90]], true), line(28, [[1, 2, 0, 20], [2, 3, 20, 6]], true)])], 'address', 'body')
+      const spanned = `a${chip}b`
+      const down = moved(press('ArrowDown', caretOf(0), { modelText: spanned, shownText: spanned, printing: tall }))
+      expect(caretPlace(tall, down.caret.offset, down.caret.prefersEnd)?.line).toBe(2)
+      const up = moved(press('ArrowUp', down, { modelText: spanned, shownText: spanned, printing: tall }))
+      expect(caretPlace(tall, up.caret.offset, up.caret.prefersEnd)?.line).toBe(0)
+   })
+
+   it('takes a click on the second line, past its end and beside its values', () => {
+      const click = (x: number, y = 20): NonNullable<ReturnType<typeof offsetAtPoint>> => {
+         const hit = offsetAtPoint([field([first, second])], 0, { x, y }, texts, 'address')
+         if (hit === null) throw new Error('no hit')
+         return hit
+      }
+      expect([click(300).offset, click(300).cluster, click(300).print]).toEqual([15, null, 0])
+      expect([click(41.5).offset, click(79).offset]).toEqual([10, 12])
+      expect([click(45).offset, isOnChipEdge(click(45), 45)]).toEqual([11, true])
+      expect(isOnChipEdge(click(60), 60)).toBe(false)
+      expect(isOnChipEdge(click(76), 76)).toBe(true)
+      expect(isOnChipEdge(click(1), 1), 'the break is no edge').toBe(false)
+      expect(isOnChipEdge(click(39), 39)).toBe(true)
    })
 })
