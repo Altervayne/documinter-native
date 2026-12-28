@@ -22,7 +22,7 @@
 .typst-guide-line[data-strong] { opacity: 1; }
 .typst-guide-line[data-selected][data-axis="vertical"] { width: 2px; margin-left: -1px; }
 .typst-guide-line[data-selected][data-axis="horizontal"] { height: 2px; margin-top: -1px; }
-.typst-guide-line[data-lit] { --typst-guide-paint: var(--color-accent-fill); opacity: 1; }
+.typst-guide-line[data-lit] { --typst-guide-paint: var(--paper-accent); opacity: 1; }
 
 /* A locked category: 2 px dashes, finer than the ghost's dashed border. */
 .typst-guide-line[data-locked][data-axis="vertical"] {

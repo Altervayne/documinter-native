@@ -74,7 +74,7 @@ export function TypstCaret({ store, field, hosts, echo }: TypstCaretProps) {
          aria-hidden="true"
          data-typst-caret=""
          data-caret-look={look}
-         className={`pointer-events-none absolute z-30 -ml-[0.75px] w-[1.5px] bg-accent-fill ${look === 'hidden' ? 'opacity-0' : look === 'blink' ? BLINK_CLASS : ''}`}
+         className={`pointer-events-none absolute z-30 -ml-[0.75px] w-[1.5px] bg-(--paper-accent) ${look === 'hidden' ? 'opacity-0' : look === 'blink' ? BLINK_CLASS : ''}`}
          style={{ left: caret.x * scale, top: caret.top * scale, height: caret.height * scale }}
       />,
       host.element,

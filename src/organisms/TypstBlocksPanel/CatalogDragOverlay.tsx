@@ -31,7 +31,7 @@ const ANCHOR_NAME_LENGTH = 32
 // The chip naming where a held shape will live hangs this far under its frame.
 const PAGE_CHIP_GAP_PX = 6
 
-const DROP_FRAME_CLASS = 'pointer-events-none fixed z-[9999] rounded-[2px] border-[1.5px] border-dashed border-accent-fill bg-accent-fill/8'
+const DROP_FRAME_CLASS = 'pointer-events-none fixed z-[9999] rounded-[2px] border-[1.5px] border-dashed border-(--paper-accent) bg-(--paper-accent)/8'
 
 /** What a card drag draws over the app: a lifted copy of the card under the pointer and, over the page, where
  *  the block would land, or the muted puck saying why it cannot. Over the canvas the card collapses into the puck,
@@ -143,7 +143,7 @@ function GuideLines({ guides }: { guides: readonly ScreenGuide[] }) {
             <div
                key={index}
                aria-hidden="true"
-               className={`pointer-events-none fixed z-[9999] border-dashed border-accent-fill ${guide.orientation === 'vertical' ? 'w-0 border-l' : 'h-0 border-t'}`}
+               className={`pointer-events-none fixed z-[9999] border-dashed border-(--paper-accent) ${guide.orientation === 'vertical' ? 'w-0 border-l' : 'h-0 border-t'}`}
                style={guide.orientation === 'vertical'
                   ? { left: guide.position, top: guide.from, height: guide.to - guide.from }
                   : { top: guide.position, left: guide.from, width: guide.to - guide.from }}
@@ -167,8 +167,8 @@ function TemplateBandMarks({ bands, target }: { bands: TemplateBandBoxes; target
             <div
                key={band}
                aria-hidden="true"
-               className={`pointer-events-none fixed z-[9999] rounded-[3px] outline-[1.5px] -outline-offset-[1.5px] outline-template ${
-                  band === target ? 'bg-template/13 outline-solid' : 'bg-template/7 outline-dashed'
+               className={`pointer-events-none fixed z-[9999] rounded-[3px] outline-[1.5px] -outline-offset-[1.5px] outline-(--paper-template) ${
+                  band === target ? 'bg-(--paper-template)/13 outline-solid' : 'bg-(--paper-template)/7 outline-dashed'
                }`}
                style={markBoxOf(box)}
             >

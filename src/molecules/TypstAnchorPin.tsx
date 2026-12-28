@@ -70,7 +70,7 @@ export function TypstAnchorPin({ itemCenter, anchorPoint, anchorBox, label, side
       <>
          <div
             aria-hidden="true"
-            className={`pointer-events-none ${layer} rounded-[2px] border border-dashed border-accent-fill/75`}
+            className={`pointer-events-none ${layer} rounded-[2px] border border-dashed border-(--paper-accent)/75`}
             style={{
                left:   anchorBox.left - OUTLINE_GAP_PX,
                top:    anchorBox.top - OUTLINE_GAP_PX,
@@ -90,12 +90,12 @@ export function TypstAnchorPin({ itemCenter, anchorPoint, anchorBox, label, side
                y1={itemCenter.y - lineTop}
                x2={anchorPoint.x - lineLeft}
                y2={anchorPoint.y - lineTop}
-               className="stroke-accent-fill"
+               className="stroke-(--paper-accent)"
                strokeWidth={1.5}
                strokeDasharray="5 3"
                fill="none"
             />
-            <circle cx={itemCenter.x - lineLeft} cy={itemCenter.y - lineTop} r={3} className="fill-accent-fill" />
+            <circle cx={itemCenter.x - lineLeft} cy={itemCenter.y - lineTop} r={3} className="fill-(--paper-accent)" />
          </svg>
          <span
             aria-hidden="true"

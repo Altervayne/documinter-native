@@ -261,7 +261,7 @@ describe('the chrome of a table printing a tree', () => {
       expect(new Set(linked.map(cell => cell.style.left))).toEqual(new Set([`${COLUMNS[2]}px`]))
       // The line's own box carries no ring beside the cell's, and no outline of whole lines.
       const lineButton = document.body.querySelector<HTMLElement>(`[data-region-id="${TREE_TABLE_ID}"][data-region-copy="0.1"]`)
-      expect(lineButton?.className).not.toContain('bg-accent-fill/10')
+      expect(lineButton?.className).not.toContain('bg-(--paper-accent)/10')
       expect(all('[data-copy-outline]')).toHaveLength(0)
    })
 

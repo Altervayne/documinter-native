@@ -26,7 +26,7 @@ export function TypstVeilHandle({ topPt, pageWidthPt, scale, readout, title, isD
    const centerX = pageWidthPt * scale / 2
    return (
       <>
-         <div className="pointer-events-none absolute left-0 right-0 h-0 border-t-[1.5px] border-template" style={{ top }} />
+         <div className="pointer-events-none absolute left-0 right-0 h-0 border-t-[1.5px] border-(--paper-template)" style={{ top }} />
          <button
             type="button"
             title={title}
@@ -34,7 +34,7 @@ export function TypstVeilHandle({ topPt, pageWidthPt, scale, readout, title, isD
             onPointerDown={onDragStart}
             onClick={event => event.stopPropagation()}
             onDoubleClick={event => event.stopPropagation()}
-            className={`absolute z-[32] flex h-3.5 w-[34px] -translate-x-1/2 -translate-y-1/2 cursor-ns-resize items-center justify-center rounded-[7px] border-[1.5px] border-template shadow-lg ${
+            className={`absolute z-[32] flex h-3.5 w-[34px] -translate-x-1/2 -translate-y-1/2 cursor-ns-resize items-center justify-center rounded-[7px] border-[1.5px] border-(--paper-template) shadow-lg ${
                isDragging ? 'bg-template text-on-template' : 'bg-raised text-template hover:bg-template hover:text-on-template'
             }`}
             style={{ left: centerX, top }}

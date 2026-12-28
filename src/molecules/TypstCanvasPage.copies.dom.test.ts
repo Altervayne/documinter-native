@@ -111,7 +111,7 @@ function renderPage(overrides: Partial<ComponentProps<typeof FramedCanvasPage>> 
    act(() => root.render(createElement(LangProvider, { lang: 'en', setLang: () => {}, children: page })))
 }
 
-const SELECTED_RING = 'shadow-[inset_0_0_0_2px_var(--color-accent-fill)]'
+const SELECTED_RING = 'shadow-[inset_0_0_0_2px_var(--paper-accent)]'
 
 function buttonsOf(id: string): HTMLElement[] {
    return Array.from(container.querySelectorAll<HTMLElement>(`[data-region-id="${id}"]`))

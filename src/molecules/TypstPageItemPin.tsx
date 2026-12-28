@@ -43,8 +43,8 @@ export function TypstPageItemPin({ bounds, scale, label, scope }: TypstPageItemP
             width={center.x + LINE_MARGIN_PX}
             height={center.y + LINE_MARGIN_PX}
          >
-            <line x1={center.x} y1={center.y} x2={0} y2={0} className="stroke-template" strokeWidth={1.5} strokeDasharray="5 3" fill="none" />
-            <circle cx={center.x} cy={center.y} r={3} className="fill-template" />
+            <line x1={center.x} y1={center.y} x2={0} y2={0} className="stroke-(--paper-template)" strokeWidth={1.5} strokeDasharray="5 3" fill="none" />
+            <circle cx={center.x} cy={center.y} r={3} className="fill-(--paper-template)" />
          </svg>
          <span className="pointer-events-none absolute left-0 top-0 z-20 flex h-[22px] w-[22px] -translate-x-1/2 -translate-y-1/2 items-center justify-center rounded-full border-[1.5px] border-template bg-raised text-template shadow-lg">
             <Pin size={12} />

@@ -17,7 +17,7 @@ export function TypstCellOutline({ box, scale, isTemplate }: TypstCellOutlinePro
       <div
          aria-hidden="true"
          data-cell-outline=""
-         className={`pointer-events-none absolute rounded-[2px] outline-1 outline-dashed ${isTemplate ? 'outline-template/75' : 'outline-accent-fill/75'}`}
+         className={`pointer-events-none absolute rounded-[2px] outline-1 outline-dashed ${isTemplate ? 'outline-(--paper-template)/75' : 'outline-(--paper-accent)/75'}`}
          style={{ left: box.x * scale, top: box.y * scale, width: box.width * scale, height: box.height * scale }}
       />
    )

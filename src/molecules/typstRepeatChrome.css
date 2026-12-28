@@ -8,10 +8,10 @@
    a copy taller than a page takes an amber that reads on white. */
 
 /* ==== The selection in the other copies ==== */
-.repeat-linked-ring { position: absolute; z-index: 4; pointer-events: none; border-radius: 2px; outline: 1.5px dashed color-mix(in srgb, var(--color-accent-fill) 65%, transparent); outline-offset: -1.5px; }
+.repeat-linked-ring { position: absolute; z-index: 4; pointer-events: none; border-radius: 2px; outline: 1.5px dashed color-mix(in srgb, var(--paper-accent) 65%, transparent); outline-offset: -1.5px; }
 .repeat-linked-ring.is-pulse { animation: repeat-linked-pulse 900ms ease-out 1; }
 @keyframes repeat-linked-pulse {
-   from { background: color-mix(in srgb, var(--color-accent-fill) 26%, transparent); }
+   from { background: color-mix(in srgb, var(--paper-accent) 26%, transparent); }
    to   { background: transparent; }
 }
 .repeat-copy-outline { position: absolute; z-index: 3; pointer-events: none; border-radius: 2px; outline: 1px dashed color-mix(in srgb, var(--paper-data) 50%, transparent); outline-offset: 1px; }
@@ -25,7 +25,7 @@
 
 /* ==== A repeat printing no copy: the hidden block's hairline ==== */
 .repeat-hairline { position: absolute; z-index: 7; height: 0; border-top: 1px dashed var(--paper-data); cursor: pointer; }
-.repeat-hairline.is-selected { border-top: 2px solid var(--color-accent-fill); }
+.repeat-hairline.is-selected { border-top: 2px solid var(--paper-accent); }
 .repeat-hairline-tag { position: absolute; left: 0; top: -9px; display: inline-flex; align-items: center; gap: 5px; height: 18px; padding: 0 7px; border: 1px solid var(--paper-data); border-radius: 9px; background: #ffffff; color: #5b21b6; font: 600 10.5px/16px var(--font-sans); white-space: nowrap; cursor: pointer; }
 .repeat-hairline-tag > svg { color: var(--paper-data); }
 .repeat-hairline-tag.is-button { border-style: dashed; }
@@ -37,7 +37,7 @@
 .repeat-cut-tag > svg { color: #b45309; }
 
 /* ==== A table printing a tree: the cell picked, the rows a rule hides, the indent cap ==== */
-.tree-cell-ring { position: absolute; z-index: 5; pointer-events: none; border-radius: 2px; box-shadow: 0 0 0 2px var(--color-accent-fill); background: color-mix(in srgb, var(--color-accent-fill) 6%, transparent); }
+.tree-cell-ring { position: absolute; z-index: 5; pointer-events: none; border-radius: 2px; box-shadow: 0 0 0 2px var(--paper-accent); background: color-mix(in srgb, var(--paper-accent) 6%, transparent); }
 .tree-hidden-hairline { position: absolute; z-index: 7; height: 0; border-top: 1px dashed var(--paper-data); pointer-events: none; }
 .tree-hidden-pills { position: absolute; z-index: 8; display: flex; gap: 4px; transform: translateY(-50%); }
 .tree-hidden-pills.is-inside { transform: translate(-100%, -50%); }

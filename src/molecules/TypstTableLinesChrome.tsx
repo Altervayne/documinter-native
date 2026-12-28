@@ -106,7 +106,7 @@ export function TypstTableLinesChrome({
          ))}
          <div
             aria-hidden="true"
-            className="pointer-events-none absolute z-[26] rounded-[3px] border-[1.5px] border-accent-fill/70"
+            className="pointer-events-none absolute z-[26] rounded-[3px] border-[1.5px] border-(--paper-accent)/70"
             style={{ left, top, width: right - left, height: bottom - top }}
          />
          {view.held.map((mark, index) => (
@@ -122,7 +122,7 @@ export function TypstTableLinesChrome({
                key={`range-${index}`}
                data-lines-range={index}
                aria-hidden="true"
-               className="pointer-events-none absolute z-[28] border-[1.5px] border-accent-fill bg-accent-fill/11"
+               className="pointer-events-none absolute z-[28] border-[1.5px] border-(--paper-accent) bg-(--paper-accent)/11"
                style={{
                   left:             range.x * scale,
                   top:              range.y * scale,
@@ -136,7 +136,7 @@ export function TypstTableLinesChrome({
          {view.hoverCell !== null && (
             <div
                aria-hidden="true"
-               className="pointer-events-none absolute z-[28] border border-dashed border-accent-fill/70"
+               className="pointer-events-none absolute z-[28] border border-dashed border-(--paper-accent)/70"
                style={{ left: view.hoverCell.x * scale, top: view.hoverCell.y * scale, width: view.hoverCell.width * scale, height: view.hoverCell.height * scale }}
             />
          )}
@@ -151,7 +151,7 @@ export function TypstTableLinesChrome({
                   className={`pointer-events-none absolute z-[29] rounded-[1px] ${
                      mark.erase
                         ? 'bg-[repeating-linear-gradient(45deg,var(--color-red)_0_3px,transparent_3px_5px)] shadow-[0_0_0_1.5px_color-mix(in_srgb,var(--color-red)_55%,transparent)]'
-                        : 'shadow-[0_0_0_2px_color-mix(in_srgb,var(--color-accent-fill)_45%,transparent)]'
+                        : 'shadow-[0_0_0_2px_color-mix(in_srgb,var(--paper-accent)_45%,transparent)]'
                   }`}
                   style={{ ...segmentBox(mark, scale, thickness), ...(mark.erase ? {} : { background: paintOf(mark.style) }) }}
                />

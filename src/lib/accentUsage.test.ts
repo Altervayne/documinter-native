@@ -74,7 +74,7 @@ const ALLOWED: Record<string, { uses: number; roles: Role[] }> = {
    'molecules/ViewMenuFlyout.tsx':                           { uses: 1,  roles: ['active'] },
    'molecules/errors/ErrorToast.tsx':                        { uses: 1,  roles: ['link'] },
    'molecules/typstPanelClasses.ts':                         { uses: 2,  roles: ['focus'] },
-   'organisms/Binder/BinderControls.tsx':                    { uses: 6,  roles: ['active', 'focus'] },
+   'organisms/Binder/BinderControls.tsx':                    { uses: 9,  roles: ['active', 'focus'] },
    'organisms/Binder/BinderNav.tsx':                         { uses: 3,  roles: ['active', 'selection'] },
    'organisms/Binder/BinderNavFolder.tsx':                   { uses: 6,  roles: ['focus', 'selection', 'active'] },
    'organisms/Binder/DocumentCard.tsx':                      { uses: 3,  roles: ['selection', 'active'] },
@@ -117,7 +117,7 @@ const ALLOWED: Record<string, { uses: number; roles: Role[] }> = {
    'organisms/TypstGuidesSection/GuideCategoryGroup.tsx':    { uses: 2,  roles: ['active', 'focus'] },
    'organisms/TypstNewGuideWindow/GuideCategoryPicker.tsx':  { uses: 2,  roles: ['focus'] },
    'organisms/TypstNewGuideWindow/index.tsx':                { uses: 1,  roles: ['focus'] },
-   'organisms/TypstPreviewPanel.tsx':                        { uses: 3,  roles: ['selection'] },
+   'organisms/TypstPreviewPanel.tsx':                        { uses: 4,  roles: ['selection'] },
    'organisms/TypstRules/HiddenInSampleLine.tsx':            { uses: 2,  roles: ['link'] },
    'organisms/TypstRules/RuleWindow.tsx':                    { uses: 1,  roles: ['focus'] },
    'organisms/TypstSourcePane.tsx':                          { uses: 3,  roles: ['active', 'selection'] },
@@ -125,7 +125,7 @@ const ALLOWED: Record<string, { uses: number; roles: Role[] }> = {
    'organisms/TypstTemplateItemsSection/TemplateItemRow.tsx':  { uses: 2, roles: ['active'] },
    'organisms/TypstShapeSection/GradientStopsBar.tsx':       { uses: 2, roles: ['selection', 'focus'] },
    'organisms/TypstShapeSection/TilingPresetTiles.tsx':      { uses: 2, roles: ['active'] },
-   'molecules/TypstPenOverlay.tsx':                          { uses: 1, roles: ['active'] },
+   'molecules/TypstPenOverlay.tsx':                          { uses: 2, roles: ['active'] },
    'molecules/TypstPathPointChrome.tsx':                     { uses: 1, roles: ['active'] },
    'organisms/TypstFooterBar/index.tsx':                     { uses: 1, roles: ['active'] },
    'organisms/UpdateDialog.tsx':                             { uses: 1,  roles: ['progress'] },
@@ -161,7 +161,12 @@ function tokens(source: string): string[] {
 }
 
 function isAccentUse(token: string): boolean {
-   return ACCENT_CLASS.test(token) || token.includes('var(--color-accent-')
+   return ACCENT_CLASS.test(token) || token.includes('var(--color-accent-') || isPaperAccent(token)
+}
+
+/** The accent of the marks on the white page, read through its own property. */
+function isPaperAccent(text: string): boolean {
+   return text.includes('var(--paper-accent') || text.includes('-(--paper-accent)')
 }
 
 function variantsOf(token: string): string {
@@ -202,7 +207,7 @@ describe('the accent', () => {
       }
       for (const [path, source] of STYLE_ENTRIES) {
          for (const [selector, declarations] of cssRules(withoutDocumentAccent(source))) {
-            if (selector.includes(':hover') && declarations.includes('--color-accent-')) offenders.push(`${path}: ${selector}`)
+            if (selector.includes(':hover') && (declarations.includes('--color-accent-') || isPaperAccent(declarations))) offenders.push(`${path}: ${selector}`)
          }
       }
       expect(offenders).toEqual([])

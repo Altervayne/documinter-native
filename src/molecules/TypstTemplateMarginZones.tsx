@@ -44,7 +44,7 @@ export function TypstTemplateMarginZones({ top, bottom, hintX, scale, headerHint
                onMouseLeave={() => setHovered(current => (current === side ? null : current))}
                onClick={event => event.stopPropagation()}
                onDoubleClick={event => { event.stopPropagation(); onEnter() }}
-               className="absolute cursor-default hover:bg-template/6 hover:outline-dashed hover:outline-[1.5px] hover:-outline-offset-[1.5px] hover:outline-template"
+               className="absolute cursor-default hover:bg-(--paper-template)/6 hover:outline-dashed hover:outline-[1.5px] hover:-outline-offset-[1.5px] hover:outline-(--paper-template)"
                style={{ left: rect.x * scale, top: rect.y * scale, width: rect.width * scale, height: rect.height * scale }}
             />
          ))}

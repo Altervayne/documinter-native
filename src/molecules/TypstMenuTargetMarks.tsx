@@ -14,7 +14,7 @@ interface TypstMenuTargetMarksProps {
 
 // The page is paper in both app themes, so a field takes the violet that reads on it (index.css).
 const PAPER_DATA = 'var(--paper-data)'
-const ACCENT = 'var(--color-accent-fill)'
+const ACCENT = 'var(--paper-accent)'
 
 const LOOKS: Record<SubTargetMark['look'], { background?: string; boxShadow: string }> = {
    row:   { background: `color-mix(in srgb, ${ACCENT} 11%, transparent)`, boxShadow: 'none' },

@@ -340,7 +340,7 @@ function row(id: string): HTMLElement {
    return find(`[data-menu-row-id="${id}"]`)
 }
 
-const SELECTED_RING = 'shadow-[inset_0_0_0_2px_var(--color-accent-fill)]'
+const SELECTED_RING = 'shadow-[inset_0_0_0_2px_var(--paper-accent)]'
 
 function ringedCopies(nodeId: string): string[] {
    return all(`[data-region-id="${nodeId}"]`).filter(element => element.className.includes(SELECTED_RING)).map(element => element.getAttribute('data-region-copy') ?? 'whole')

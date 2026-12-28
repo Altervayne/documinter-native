@@ -1,5 +1,6 @@
 // -- React Imports --
 import { useEffect, useRef, useState } from 'react'
+import type { CSSProperties } from 'react'
 
 // -- Icon Imports --
 import { RefreshCw, ScanEye } from 'lucide-react'
@@ -76,7 +77,8 @@ function TypstRenderedPage({ page, pageIndex, docTheme, pageLoads, regions, sele
    const scale = renderedWidth > 0 ? renderedWidth / page.widthPt : 0
 
    return (
-      <div ref={wrapperRef} className="w-full max-w-[760px]">
+      // A dark page takes the app theme's accent; the paper accent is for white paper.
+      <div ref={wrapperRef} className="w-full max-w-[760px]" style={docTheme === 'dark' ? { '--paper-accent': 'var(--color-accent-fill)' } as CSSProperties : undefined}>
          <TypstPageImage page={page} pageIndex={pageIndex} renderedWidthPx={renderedWidth} docTheme={docTheme} pageLoads={pageLoads}>
             {scale > 0 && regions.map(region => {
                const isSelected = selectedId === region.id
@@ -91,8 +93,8 @@ function TypstRenderedPage({ page, pageIndex, docTheme, pageLoads, regions, sele
                      // Inset box-shadow rings, not borders, so the affordance never shifts the region box.
                      className={`absolute cursor-pointer rounded-[2px] transition-[background-color,box-shadow] ${
                         isSelected
-                           ? `${isErrorPanel ? 'bg-transparent' : 'bg-accent-fill/10'} shadow-[inset_0_0_0_2px_var(--color-accent-fill)]`
-                           : `bg-transparent hover:shadow-[inset_0_0_0_1.5px_color-mix(in_srgb,var(--color-accent-fill)_70%,transparent)]`
+                           ? `${isErrorPanel ? 'bg-transparent' : 'bg-(--paper-accent)/10'} shadow-[inset_0_0_0_2px_var(--paper-accent)]`
+                           : `bg-transparent hover:shadow-[inset_0_0_0_1.5px_color-mix(in_srgb,var(--paper-accent)_70%,transparent)]`
                      }`}
                      style={paddedRegionBox(region, scale)}
                   />

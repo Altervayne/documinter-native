@@ -73,7 +73,7 @@ export function TypstColumnDividers({ view, scale, dividerTitle, unresolvedHint,
                key={`cell-${index}`}
                data-column-cell={index}
                aria-hidden="true"
-               className="pointer-events-none absolute z-[25] rounded-[2px] border border-dashed border-accent-fill/55"
+               className="pointer-events-none absolute z-[25] rounded-[2px] border border-dashed border-(--paper-accent)/55"
                style={{ left: cell.x * scale, top: view.box.y * scale, width: cell.width * scale, height: view.box.height * scale }}
             />
          ))}
@@ -90,7 +90,7 @@ export function TypstColumnDividers({ view, scale, dividerTitle, unresolvedHint,
                         onClick={event => event.stopPropagation()}
                         onMouseEnter={() => setHoveredIndex(divider.index)}
                         onMouseLeave={() => setHoveredIndex(current => (current === divider.index ? null : current))}
-                        className="absolute z-30 w-3.5 -translate-x-1/2 cursor-default before:absolute before:inset-y-0 before:left-1/2 before:border-l-[1.5px] before:border-dashed before:border-muted/55 before:content-['']"
+                        className="absolute z-30 w-3.5 -translate-x-1/2 cursor-default before:absolute before:inset-y-0 before:left-1/2 before:border-l-[1.5px] before:border-dashed before:border-[#565f6b]/55 before:content-['']"
                         style={{ left, top, height }}
                      />
                      {hoveredIndex === divider.index && (
@@ -115,7 +115,7 @@ export function TypstColumnDividers({ view, scale, dividerTitle, unresolvedHint,
                      onDoubleClick={event => { event.stopPropagation(); onReset(divider.index) }}
                      onMouseEnter={() => setHoveredIndex(divider.index)}
                      onMouseLeave={() => setHoveredIndex(current => (current === divider.index ? null : current))}
-                     className="group absolute z-30 w-3.5 -translate-x-1/2 cursor-col-resize before:absolute before:inset-y-0 before:left-1/2 before:border-l-[1.5px] before:border-dashed before:border-accent-fill before:content-['']"
+                     className="group absolute z-30 w-3.5 -translate-x-1/2 cursor-col-resize before:absolute before:inset-y-0 before:left-1/2 before:border-l-[1.5px] before:border-dashed before:border-(--paper-accent) before:content-['']"
                      style={{ left, top, height }}
                   >
                      <span

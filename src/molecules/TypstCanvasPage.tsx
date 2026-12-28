@@ -174,10 +174,10 @@ function markLineAt(line: PageLine, scale: number): { left: number; top: number;
    return { left: line.x * scale, top: line.y * scale, width: line.width * scale }
 }
 
-const SELECTED_RING = 'shadow-[inset_0_0_0_2px_var(--color-accent-fill)]'
+const SELECTED_RING = 'shadow-[inset_0_0_0_2px_var(--paper-accent)]'
 
 // The ring of a selection being typed in: thinner and fainter than the selected ring, so the two never read alike.
-const TYPING_RING = 'cursor-text bg-transparent shadow-[inset_0_0_0_1px_color-mix(in_srgb,var(--color-accent-fill)_45%,transparent)]'
+const TYPING_RING = 'cursor-text bg-transparent shadow-[inset_0_0_0_1px_color-mix(in_srgb,var(--paper-accent)_45%,transparent)]'
 
 // The Vector badge's rise above a hovered region's box, as over a selected frame's.
 const VECTOR_BADGE_RISE_PX = 19
@@ -191,16 +191,16 @@ function regionClasses(tone: RegionTone, isSelected: boolean, isErrorPanel: bool
    const cursor = isRefused ? 'cursor-not-allowed'
       : isText || tone === 'filledSlot' ? 'cursor-text'
       : tone === 'filled' ? 'cursor-default' : tone === 'builtItem' ? 'cursor-move' : 'cursor-pointer'
-   if (isSelected) return `${cursor} ${isErrorPanel ? 'bg-transparent' : 'bg-accent-fill/10'} ${SELECTED_RING}`
+   if (isSelected) return `${cursor} ${isErrorPanel ? 'bg-transparent' : 'bg-(--paper-accent)/10'} ${SELECTED_RING}`
    switch (tone) {
       case 'flow':
-         return `${cursor} bg-transparent hover:shadow-[inset_0_0_0_1.5px_color-mix(in_srgb,var(--color-accent-fill)_70%,transparent)]`
+         return `${cursor} bg-transparent hover:shadow-[inset_0_0_0_1.5px_color-mix(in_srgb,var(--paper-accent)_70%,transparent)]`
       case 'filled':
       case 'filledSlot':
-         return `${cursor} bg-transparent hover:bg-template/6 hover:outline-dashed hover:outline-[1.5px] hover:-outline-offset-[1.5px] hover:outline-template`
+         return `${cursor} bg-transparent hover:bg-(--paper-template)/6 hover:outline-dashed hover:outline-[1.5px] hover:-outline-offset-[1.5px] hover:outline-(--paper-template)`
       case 'built':
       case 'builtItem':
-         return `${cursor} bg-template/5 outline-dashed outline-[1.5px] -outline-offset-[1.5px] outline-template/85 hover:bg-template/10`
+         return `${cursor} bg-(--paper-template)/5 outline-dashed outline-[1.5px] -outline-offset-[1.5px] outline-(--paper-template)/85 hover:bg-(--paper-template)/10`
    }
 }
 
@@ -391,7 +391,7 @@ export function TypstCanvasPage({
                key={`preview-${regionKey(region)}`}
                aria-hidden="true"
                data-preview-ring={region.id}
-               className="pointer-events-none absolute rounded-[2px] outline-dashed outline-2 outline-offset-[3px] outline-accent-fill"
+               className="pointer-events-none absolute rounded-[2px] outline-dashed outline-2 outline-offset-[3px] outline-(--paper-accent)"
                style={regionButtonStyle(region, scale, page)}
             />
          ))}

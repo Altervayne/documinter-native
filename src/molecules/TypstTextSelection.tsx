@@ -29,9 +29,9 @@ interface TypstTextSelectionProps {
 // # CONSTANTS #
 // #############
 
-const SELECTION_CLASS = 'rounded-[1px] bg-accent-fill/25'
+const SELECTION_CLASS = 'rounded-[1px] bg-(--paper-accent)/25'
 
-const CHIP_RING_CLASS = 'rounded-[3px] bg-data/10 shadow-[0_0_0_1.5px_var(--color-data)]'
+const CHIP_RING_CLASS = 'rounded-[3px] bg-(--paper-data)/10 shadow-[0_0_0_1.5px_var(--paper-data)]'
 
 // #############
 // # COMPONENT #

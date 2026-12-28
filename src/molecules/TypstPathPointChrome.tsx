@@ -85,7 +85,7 @@ export function TypstPathPointChrome({
    return (
       <div
          data-path-points=""
-         className="pointer-events-none absolute inset-0 z-[50] text-accent-fill"
+         className="pointer-events-none absolute inset-0 z-[50] text-(--paper-accent)"
          onClick={stopClick}
          onDoubleClick={stopClick}
          onContextMenu={event => {
@@ -101,7 +101,7 @@ export function TypstPathPointChrome({
                <>
                   <path data-path-hover="" d={segmentData(hovered, scale)} fill="none" stroke="currentColor" strokeWidth={4} strokeLinecap="round" opacity={0.45} />
                   <g data-path-plus="" transform={`translate(${pointText(hover.point, scale)})`}>
-                     <circle r={8} className="fill-canvas" stroke="currentColor" strokeWidth={1.5} />
+                     <circle r={8} className="fill-white" stroke="currentColor" strokeWidth={1.5} />
                      <path d="M -3.5 0 H 3.5 M 0 -3.5 V 3.5" fill="none" stroke="currentColor" strokeWidth={1.6} strokeLinecap="round" />
                   </g>
                </>
@@ -127,7 +127,7 @@ export function TypstPathPointChrome({
                return (
                   <g key={`handle-${side}`} data-path-handle={side}>
                      <line x1={picked.x * scale} y1={picked.y * scale} x2={handle.x * scale} y2={handle.y * scale} stroke="currentColor" strokeWidth={1} />
-                     <circle cx={handle.x * scale} cy={handle.y * scale} r={3.5} className="fill-canvas" stroke="currentColor" strokeWidth={1.5} />
+                     <circle cx={handle.x * scale} cy={handle.y * scale} r={3.5} className="fill-white" stroke="currentColor" strokeWidth={1.5} />
                      <circle
                         cx={handle.x * scale}
                         cy={handle.y * scale}
@@ -141,7 +141,7 @@ export function TypstPathPointChrome({
                )
             })}
             {nodes.map((node, index) => {
-               const fill = index === selected ? 'fill-current' : 'fill-canvas'
+               const fill = index === selected ? 'fill-current' : 'fill-white'
                return (
                   <g key={`node-${index}`} data-path-node={node.smooth === true ? 'smooth' : 'corner'} data-selected={index === selected ? '' : undefined}>
                      {node.smooth === true

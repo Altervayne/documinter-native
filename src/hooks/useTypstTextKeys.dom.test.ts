@@ -213,8 +213,8 @@ function historyInput(target: Element, inputType: string): InputEvent {
    return event
 }
 
-const TYPING_RING = 'shadow-[inset_0_0_0_1px_color-mix(in_srgb,var(--color-accent-fill)_45%,transparent)]'
-const SELECTED_RING = 'shadow-[inset_0_0_0_2px_var(--color-accent-fill)]'
+const TYPING_RING = 'shadow-[inset_0_0_0_1px_color-mix(in_srgb,var(--paper-accent)_45%,transparent)]'
+const SELECTED_RING = 'shadow-[inset_0_0_0_2px_var(--paper-accent)]'
 
 beforeEach(() => {
    globalThis.IS_REACT_ACT_ENVIRONMENT = true

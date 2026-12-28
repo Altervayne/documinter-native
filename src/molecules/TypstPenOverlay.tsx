@@ -46,7 +46,7 @@ interface TypstPenOverlayProps {
 // # CONSTANTS #
 // #############
 
-const PILL_CLASS = 'absolute -translate-y-full whitespace-nowrap rounded bg-current px-1.5 py-px font-mono text-[10.5px] font-semibold leading-4 shadow-lg'
+const PILL_CLASS = 'absolute -translate-y-full whitespace-nowrap rounded bg-accent-fill px-1.5 py-px font-mono text-[10.5px] font-semibold leading-4 shadow-lg'
 
 // The pill sits up and to the right of the aim, or to its left in the page's last fifth, clear of the paper's edge.
 const PILL_OFFSET_PX = 10
@@ -108,7 +108,7 @@ export function TypstPenOverlay({ view, scale, pageWidthPt, pageHeightPt, snaps,
                event.stopPropagation()
             }}
          />
-         <div aria-hidden="true" data-pen-overlay="" className="pointer-events-none absolute inset-0 z-[50] text-accent-fill">
+         <div aria-hidden="true" data-pen-overlay="" className="pointer-events-none absolute inset-0 z-[50] text-(--paper-accent)">
             {snaps.map((guide, index) => (
                <div
                   key={`snap-${index}`}
@@ -134,11 +134,11 @@ export function TypstPenOverlay({ view, scale, pageWidthPt, pageHeightPt, snaps,
                {last?.smooth === true && [last.in, last.out].map((handle, index) => handle !== undefined && (
                   <g key={`handle-${index}`} data-pen-handle="">
                      <line x1={last.x * scale} y1={last.y * scale} x2={handle.x * scale} y2={handle.y * scale} stroke="currentColor" strokeWidth={1} />
-                     <circle cx={handle.x * scale} cy={handle.y * scale} r={3.5} className="fill-canvas" stroke="currentColor" strokeWidth={1.5} />
+                     <circle cx={handle.x * scale} cy={handle.y * scale} r={3.5} className="fill-white" stroke="currentColor" strokeWidth={1.5} />
                   </g>
                ))}
                {nodes.map((node, index) => {
-                  const fill = index === nodes.length - 1 ? 'fill-current' : 'fill-canvas'
+                  const fill = index === nodes.length - 1 ? 'fill-current' : 'fill-white'
                   return node.smooth === true
                      ? <circle key={`node-${index}`} data-pen-node="smooth" cx={node.x * scale} cy={node.y * scale} r={4.5} className={fill} stroke="currentColor" strokeWidth={NODE_STROKE} />
                      : <rect key={`node-${index}`} data-pen-node="corner" x={node.x * scale - 4} y={node.y * scale - 4} width={8} height={8} className={fill} stroke="currentColor" strokeWidth={NODE_STROKE} />
@@ -150,7 +150,7 @@ export function TypstPenOverlay({ view, scale, pageWidthPt, pageHeightPt, snaps,
             {cursor !== null && (
                <>
                   <span
-                     className="absolute h-[5px] w-[5px] -translate-x-1/2 -translate-y-1/2 rounded-full bg-current shadow-[0_0_0_1.5px_var(--color-canvas)]"
+                     className="absolute h-[5px] w-[5px] -translate-x-1/2 -translate-y-1/2 rounded-full bg-current shadow-[0_0_0_1.5px_#ffffff]"
                      style={{ left: cursor.x * scale, top: cursor.y * scale }}
                   />
                   <span

@@ -162,7 +162,7 @@ describe('the caret', () => {
       expect(caret()?.dataset.caretLook).toBe('hidden')
       const rects = [...container.querySelectorAll<HTMLElement>('[data-text-selection="text"]')]
       expect(rects.map(rect => [rect.style.left, rect.style.top, rect.style.width])).toEqual([['90px', '60px', '50px'], ['60px', '74px', '20px']])
-      expect(rects[0].className).toContain('bg-accent-fill/25')
+      expect(rects[0].className).toContain('bg-(--paper-accent)/25')
    })
 })
 

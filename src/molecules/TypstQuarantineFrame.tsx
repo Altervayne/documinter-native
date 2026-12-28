@@ -16,7 +16,7 @@ import { useLang } from '../contexts/LangContext'
 // # CONSTANTS #
 // #############
 
-const PENDING_FRAME_CLASSES = 'bg-yellow/7 outline-2 outline-dashed outline-yellow -outline-offset-2'
+const PENDING_FRAME_CLASSES = 'bg-yellow/7 outline-2 outline-dashed outline-[#d97706] -outline-offset-2'
 
 // Closer than this to the page top, the pending tag would sit past a clipped page edge, so it tucks inside.
 const TAG_ROOM_ABOVE_PX = 20

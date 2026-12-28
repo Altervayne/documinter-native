@@ -68,14 +68,14 @@ const MEASURE_LABEL_GAP_PX = 7
 // The Vector badge's height and gap above the frame's box.
 const BADGE_RISE_PX = 19
 
-// Diagonal stripes in the warning tone: chrome over text the item covers, never printed.
-const OVERLAP_HATCH = 'repeating-linear-gradient(-45deg, color-mix(in srgb, var(--color-yellow) 38%, transparent) 0 1.5px, transparent 1.5px 6px)'
+// Diagonal stripes in an amber that reads on white: chrome over text the item covers, never printed.
+const OVERLAP_HATCH = 'repeating-linear-gradient(-45deg, color-mix(in srgb, #d97706 50%, transparent) 0 1.5px, transparent 1.5px 6px)'
 
 // The selection ring of a region (see TypstCanvasPage), carried with the frame over the lifted pixels.
-const RING_CLASS = 'pointer-events-none absolute z-[25] rounded-[2px] bg-accent-fill/10 shadow-[inset_0_0_0_2px_var(--color-accent-fill)]'
+const RING_CLASS = 'pointer-events-none absolute z-[25] rounded-[2px] bg-(--paper-accent)/10 shadow-[inset_0_0_0_2px_var(--paper-accent)]'
 
 // A 12 px dot with a 20 px hit area around it.
-const HANDLE_CLASS = "pointer-events-auto absolute h-3 w-3 -translate-x-1/2 -translate-y-1/2 rounded-full border-2 border-accent-fill bg-canvas shadow-sm before:absolute before:-inset-1 before:rounded-full before:content-['']"
+const HANDLE_CLASS = "pointer-events-auto absolute h-3 w-3 -translate-x-1/2 -translate-y-1/2 rounded-full border-2 border-(--paper-accent) bg-white shadow-sm before:absolute before:-inset-1 before:rounded-full before:content-['']"
 
 const LINE_ENDS: readonly LineEnd[] = ['start', 'end']
 
@@ -145,7 +145,7 @@ export function TypstPlacedChrome({ view, scale, pageWidthPt, pageHeightPt, rota
                style={{ left: overlap.clip.x * scale, top: overlap.clip.y * scale, width: overlap.clip.width * scale, height: overlap.clip.height * scale }}
             >
                <div
-                  className="absolute shadow-[inset_0_0_0_1.5px_var(--color-yellow)]"
+                  className="absolute shadow-[inset_0_0_0_1.5px_#d97706]"
                   style={{
                      backgroundImage: OVERLAP_HATCH,
                      ...frameStyle(overlap.frame, scale, 0),
@@ -170,7 +170,7 @@ export function TypstPlacedChrome({ view, scale, pageWidthPt, pageHeightPt, rota
             <div
                key={`guide-${index}`}
                aria-hidden="true"
-               className={`pointer-events-none absolute z-20 border-dashed border-accent-fill ${guide.orientation === 'vertical' ? 'w-0 border-l' : 'h-0 border-t'}`}
+               className={`pointer-events-none absolute z-20 border-dashed border-(--paper-accent) ${guide.orientation === 'vertical' ? 'w-0 border-l' : 'h-0 border-t'}`}
                style={guide.orientation === 'vertical'
                   ? { left: guide.position * scale, top: 0, height: pageHeightPt * scale }
                   : { top: guide.position * scale, left: 0, width: pageWidthPt * scale }}
@@ -181,7 +181,7 @@ export function TypstPlacedChrome({ view, scale, pageWidthPt, pageHeightPt, rota
             <div
                aria-hidden="true"
                data-placed-outline=""
-               className="pointer-events-none absolute z-20 rounded-[2px] border-[1.5px] border-dashed border-accent-fill"
+               className="pointer-events-none absolute z-20 rounded-[2px] border-[1.5px] border-dashed border-(--paper-accent)"
                style={frameStyle(outline, scale, REGION_PADDING_PX)}
             />
          )}
@@ -201,17 +201,17 @@ export function TypstPlacedChrome({ view, scale, pageWidthPt, pageHeightPt, rota
          ))}
          {handles !== null && (
             <div
-               className={`pointer-events-none absolute z-30 rounded-[2px] ${handles.dashed ? 'border border-dashed border-accent-fill/60' : ''}`}
+               className={`pointer-events-none absolute z-30 rounded-[2px] ${handles.dashed ? 'border border-dashed border-(--paper-accent)/60' : ''}`}
                style={frameStyle(handles.frame, scale, REGION_PADDING_PX)}
             >
                {handles.canRotate && (
                   <>
-                     <span aria-hidden="true" className="absolute left-1/2 top-[-16px] h-4 w-0 border-l-[1.5px] border-accent-fill" />
+                     <span aria-hidden="true" className="absolute left-1/2 top-[-16px] h-4 w-0 border-l-[1.5px] border-(--paper-accent)" />
                      <div
                         data-placed-handle="rotate"
                         title={rotateTitle}
                         onPointerDown={onRotateStart}
-                        className="pointer-events-auto absolute left-1/2 top-[-22px] flex h-4 w-4 -translate-x-1/2 -translate-y-1/2 cursor-grab items-center justify-center rounded-full border-2 border-accent-fill bg-canvas text-accent-text shadow-sm before:absolute before:-inset-0.5 before:rounded-full before:content-['']"
+                        className="pointer-events-auto absolute left-1/2 top-[-22px] flex h-4 w-4 -translate-x-1/2 -translate-y-1/2 cursor-grab items-center justify-center rounded-full border-2 border-(--paper-accent) bg-white text-(--paper-accent) shadow-sm before:absolute before:-inset-0.5 before:rounded-full before:content-['']"
                      >
                         <RotateCw size={10} />
                      </div>
@@ -270,10 +270,10 @@ function MeasureLine({ measure, scale }: { measure: MeasureView; scale: number }
    const lineStyle = isHorizontal
       ? { left: measure.start * scale, top: measure.across * scale, width: length }
       : { left: measure.across * scale, top: measure.start * scale, height: length }
-   const tick = isHorizontal ? 'top-[-5px] h-[9px] w-0 border-l border-accent-fill' : 'left-[-5px] w-[9px] h-0 border-t border-accent-fill'
+   const tick = isHorizontal ? 'top-[-5px] h-[9px] w-0 border-l border-(--paper-accent)' : 'left-[-5px] w-[9px] h-0 border-t border-(--paper-accent)'
    return (
       <>
-         <div aria-hidden="true" className={`pointer-events-none absolute z-20 border-accent-fill ${isHorizontal ? 'h-0 border-t' : 'w-0 border-l'}`} style={lineStyle}>
+         <div aria-hidden="true" className={`pointer-events-none absolute z-20 border-(--paper-accent) ${isHorizontal ? 'h-0 border-t' : 'w-0 border-l'}`} style={lineStyle}>
             <span className={`absolute ${tick} ${isHorizontal ? 'left-0' : 'top-0'}`} />
             <span className={`absolute ${tick} ${isHorizontal ? 'right-0' : 'bottom-0'}`} />
          </div>
