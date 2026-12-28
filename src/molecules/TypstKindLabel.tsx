@@ -109,7 +109,7 @@ export function TypstKindLabel({ store, field, hosts, regions, onSelectBlock, on
                   setMenuAt(menuAt === null ? { x: rect.left, y: rect.bottom + 2 } : null)
                }}
                onDoubleClick={event => event.stopPropagation()}
-               className="absolute z-[29] flex h-5 -translate-x-full cursor-pointer items-center gap-[5px] whitespace-nowrap rounded-t-[5px] bg-accent-fill pl-1.5 pr-[5px] text-[11px] font-semibold leading-5 text-on-accent hover:brightness-110"
+               className="absolute z-[29] flex h-5 -translate-x-full cursor-pointer items-center gap-[5px] whitespace-nowrap rounded-[5px] bg-accent-fill pl-1.5 pr-[5px] text-[11px] font-semibold leading-5 text-on-accent hover:brightness-110"
                style={{ left: region.x * scale - MARGIN_GAP_PX, top: region.y * scale }}
             >
                <TypstBlockIcon kind={slot !== undefined ? 'slot' : kindOfNode(node)} size={12} />
