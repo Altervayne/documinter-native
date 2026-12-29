@@ -11,7 +11,7 @@ import type { NewShape } from './model/placedOperations'
 import type { BlockNode, Length, NodeId, TypstDocument } from './model/types'
 
 // The anchored shapes pass test, first half: shapes of the main flow, each anchored to a paragraph and behind the text:
-// a card under its paragraph, a line, an open and a closed path, a badge on a right-aligned paragraph, and a panel on
+// a card under its paragraph, a line, an open and a closed path, a badge on a right-aligned paragraph that wraps, and a panel on
 // a paragraph of a later page. The preview bundle, its node table, the standalone .typ and each shape's anchor,
 // offsets and size (expected.json) are written to a checked-in folder the native suite (typst_anchored_shapes_tests.rs)
 // compiles. Run with UPDATE_PRESS_GATE=1 to write the folder again after a deliberate change.
@@ -64,8 +64,8 @@ function report(): TypstDocument {
    const paragraph = (id: NodeId, fields: Partial<BlockNode> = {}): BlockNode => leaf(id, 'p', { richText: [{ text: `${SENTENCE} ${SENTENCE}` }], ...fields })
    const document = flowDocument([
       paragraph('text-1'), paragraph('text-2'), paragraph('text-3'),
-      // One line only: the box of right-aligned text that wraps reaches past the margin, which moves the drop's reference.
-      leaf('totals', 'p', { richText: [{ text: 'Total due' }], align: 'right' }),
+      // Wrapped and ending in a full stop, which Typst hangs past the margin the shape is placed against.
+      paragraph('totals', { align: 'right' }),
       { kind: 'break', id: 'break', break: 'page' }, paragraph('opening'), paragraph('later'),
    ], { masters: [testMaster()], styles: { base: 'plain', headingNumbering: 'none' } })
    return SHAPES.reduce((current, { id, anchorId, drop }) => insertAnchoredShape(current, anchorId, id, drop).document, document)

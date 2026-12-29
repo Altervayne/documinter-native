@@ -21,7 +21,7 @@ A paragraph of the report runs over a few lines, so a shape held behind it cover
 
 #flow-item-marker(right, dx: -5mm, dy: -1mm, layer: "behind")[#box[#box(width: 30mm, height: 28.5mm, polygon(fill: rgb("#e5b84c"), stroke: none, (50%, 0%), (63.91%, 35.15%), (100%, 38.2%), (72.5%, 62.97%), (80.9%, 100%), (50%, 80.15%), (19.1%, 100%), (27.5%, 62.97%), (0%, 38.2%), (36.09%, 35.15%)))] <place-badge>]
 
-#align(right)[Total due]
+#align(right)[A paragraph of the report runs over a few lines, so a shape held behind it covers printed text on every one of them. A paragraph of the report runs over a few lines, so a shape held behind it covers printed text on every one of them.]
 
 #pagebreak()
 

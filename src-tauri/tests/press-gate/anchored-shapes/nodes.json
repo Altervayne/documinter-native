@@ -56,31 +56,31 @@
     "id": "totals",
     "file": "/main.typ",
     "start": 2184,
-    "end": 2208
+    "end": 2432
   },
   {
     "id": "break",
     "file": "/main.typ",
-    "start": 2210,
-    "end": 2222
+    "start": 2434,
+    "end": 2446
   },
   {
     "id": "opening",
     "file": "/main.typ",
-    "start": 2224,
-    "end": 2457
+    "start": 2448,
+    "end": 2681
   },
   {
     "id": "panel",
     "file": "/main.typ",
-    "start": 2459,
-    "end": 2610,
+    "start": 2683,
+    "end": 2834,
     "anchor": "place-panel"
   },
   {
     "id": "later",
     "file": "/main.typ",
-    "start": 2612,
-    "end": 2845
+    "start": 2836,
+    "end": 3069
   }
 ]

@@ -1,5 +1,5 @@
 // The anchored shapes pass test, native half. anchoredShapesGate.test.ts writes a report whose paragraphs carry shapes
-// behind the text (a card, a line, an open and a closed path, a star on a right-aligned line, an ellipse on a
+// behind the text (a card, a line, an open and a closed path, a star on right-aligned text that wraps, an ellipse on a
 // later page): the preview bundle with its node table, the standalone export, and each shape's anchor, offsets and size
 // (expected.json). Both must compile with no warning. In the preview each shape's box sits on its anchor's page at its
 // offsets from the anchor's line top on its side, which is where a drop computed them from; it paints before every run

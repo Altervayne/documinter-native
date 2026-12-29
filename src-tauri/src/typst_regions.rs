@@ -40,6 +40,7 @@ use serde::{Deserialize, Serialize};
 use typst::foundations::{Label, Str};
 use typst::layout::{Abs, Frame, FrameItem, GroupItem, Point, Size, Transform};
 use typst::syntax::{FileId, RootedPath, Source, Span, VirtualPath, VirtualRoot};
+use typst::text::TextItem;
 use typst::visualize::Geometry;
 #[cfg(test)]
 use typst_layout::PagedDocument;
@@ -450,6 +451,25 @@ fn is_same_box(position: Point, child: &GroupItem, size: Size) -> bool {
   position.x.approx_empty() && position.y.approx_empty() && child.frame.size().x.approx_eq(size.x) && child.frame.size().y.approx_eq(size.y)
 }
 
+/// How far the last glyph of a run may hang past the end margin: Typst sets a line ending in one of these characters
+/// that much further out (its `overhang`, on by default), so right-aligned text prints past the edge it is laid out
+/// against. Inside a line the next run covers the difference. A lone glyph never hangs.
+fn hanging_width(text: &TextItem) -> Abs {
+  let Some(glyph) = text.glyphs.last().filter(|_| text.glyphs.len() > 1) else {
+    return Abs::zero();
+  };
+  // The shares of typst-layout's inline/line.rs.
+  let share = match text.text[glyph.range()].chars().next_back() {
+    Some('.' | ',') => 0.8,
+    Some('-' | '\u{ad}') => 0.55,
+    Some('\u{60C}' | '\u{6D4}') => 0.4,
+    Some(':' | ';') => 0.3,
+    Some('\u{2013}' | '\u{2014}') => 0.2,
+    _ => 0.0,
+  };
+  glyph.x_advance.at(text.size) * share
+}
+
 /// The inked lines of text a frame holds at any depth, in the frame's coordinates. A run printing no ink (spaces
 /// alone) adds nothing.
 fn text_lines(frame: &Frame, ts: Transform, lines: &mut Vec<TextLine>) {
@@ -823,7 +843,8 @@ impl Walk<'_> {
   }
 
   /// Ends a run of glyphs sharing a span: grows its node's box, notes its baseline (None for turned text), and
-  /// gives its atom a box of its own, in the innermost copy around it.
+  /// gives its atom a box of its own, in the innermost copy around it. The node takes `laid_out`, the run without the
+  /// punctuation hanging past the margin; its atom takes `bounds`, all the run prints.
   fn close_run(
     &mut self,
     boxes: &mut HashMap<Key, Bounds>,
@@ -831,13 +852,14 @@ impl Walk<'_> {
     span: Span,
     node: Option<usize>,
     bounds: Bounds,
+    laid_out: Bounds,
     baseline: Option<f64>,
   ) {
     for copy in &mut self.copies {
       copy.lowest_text = copy.lowest_text.max(bounds.max_y);
     }
     if let Some(node) = node {
-      self.grow(boxes, node, bounds);
+      self.grow(boxes, node, laid_out);
       touched.insert(node);
       if let (Some(baseline), Some(_)) = (baseline, self.shown(bounds)) {
         self.note_baseline(node, baseline);
@@ -1034,14 +1056,17 @@ impl Walk<'_> {
             let continues_run = matches!(run, Some((run_span, _, _)) if run_span == span);
             if !continues_run {
               if let Some((run_span, node, start)) = run {
-                self.close_run(boxes, &mut touched, run_span, node, Bounds::of(item_ts, Point::new(start, top), Point::new(x, bottom)), baseline);
+                let bounds = Bounds::of(item_ts, Point::new(start, top), Point::new(x, bottom));
+                self.close_run(boxes, &mut touched, run_span, node, bounds, bounds, baseline);
               }
               run = Some((span, self.node_of(span), x));
             }
             x += glyph.x_advance.at(text.size);
           }
           if let Some((run_span, node, start)) = run {
-            self.close_run(boxes, &mut touched, run_span, node, Bounds::of(item_ts, Point::new(start, top), Point::new(x, bottom)), baseline);
+            let bounds = Bounds::of(item_ts, Point::new(start, top), Point::new(x, bottom));
+            let laid_out = Bounds::of(item_ts, Point::new(start, top), Point::new((x - hanging_width(text)).max(start), bottom));
+            self.close_run(boxes, &mut touched, run_span, node, bounds, laid_out, baseline);
           }
         }
         FrameItem::Shape(shape, span) => {
