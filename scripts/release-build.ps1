@@ -79,6 +79,13 @@ function Get-BuiltFile([string]$Folder, [string]$Pattern, [datetime]$Since) {
     return $found[0]
 }
 
+# An MSI version is digits only, so 3.0.0-rc.1 is packaged as 3.0.0.0, the number 3.0.0 gets too. Tauri lets an MSI
+# replace one of the same version, so the release still installs over its candidates.
+$msiVersion = "$(($version -split '-')[0]).0"
+$overlayPath = Join-Path ([System.IO.Path]::GetTempPath()) "$product-msi-version.json"
+$overlay = @{ bundle = @{ windows = @{ wix = @{ version = $msiVersion } } } } | ConvertTo-Json -Depth 5
+[System.IO.File]::WriteAllText($overlayPath, $overlay)
+
 # Set-Content ends the file with a newline, which ConvertTo-SecureString rejects.
 $secure = (Get-Content -LiteralPath $secretPath -Raw).Trim() | ConvertTo-SecureString
 $bstr = [Runtime.InteropServices.Marshal]::SecureStringToBSTR($secure)
@@ -89,13 +96,15 @@ try {
     $env:TAURI_SIGNING_PRIVATE_KEY_PASSWORD = [Runtime.InteropServices.Marshal]::PtrToStringBSTR($bstr)
 
     $started = Get-Date
-    npm run tauri build
+    # npm.cmd: PowerShell drops the -- on its way to npm.ps1.
+    npm.cmd run tauri build '--' --config $overlayPath
     if ($LASTEXITCODE -ne 0) { throw "npm run tauri build failed (exit $LASTEXITCODE)." }
 }
 finally {
     Remove-Item Env:TAURI_SIGNING_PRIVATE_KEY -ErrorAction SilentlyContinue
     Remove-Item Env:TAURI_SIGNING_PRIVATE_KEY_PASSWORD -ErrorAction SilentlyContinue
     [Runtime.InteropServices.Marshal]::ZeroFreeBSTR($bstr)
+    Remove-Item -LiteralPath $overlayPath -ErrorAction SilentlyContinue
     Pop-Location
 }
 
