@@ -37,7 +37,6 @@ import {
    MAX_CUSTOM_STYLES, MAX_DIVIDER_WEIGHT_PT, MAX_STYLE_NAME_LENGTH, MIN_DIVIDER_WEIGHT_PT, MIN_LINE_SPACING, NAMED_STYLE_IDS, namedStyleFields,
    STYLE_FONTS, STYLE_WEIGHTS, TEXT_LOOK_FIELDS,
 } from './styleFields'
-import { upgradeStoredPayload } from './storedPayloadUpgrade'
 import {
    CELL_PROPERTIES, LEAF_PROPERTIES, leafTakesProperty, PLACED_PROPERTIES, ROW_PROPERTIES, STYLES_PROPERTIES, TITLE_PROPERTIES,
 } from './propertyFrom'
@@ -1356,8 +1355,7 @@ function checkDocument(payload: JsonObject, version: PayloadVersion): void {
  *  carries no version: the version written is derived again on save. */
 export function parseTypstDocument(raw: unknown, options: TypstParseOptions = {}): TypstParseResult {
    try {
-      // Older spellings of stored values: removed by deleting storedPayloadUpgrade.ts and its calls in this file.
-      const payload = upgradeStoredPayload(expectObject(raw, 'typst'))
+      const payload = expectObject(raw, 'typst')
       const version = payload.version
       if (typeof version === 'number' && Number.isInteger(version) && version > TYPST_DOCUMENT_VERSION) {
          return { status: 'newer', version }
@@ -1411,7 +1409,7 @@ function checkNodesMasters(value: unknown, path: string): void {
  */
 export function parseTypstNodes(raw: unknown): TypstNodesParseResult {
    try {
-      const envelope = upgradeStoredPayload(expectObject(raw, 'clipboard'))
+      const envelope = expectObject(raw, 'clipboard')
       if (envelope.format !== TYPST_NODES_FORMAT) fail('clipboard.format', 'not Typst nodes')
       const { version, payloadVersion } = envelope
       if (typeof version === 'number' && Number.isInteger(version) && version > TYPST_NODES_VERSION) return { status: 'newer', version }
