@@ -212,7 +212,7 @@ describeWithIndex('merging a Tin with schemas', () => {
    it('says at once on the document shown that its schema has a newer version', async () => {
       act(() => root.unmount())
       localStorage.setItem(BINDER_TABS_KEY, JSON.stringify({ [TEST_BINDER]: { documentIds: ['mine'], activeDocumentId: 'mine' } }))
-      localStorage.setItem('documinter-dock-layout', JSON.stringify({
+      localStorage.setItem('documinter-dock-panels', JSON.stringify({
          activeLayout: { left: { width: 300, groups: [{ id: 'group-data', panels: ['data'], activePanel: 'data', flex: 1 }] }, right: { width: 300, groups: [] } },
          closedPanels: {}, floatingPanels: {},
       }))

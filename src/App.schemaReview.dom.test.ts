@@ -120,7 +120,7 @@ beforeEach(() => {
    globalThis.IS_REACT_ACT_ENVIRONMENT = true
    localStorage.clear()
    localStorage.setItem('documinter-lang', 'en')
-   localStorage.setItem('documinter-dock-layout', JSON.stringify({
+   localStorage.setItem('documinter-dock-panels', JSON.stringify({
       activeLayout: { left: { width: 300, groups: [{ id: 'group-data', panels: ['data'], activePanel: 'data', flex: 1 }] }, right: { width: 300, groups: [] } },
       closedPanels: {}, floatingPanels: {},
    }))

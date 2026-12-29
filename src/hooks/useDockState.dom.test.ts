@@ -15,7 +15,7 @@ declare global {
    var IS_REACT_ACT_ENVIRONMENT: boolean
 }
 
-const STORAGE_KEY = 'documinter-dock-layout'
+const STORAGE_KEY = 'documinter-dock-panels'
 const TYPST: PanelContext = { documentKind: 'typst', formatKind: 'a4-portrait', readOnly: false }
 const DOCUMINT: PanelContext = { documentKind: 'documint', formatKind: 'a4-portrait', readOnly: false }
 const DOCUMINT_INFINITE: PanelContext = { documentKind: 'documint', formatKind: 'infinite', readOnly: false }
@@ -89,6 +89,20 @@ describe('useDockState', () => {
       expect(dock.layout.left?.groups[0]).toMatchObject({ id: catalog.id, activePanel: 'data', flex: 0.25 })
       expect(dock.layout.left?.groups[1]).toMatchObject({ id: structure.id, collapsed: true })
       expect(dock.floatingPanels.block).toEqual({ top: 50, left: 60, width: 300, height: 320 })
+   })
+
+   it('starts from the dock 2.0 saved, and never writes to it', () => {
+      render(TYPST)
+      act(() => dock.setColumnWidth('left', 333))
+      const fromVersion2 = saved()
+      localStorage.clear()
+      localStorage.setItem('documinter-dock-layout', fromVersion2)
+      remount(TYPST)
+      expect(dock.layout.left?.width).toBe(333)
+      act(() => dock.setColumnWidth('left', 280))
+      expect(localStorage.getItem('documinter-dock-layout')).toBe(fromVersion2)
+      remount(TYPST)
+      expect(dock.layout.left?.width).toBe(280)
    })
 
    it('hides a floating window that does not apply and shows it again at its geometry', () => {

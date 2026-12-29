@@ -116,7 +116,7 @@ beforeEach(() => {
    localStorage.clear()
    localStorage.setItem('documinter-lang', 'en')
    localStorage.setItem(BINDER_TABS_KEY, JSON.stringify({ [BINDER]: { documentIds: ['doc-1', 'doc-2'], activeDocumentId: 'doc-1' } }))
-   localStorage.setItem('documinter-dock-layout', JSON.stringify({
+   localStorage.setItem('documinter-dock-panels', JSON.stringify({
       activeLayout: { left: { width: 300, groups: [{ id: 'catalog-group', panels: ['blocks'], activePanel: 'blocks', flex: 1 }] }, right: null },
       closedPanels: {}, floatingPanels: {},
    }))

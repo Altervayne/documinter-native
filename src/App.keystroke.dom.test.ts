@@ -591,7 +591,7 @@ beforeEach(() => {
    Object.assign(HTMLImageElement.prototype, { decode: () => new Promise(() => {}) })
    localStorage.clear()
    localStorage.setItem('documinter-lang', 'en')
-   localStorage.setItem('documinter-dock-layout', dockLayout())
+   localStorage.setItem('documinter-dock-panels', dockLayout())
    localStorage.setItem(BINDER_TABS_KEY, JSON.stringify({ [BINDER]: { documentIds: ['memoir'], activeDocumentId: 'memoir' } }))
    vi.stubGlobal('ResizeObserver', WidthObserver)
    Object.assign(globalThis, { CSS: { escape: (value: string) => value } })

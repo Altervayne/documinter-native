@@ -55,7 +55,10 @@ function defaultWindowPlacement(existingCount: number): WindowPlacement {
    }
 }
 
-const STORAGE_KEY = 'documinter-dock-layout'
+const STORAGE_KEY = 'documinter-dock-panels'
+// The 2.0 key, read once to seed the first load and never written: 2.0 draws a blank window over a stored panel it does
+// not know, so an app rolled back to it must find its own layout there.
+const VERSION_2_KEY = 'documinter-dock-layout'
 
 // Legacy keys from the pre-dock single Structure panel, read once to migrate the first load.
 const LEGACY_OPEN_KEY = 'documinter-panel-open'
@@ -86,7 +89,7 @@ function migrateFromLegacy(): DockStorage {
  *  none or it is unreadable. */
 function loadStorage(): DockStorage {
    try {
-      const raw = localStorage.getItem(STORAGE_KEY)
+      const raw = localStorage.getItem(STORAGE_KEY) ?? localStorage.getItem(VERSION_2_KEY)
       // Only the sides and hosts of the rules matter here; which panels open by default is read at placement.
       const normalized = raw === null ? null : normalizeDockStorage(JSON.parse(raw), ALL_PANEL_IDS, PANEL_PLACEMENT_RULES.typst, newGroupId)
       if (normalized !== null) {
