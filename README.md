@@ -7,29 +7,40 @@
 
   [![License: AGPL v3](https://img.shields.io/badge/License-AGPL_v3-blue.svg)](./LICENSE)
   ![Platform: Windows](https://img.shields.io/badge/platform-Windows_x64-informational)
-  ![Version](https://img.shields.io/badge/version-2.0.0-success)
+  ![Version](https://img.shields.io/badge/version-3.0.0--rc.1-success)
   ![Built with Tauri](https://img.shields.io/badge/built_with-Tauri_2-24C8DB)
 </div>
 
 ---
 
+<p align="center">
+  <picture>
+    <source media="(prefers-color-scheme: light)" srcset="src/assets/documint-screenshot-light.png" />
+    <img src="src/assets/documint-screenshot.png" alt="A technical guide open in Documinter, with the Structure panel beside a Python code block, a chart and a callout" width="900" />
+  </picture>
+</p>
+
 Documinter is a documentation builder where the editor *is* the preview. There is no form
 to fill in and no Markdown to remember: you click a heading to rename it, click a paragraph
 to type, drag a block to move it, and what you see is exactly what exports.
 
+It makes two kinds of document. A **Documint** is a technical document built from blocks, for
+guides and references. A **Typst document** is laid out on the page itself, for anything that has
+to print well, and the **Press** fills it with your data to make invoices and reports.
+
 Your work lives in a **Binder**, a real folder on your disk. Every document is a
 human-readable `.mint` file, and a rebuildable `.documinter/` index gives you instant search
-and sort without ever being the source of truth. Nothing leaves your machine: no account, no
-cloud, no telemetry. When you are done, Documinter emits a single self-contained HTML file or
-a real A4 PDF.
+and sort without ever being the source of truth. Your documents never leave your machine: no
+account, no cloud, no telemetry. The app only goes online to check GitHub for a new version. When
+you are done, Documinter emits a single self-contained HTML file or a real A4 PDF.
 
 ## Features
 
 ### Authoring
 
 - **Click-to-edit everything**, inline in the live document, with no separate forms.
-- **Sections and 14 block types**: paragraphs, headings, callouts (info / valid / warning /
-  danger), code, math, graphs, lists, checklists, tables, images, diagrams, containers, and
+- **Sections and 15 block types**: paragraphs, headings, callouts (info / valid / warning /
+  danger), quotes, code, math, graphs, lists, checklists, tables, images, diagrams, containers, and
   rules.
 - **Home-grown block renderers**: LaTeX math (via Temml to MathML), zero-dependency SVG
   **graphs** with analytical overlays (trend, moving average, standard deviation, ...),
@@ -37,6 +48,28 @@ a real A4 PDF.
   annotation, all self-contained in the export.
 - **Drag and drop** to reorder across sections, containers, and pages, with undo / redo and
   undo-on-delete.
+
+### Typst documents
+
+- **Type and lay out directly on the page**, rendered by an embedded [Typst](https://typst.app/)
+  compiler, so the page you edit is the page that prints.
+- **Page templates**, columns, grids, rulers and guides, and items placed exactly where you want
+  them or anchored to the text.
+- **Styles** for text and headings, and **shapes**: ready-made ones, imported SVG, or your own
+  drawn with the pen.
+- Export as **PDF** or as plain **`.typ` source** that compiles with stock Typst, without
+  Documinter.
+
+### The Press
+
+- **Fill a document with data**: declare the fields, place them in the text, and check the result
+  against as many sample data sets as you need.
+- **Repeat** a block, a card, or a table row for each entry, print nested data as a table, and
+  **show, hide, or restyle** content by rule.
+- The **Schema editor** describes the data on its own, as a map, a written list, or a table of
+  cases. Schemas are versioned, and documents that follow one can be updated to its new version.
+- Export a folder with the Typst source, a JSON schema, and the samples, ready to be fed with JSON
+  by your own software.
 
 ### Code blocks
 
@@ -66,6 +99,8 @@ a real A4 PDF.
 - Export **presentation chrome** (watermark, header, logo, nav) and running header / footer
   bands, baked into the export only, never into the `.mint`.
 - Photoshop-style **dockable panels** and floating per-block editor windows.
+- **App colors of your own**: start from a preset or pick an accent, and Documinter works out a
+  readable light and dark palette from it.
 - **Self-contained HTML** (all CSS inlined, sidebar nav with scroll-spy, mobile responsive, no
   framework needed to view it) and a **direct-to-file A4 PDF**. Markdown and JSON round-trip too.
 
@@ -73,21 +108,35 @@ a real A4 PDF.
 
 - A **`.mint` file association**: double-click a document in your file manager to open it in
   its Binder.
+- **Automatic updates**: the app tells you when a new version is out, and installs it when you say
+  so.
 - Native save / open dialogs, single-instance launch, and a bilingual **EN / FR** UI and
   exported HTML.
 
 ## Screenshots
 
 <p align="center">
-  <img src="src/assets/binder-select-screenshot.png" alt="The Binder picker, where a working folder is chosen or created" width="900" />
+  <img src="src/assets/typst-screenshot.png" alt="A quarterly report being laid out on an A4 page, its round Q3 badge selected and its position and size shown in the inspector" width="900" />
 </p>
 
 <p align="center">
-  <img src="src/assets/binder-view-screenshot.png" alt="A Binder's All Documents view, with a document card showing its page preview, fields and sections" width="900" />
+  <img src="src/assets/press-screenshot.png" alt="An invoice filled from sample data, with the data fields on the left and the rules that show or hide lines on the right" width="900" />
 </p>
 
 <p align="center">
-  <img src="src/assets/documint-screenshot.png" alt="The editor, with the Structure panel docked on the left and a document showing a TypeScript code block, a checklist and a warning callout" width="900" />
+  <img src="src/assets/schema-screenshot.png" alt="The Map view of an invoice schema, its client, address, lines, taxes and payment drawn as linked cards with sample values" width="900" />
+</p>
+
+<p align="center">
+  <img src="src/assets/appearance-screenshot.png" alt="The app colors settings with a custom pink accent applied to the whole window" width="900" />
+</p>
+
+<p align="center">
+  <img src="src/assets/binder-view-screenshot.png" alt="The All Documents view of a Binder, with documents shown as cards with previews of their first pages" width="900" />
+</p>
+
+<p align="center">
+  <img src="src/assets/binder-select-screenshot.png" alt="The Binder switcher, listing the current Binder and two others to switch to" width="900" />
 </p>
 
 ## Tech stack
@@ -96,8 +145,9 @@ a real A4 PDF.
   installer and a native app.
 - **Rust** owns the filesystem Binder backend, the rebuildable `.documinter/` SQLite index, the
   direct-to-file PDF (WebView2 `PrintToPdf` via `webview2-com`), the native dialogs, the live
-  file watcher, and the `.mint` launch handling. It is built on the Tauri `fs`, `dialog`, `sql`,
-  `persisted-scope`, and `single-instance` plugins.
+  file watcher, and the `.mint` launch handling. It also embeds the **[Typst](https://typst.app/)**
+  compiler. It is built on the Tauri `fs`, `dialog`, `sql`, `persisted-scope`, `single-instance`,
+  and `updater` plugins.
 - **[React 19](https://react.dev/)** (with the React Compiler), **TypeScript** (strict),
   **[Vite 8](https://vite.dev/)** (Rolldown), and **[Tailwind CSS v4](https://tailwindcss.com/)**.
   Drag-and-drop by **[@dnd-kit](https://dndkit.com/)**, icons by **[Lucide](https://lucide.dev/)**,
