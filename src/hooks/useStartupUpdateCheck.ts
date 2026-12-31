@@ -10,6 +10,7 @@ import { useEffect } from 'react'
 // -- Utils Imports --
 import { isTauri } from '../lib/platform'
 import { checkForUpdates } from '../lib/updater/updaterStore'
+import { watchForTyping } from '../lib/updater/workSinceLaunch'
 
 /** How long after boot the check waits. */
 export const STARTUP_UPDATE_DELAY_MS = 5000
@@ -22,6 +23,8 @@ export function resetStartupUpdateCheck(): void {
 }
 
 export function useStartupUpdateCheck(): void {
+   useEffect(watchForTyping, [])
+
    useEffect(() => {
       if (scheduled || !isTauri()) return
       const timer = window.setTimeout(() => {

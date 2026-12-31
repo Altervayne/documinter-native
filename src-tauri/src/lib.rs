@@ -14,6 +14,7 @@ mod panic_hook;
 mod pdf_outline;
 // The system name and version for the Platform line of an error report.
 mod platform;
+mod pre_release;
 // Recovery copies of unsaved documents, written when the whole app crashes.
 mod recovery_copy;
 // In-process Typst compiler backing the live document preview.
@@ -676,6 +677,7 @@ pub fn run() {
       error_log::read_error_log,
       error_log::clear_error_log,
       platform::platform_description,
+      pre_release::check_release_update,
       recovery_copy::write_recovery_copy,
       recovery_copy::read_recovery_copies,
       recovery_copy::delete_recovery_copy

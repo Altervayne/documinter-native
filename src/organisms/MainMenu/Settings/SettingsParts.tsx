@@ -49,7 +49,7 @@ export function SettingsGroup({ title, titleHint, keepTitle = false, filter, chi
 interface SettingsRowProps {
    id:       SettingsRowId
    label:    string
-   hint?:    string
+   hint?:    ReactNode
    filter:   SettingsFilter
    /** The control stands under the label, full width (a grid of presets, a pair of fields), not at its right. */
    stacked?: boolean

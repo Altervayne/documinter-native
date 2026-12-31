@@ -20,7 +20,7 @@ export { foldForSearch }
 export type SettingsCategoryId = 'general' | 'appearance' | 'editing' | 'shortcuts' | 'newExport' | 'launch' | 'binders'
 
 export type SettingsRowId =
-   | 'language' | 'units' | 'updates'
+   | 'language' | 'units' | 'updates' | 'preReleases'
    | 'appTheme' | 'colorsPresets' | 'colorsAccent' | 'colorsBandMode' | 'colorsTint' | 'colorsStrength' | 'colorsAccentTint' | 'colorsContrast'
    | 'colorsPreview' | 'colorsShare' | 'colorsReset'
    | 'rulers' | 'guides' | 'highlightDataFields'
@@ -78,6 +78,7 @@ export const SETTINGS_INDEX: readonly SettingsIndexEntry[] = [
    { id: 'language', category: 'general', labelKey: 'language', keywords: ['English', 'Français', 'French', 'anglais', 'langue', 'idioma'] },
    { id: 'units',    category: 'general', labelKey: 'typstUnits', keywords: ['mm', 'cm', 'in', 'pt', 'millimetres', 'millimètres', 'centimetres', 'inches', 'pouces', 'points', 'length', 'longueur', 'measure', 'mesure'] },
    { id: 'updates', category: 'general', labelKey: 'updateSettingsLabel', keywords: ['update', 'upgrade', 'version', 'check', 'new version', 'release', 'mise à jour', 'mettre à jour', 'rechercher', 'nouvelle version', 'Documinter'], nativeOnly: true },
+   { id: 'preReleases', category: 'general', labelKey: 'preReleaseLabel', keywords: ['prerelease', 'release candidate', 'rc', 'beta', 'bêta', 'test', 'tester', 'update', 'mise à jour', 'version', 'automatic', 'automatique', 'install', 'installer'], nativeOnly: true },
 
    { id: 'appTheme',       category: 'appearance', labelKey: 'appLabel', keywords: ['light', 'dark', 'theme', 'mode', 'clair', 'sombre', 'thème', 'night', 'nuit'] },
    { id: 'colorsPresets',  category: 'appearance', labelKey: 'palettePresets', keywords: ['App colors', 'Couleurs de l\'application', 'palette', 'Mint', 'Sage', 'Graphite', 'Rose', 'Forest', 'High contrast', 'menthe', 'forêt', 'contraste élevé'] },
@@ -131,16 +132,36 @@ function startsWord(folded: string, token: string): boolean {
    return folded.startsWith(token) || folded.includes(` ${token}`)
 }
 
+/** What a row is found by, folded for the search. */
+interface FoldedEntry {
+   labels:         readonly string[]
+   keywords:       readonly string[]
+   categoryLabels: readonly string[]
+}
+
+const foldedEntries = new Map<SettingsIndexEntry, FoldedEntry>()
+
+/** The folded texts of a row, worked out once: folding every row again at each letter typed is most of a search. */
+function foldedEntry(entry: SettingsIndexEntry): FoldedEntry {
+   const known = foldedEntries.get(entry)
+   if (known !== undefined) return known
+   const inBoth = (key: SettingsIndexEntry['labelKey']): string[] => [translations.en[key], translations.fr[key]].map(foldForSearch)
+   const category = SETTINGS_CATEGORIES.find(candidate => candidate.id === entry.category)
+   const folded: FoldedEntry = {
+      labels:         inBoth(entry.labelKey),
+      keywords:       entry.keywords.map(foldForSearch),
+      categoryLabels: category === undefined ? [] : inBoth(category.labelKey),
+   }
+   foldedEntries.set(entry, folded)
+   return folded
+}
+
 function tokenScore(entry: SettingsIndexEntry, token: string): number {
-   const labels = [translations.en[entry.labelKey], translations.fr[entry.labelKey]].map(foldForSearch)
+   const { labels, keywords, categoryLabels } = foldedEntry(entry)
    if (labels.some(label => startsWord(label, token))) return SCORE_LABEL_WORD
    if (labels.some(label => label.includes(token))) return SCORE_LABEL
-   if (entry.keywords.some(keyword => foldForSearch(keyword).includes(token))) return SCORE_KEYWORD
-   const category = SETTINGS_CATEGORIES.find(candidate => candidate.id === entry.category)
-   if (category !== undefined) {
-      const categoryLabels = [translations.en[category.labelKey], translations.fr[category.labelKey]].map(foldForSearch)
-      if (categoryLabels.some(label => label.includes(token))) return SCORE_CATEGORY
-   }
+   if (keywords.some(keyword => keyword.includes(token))) return SCORE_KEYWORD
+   if (categoryLabels.some(label => label.includes(token))) return SCORE_CATEGORY
    return 0
 }
 

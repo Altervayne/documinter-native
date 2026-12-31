@@ -3,6 +3,9 @@
  * read through useSyncExternalStore: the dialog and the page sit in different trees, and the state must outlive
  * both. The plugin's Update handle is a backend resource, so it lives beside the state; a newer check releases
  * the one it replaces.
+ *
+ * An automatic install (pre-releases only, Settings) downloads quietly at launch, then counts down before it restarts
+ * the app. It gives way to the prompt when the writer has started to work, and for a version it already tried.
  */
 
 // -- React Imports --
@@ -13,8 +16,11 @@ import { readDismissedUpdate, writeDismissedUpdate } from '../appSettings'
 import { holdInput } from '../heldInput'
 import { readBeforeInstall } from './beforeInstall'
 import { createProgressFeed } from './downloadProgress'
+import { readAutomaticInstall, readPreReleaseMode, writeAutomaticInstall } from './preReleaseChoice'
+import { isPreRelease } from './releaseVersion'
 import { IDLE, errorMessage, reduceUpdater, runCheck, shouldPrompt, type UpdateInfo, type UpdaterEvent, type UpdaterState } from './updaterMachine'
 import { checkForUpdate, downloadUpdate, installUpdate, relaunchApp, releaseUpdate } from './updaterPlugin'
+import { isWorking } from './workSinceLaunch'
 
 // -- Type Imports --
 import type { Update } from '@tauri-apps/plugin-updater'
@@ -31,6 +37,13 @@ export interface UpdaterSnapshot {
    promptOpen: boolean
 }
 
+// #############
+// # CONSTANTS #
+// #############
+
+/** How long an automatic install leaves to refuse it. */
+export const COUNTDOWN_SECONDS = 10
+
 // #########
 // # STATE #
 // #########
@@ -41,6 +54,7 @@ let snapshot: UpdaterSnapshot = INITIAL
 let held: Update | null = null
 /** The handle whose installer is downloaded. */
 let downloaded: Update | null = null
+let countdown: ReturnType<typeof setInterval> | null = null
 const listeners = new Set<() => void>()
 
 function publish(next: Partial<UpdaterSnapshot>): void {
@@ -72,6 +86,7 @@ function subscribe(listener: () => void): () => void {
 
 /** Puts the store back to its first state. For tests. */
 export function resetUpdaterStore(): void {
+   stopCountdown()
    held = null
    downloaded = null
    snapshot = INITIAL
@@ -82,13 +97,54 @@ export function resetUpdaterStore(): void {
 // # ACTIONS #
 // ###########
 
+function stopCountdown(): void {
+   if (countdown !== null) clearInterval(countdown)
+   countdown = null
+}
+
+/** Downloads the update held, unless it is there already. */
+async function downloadHeld(update: Update, onProgress: (progress: number | null) => void): Promise<void> {
+   if (downloaded === update) return
+   await downloadUpdate(update, createProgressFeed(onProgress))
+   downloaded = update
+}
+
+/** Downloads the announced pre-release without a word, then counts down to the restart. */
+async function installAutomatically(update: Update): Promise<void> {
+   dispatch({ type: 'download' })
+   try {
+      await downloadHeld(update, progress => dispatch({ type: 'progress', progress }))
+   } catch {
+      // Offline or cut short: the prompt offers it, and the next launch tries again.
+      dispatch({ type: 'offer' })
+      publish({ promptOpen: true })
+      return
+   }
+   if (isWorking()) {
+      dispatch({ type: 'offer' })
+      publish({ promptOpen: true })
+      return
+   }
+   // Kept before the countdown, not before the install: the installer ends the app too soon for a late write to last.
+   writeAutomaticInstall(update.version)
+   let seconds = COUNTDOWN_SECONDS
+   dispatch({ type: 'count', seconds })
+   publish({ promptOpen: true })
+   countdown = setInterval(() => {
+      seconds -= 1
+      if (seconds > 0) dispatch({ type: 'count', seconds })
+      else void installAnnouncedUpdate()
+   }, 1000)
+}
+
 /** Runs a check. A running check or download is left alone. A failure at startup stays silent; a manual one shows. */
 export async function checkForUpdates(source: CheckSource): Promise<void> {
    const kind = snapshot.state.kind
-   if (kind === 'checking' || kind === 'downloading' || kind === 'ready') return
+   if (kind === 'checking' || kind === 'downloading' || kind === 'ready' || kind === 'counting') return
+   const mode = readPreReleaseMode()
    dispatch({ type: 'check' })
    const outcome = await runCheck(async (): Promise<UpdateInfo | null> => {
-      const update = await checkForUpdate()
+      const update = await checkForUpdate(mode !== 'off')
       hold(update)
       return update ? { version: update.version, notes: update.body ?? '' } : null
    })
@@ -99,7 +155,13 @@ export async function checkForUpdates(source: CheckSource): Promise<void> {
    }
    dispatch(outcome)
    if (outcome.type !== 'checked' || !outcome.update) return
-   if (source === 'manual' || shouldPrompt(outcome.update.version, readDismissedUpdate())) publish({ promptOpen: true })
+   const { version } = outcome.update
+   const isAutomatic = source === 'startup' && mode === 'auto' && isPreRelease(version)
+   if (isAutomatic && held !== null && readAutomaticInstall() !== version) {
+      await installAutomatically(held)
+      return
+   }
+   if (source === 'manual' || shouldPrompt(version, readDismissedUpdate())) publish({ promptOpen: true })
 }
 
 /** Downloads the announced update, saves the work the app holds, then installs and relaunches. What cannot be saved
@@ -107,15 +169,14 @@ export async function checkForUpdates(source: CheckSource): Promise<void> {
 export async function installAnnouncedUpdate(): Promise<void> {
    const update = held
    if (!update || snapshot.state.kind === 'downloading' || snapshot.state.kind === 'ready') return
+   const isAutomatic = snapshot.state.kind === 'counting'
+   stopCountdown()
    dispatch({ type: 'download' })
-   if (downloaded !== update) {
-      try {
-         await downloadUpdate(update, createProgressFeed(progress => dispatch({ type: 'progress', progress })))
-         downloaded = update
-      } catch (error) {
-         dispatch({ type: 'installFailed', message: errorMessage(error) })
-         return
-      }
+   try {
+      await downloadHeld(update, progress => dispatch({ type: 'progress', progress }))
+   } catch (error) {
+      dispatch({ type: 'installFailed', message: errorMessage(error) })
+      return
    }
    dispatch({ type: 'progress', progress: 1 })
 
@@ -126,6 +187,7 @@ export async function installAnnouncedUpdate(): Promise<void> {
    try {
       const reason = work === null ? null : await work.prepare()
       if (reason !== null) {
+         if (isAutomatic) writeAutomaticInstall(null)
          dispatch({ type: 'held', message: reason })
          return
       }
@@ -147,7 +209,12 @@ export async function installAnnouncedUpdate(): Promise<void> {
 export function dismissUpdatePrompt(): void {
    const { state } = snapshot
    if (state.kind === 'downloading' || state.kind === 'ready') return
-   if (state.kind === 'available' || state.kind === 'error') {
+   if (state.kind === 'counting') {
+      // Refused for this launch only.
+      stopCountdown()
+      writeAutomaticInstall(null)
+      dispatch({ type: 'offer' })
+   } else if (state.kind === 'available' || state.kind === 'error') {
       if (state.update) writeDismissedUpdate(state.update.version)
    }
    publish({ promptOpen: false })
@@ -156,6 +223,11 @@ export function dismissUpdatePrompt(): void {
 // #########
 // # HOOK  #
 // #########
+
+/** The snapshot outside React. */
+export function readUpdater(): UpdaterSnapshot {
+   return snapshot
+}
 
 /** The store's current snapshot. */
 export function useUpdater(): UpdaterSnapshot {

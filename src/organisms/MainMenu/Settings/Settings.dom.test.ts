@@ -14,6 +14,7 @@ import { readHighlightDataFields, writeHighlightDataFields } from '../../../lib/
 import { readTypstExportFiles } from '../../../lib/typst/exportFilesChoice'
 import { readNewDocumentDefaults } from '../../../lib/newDocumentDefaults'
 import { readShowGuides, readShowRulers, writeLengthUnit, writeShowGuides, writeShowRulers } from '../../../lib/appSettings'
+import { readPreReleaseMode } from '../../../lib/updater/preReleaseChoice'
 import { resetUpdaterStore } from '../../../lib/updater/updaterStore'
 import { PALETTE_STYLE_ID, bootAppPalette, getAppPalette } from '../../../lib/palette'
 import type { Lang } from '../../../lib/i18n'
@@ -217,7 +218,7 @@ describe('the page', () => {
       expect(categoryButton('shortcuts').textContent).toBe('Raccourcis clavier')
       expect(categoryButton('newExport').textContent).toBe('Nouveaux documents et export')
       expect(categoryButton('launch').textContent).toBe('Lancement')
-      expect(searchField().placeholder).toBe('Rechercher un paramètre')
+      expect(searchField().placeholder).toBe('Rechercher')
    })
 })
 
@@ -250,6 +251,30 @@ describe('General', () => {
       const row = container.querySelector('[data-setting-id="updates"]')
       expect(row?.textContent).toContain('Current version')
       expect(row?.querySelector('button')?.textContent).toBe('Check for updates')
+   })
+
+   it('installs pre-releases by itself only once the warning is accepted, with a copy kept', () => {
+      render({ controls: makeControls() })
+      expect(checked('Pre-releases')).toBe('Off')
+      click(radio('Pre-releases', 'Tell me'))
+      expect(readPreReleaseMode()).toBe('tell')
+
+      const inDialog = (name: string) => [...document.querySelectorAll<HTMLButtonElement>('[role="dialog"] button')].find(button => button.textContent === name)!
+      click(radio('Pre-releases', 'Install automatically'))
+      click(inDialog('Cancel'))
+      expect(document.querySelector('[role="dialog"]')).toBeNull()
+      expect(readPreReleaseMode()).toBe('tell')
+
+      click(radio('Pre-releases', 'Install automatically'))
+      expect(inDialog('Install automatically').disabled).toBe(true)
+      click(inDialog('Install automatically'))
+      expect(readPreReleaseMode()).toBe('tell')
+      click(inDialog('I keep a copy of my Binders somewhere else'))
+      click(inDialog('Install automatically'))
+      expect(document.querySelector('[role="dialog"]')).toBeNull()
+      expect(checked('Pre-releases')).toBe('Install automatically')
+      expect(readPreReleaseMode()).toBe('auto')
+      expect(container.querySelector('[data-setting-id="preReleases"]')?.textContent).toContain('They can damage documents')
    })
 
    it('words a failed check as a failure, never as up to date', async () => {

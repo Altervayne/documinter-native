@@ -13,6 +13,9 @@ import { Info, Search, Trash2, X } from 'lucide-react'
 // -- Atom Imports --
 import { Button } from '../../atoms/Button'
 
+// -- Utils Imports --
+import { clsx } from '../../lib/clsx'
+
 // ##########
 // # STRIP  #
 // ##########
@@ -53,7 +56,7 @@ export function StripSearch({ value, onChange, placeholder, inputRef, shortcutHi
             onKeyDown={event => { if (event.key === 'Escape' && value !== '') onChange('') }}
             placeholder={placeholder}
             aria-label={placeholder}
-            className="h-7 w-full bg-control border border-border rounded-md pl-8 pr-8 text-[13px] text-text outline-none focus:border-accent-fill transition-colors placeholder:text-faint"
+            className={clsx('h-7 w-full bg-control border border-border rounded-md pl-8 text-[13px] text-text outline-none focus:border-accent-fill transition-colors placeholder:text-faint', value === '' && shortcutHint !== undefined ? 'pr-14 text-ellipsis' : 'pr-8')}
          />
          {!value && shortcutHint !== undefined && (
             <kbd className="absolute right-2.5 top-1/2 -translate-y-1/2 font-mono text-[10.5px] text-faint pointer-events-none">{shortcutHint}</kbd>

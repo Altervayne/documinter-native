@@ -177,6 +177,7 @@ import { PromoteToTypstDialog } from './organisms/PromoteToTypstDialog'
 import { ToastContainer } from './atoms/ToastContainer'
 import { UpdateDialog } from './organisms/UpdateDialog'
 import { dismissUpdatePrompt } from './lib/updater/updaterStore'
+import { noteWork } from './lib/updater/workSinceLaunch'
 import { RecoveryBar } from './molecules/recovery/RecoveryBar'
 import { SurfaceBoundary } from './organisms/errors/SurfaceBoundary'
 import { HeaderBoundary } from './organisms/errors/HeaderBoundary'
@@ -524,6 +525,7 @@ export default function App() {
       const editedTab = base.find(document => document.tabKey === tabKey)
       // A tab showing a recovery copy takes no edit: it is there to compare.
       if (!editedTab || readOnlyTabsRef.current.has(tabKey)) return
+      noteWork()
       if (isPerfTraceEnabled()) noteEditOrigin(nowMs())
       const previous = historyRef.current.get(tabKey) ?? emptyHistory()
       const { coalesceMs, depthCap } = historyLimitsOf(editedTab.kind === 'typst', isTypstTextUndoKind(kind))

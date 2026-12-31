@@ -159,7 +159,7 @@ export function MainMenuRail({ section, onSelect, tabCount, switcherRequested, o
                <Info size={14} />
                {!folded && <span>{t.aboutFoot}</span>}
             </button>
-            {!folded && <span className="ml-auto font-mono">{APP_VERSION}</span>}
+            {!folded && <span className="ml-auto whitespace-nowrap font-mono">{APP_VERSION}</span>}
          </div>
       </nav>
    )

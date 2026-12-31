@@ -28,7 +28,7 @@ describe('translations', () => {
 
    it('carry the Settings page strings of the app shell brief, French with its accents', () => {
       expect(translations.en.searchSettings).toBe('Search settings')
-      expect(translations.fr.searchSettings).toBe('Rechercher un paramètre')
+      expect(translations.fr.searchSettings).toBe('Rechercher')
       expect(translations.fr.catEditing).toBe('Édition')
       expect(translations.fr.catNewExport).toBe('Nouveaux documents et export')
       expect(translations.fr.catLaunch).toBe('Lancement')

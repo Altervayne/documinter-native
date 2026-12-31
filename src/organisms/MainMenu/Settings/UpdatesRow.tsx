@@ -24,6 +24,7 @@ function resultLine(state: UpdaterState, t: T): string | null {
       case 'upToDate':    return t.updateUpToDate
       case 'available':
       case 'downloading':
+      case 'counting':
       case 'held':
       case 'ready':       return t.updateAvailableLine.replace('{version}', state.update.version)
       case 'error':
@@ -36,7 +37,7 @@ function resultLine(state: UpdaterState, t: T): string | null {
 export function UpdatesRow({ filter }: { filter: SettingsFilter }) {
    const { t } = useLang()
    const { state } = useUpdater()
-   const busy = state.kind === 'checking' || state.kind === 'downloading' || state.kind === 'ready'
+   const busy = state.kind === 'checking' || state.kind === 'downloading' || state.kind === 'ready' || state.kind === 'counting'
    const line = resultLine(state, t)
 
    return (

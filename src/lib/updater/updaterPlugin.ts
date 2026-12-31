@@ -6,15 +6,25 @@
 
 // -- Utils Imports --
 import { isTauri } from '../platform'
+import { fetchNewestInstallableTag } from './publishedReleases'
 
 // -- Type Imports --
 import type { DownloadEvent, Update } from '@tauri-apps/plugin-updater'
 
-/** Asks the release endpoint for a newer build: the Update, or null when this build is current. */
-export async function checkForUpdate(): Promise<Update | null> {
+/** What the plugin builds an `Update` from; it does not export the type. */
+type UpdateMetadata = ConstructorParameters<typeof Update>[0]
+
+/** Asks for a newer build, among the pre-releases too when they are wanted: the Update, or null when this build is
+ *  current. */
+export async function checkForUpdate(withPreReleases: boolean): Promise<Update | null> {
    if (!isTauri()) throw new Error('Updates need the desktop app.')
-   const { check } = await import('@tauri-apps/plugin-updater')
-   return check()
+   const { check, Update } = await import('@tauri-apps/plugin-updater')
+   if (!withPreReleases) return check()
+   const tag = await fetchNewestInstallableTag()
+   if (tag === null) return check()
+   const { invoke } = await import('@tauri-apps/api/core')
+   const found = await invoke<UpdateMetadata | null>('check_release_update', { tag })
+   return found === null ? null : new Update(found)
 }
 
 /** Downloads `update`, streaming each download event to `onEvent`. It stays on its handle until it is installed. */

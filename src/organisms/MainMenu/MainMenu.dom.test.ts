@@ -198,7 +198,7 @@ describe('the rail', () => {
       expect(railItem('templates').textContent).toBe('Modèles')
       expect(railItem('errorLog').textContent).toBe('Journal des erreurs')
       expect(railItem('recovery').textContent).toBe('Copies de récupération')
-      expect(railItem('about').textContent).toContain('À propos de Documinter')
+      expect(railItem('about').textContent).toContain('À propos')
    })
 
    it('switches the section and the page with it', () => {

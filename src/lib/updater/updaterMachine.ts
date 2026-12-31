@@ -18,6 +18,8 @@ export type UpdaterState =
    // `progress` runs 0..1, or null while the download size is unknown.
    | { kind: 'downloading'; update: UpdateInfo; progress: number | null }
    | { kind: 'ready'; update: UpdateInfo }
+   // Downloaded by an automatic install: the app restarts by itself in `seconds`, unless the writer refuses.
+   | { kind: 'counting'; update: UpdateInfo; seconds: number }
    // Downloaded, but the writer's work could not be saved first. `message` says what.
    | { kind: 'held'; message: string; update: UpdateInfo }
    // `update` is set when the install failed, so the prompt can offer a retry on it.
@@ -29,6 +31,9 @@ export type UpdaterEvent =
    | { type: 'checkFailed'; message: string }
    | { type: 'download' }
    | { type: 'progress'; progress: number | null }
+   | { type: 'count'; seconds: number }
+   // An automatic install gives way: the update is offered like any other.
+   | { type: 'offer' }
    | { type: 'held'; message: string }
    | { type: 'installed' }
    | { type: 'installFailed'; message: string }
@@ -41,6 +46,7 @@ export function updateOf(state: UpdaterState): UpdateInfo | null {
       case 'available':
       case 'downloading':
       case 'ready':
+      case 'counting':
       case 'held':
       case 'error':
          return state.update
@@ -54,7 +60,7 @@ export function reduceUpdater(state: UpdaterState, event: UpdaterEvent): Updater
    switch (event.type) {
       case 'check':
          // A running download is never interrupted by a second check.
-         if (state.kind === 'downloading' || state.kind === 'ready') return state
+         if (state.kind === 'downloading' || state.kind === 'ready' || state.kind === 'counting') return state
          return { kind: 'checking' }
       case 'checked':
          if (state.kind !== 'checking') return state
@@ -70,6 +76,12 @@ export function reduceUpdater(state: UpdaterState, event: UpdaterEvent): Updater
       case 'progress':
          if (state.kind !== 'downloading') return state
          return { ...state, progress: event.progress }
+      case 'count':
+         if (state.kind !== 'downloading' && state.kind !== 'counting') return state
+         return { kind: 'counting', update: state.update, seconds: event.seconds }
+      case 'offer':
+         if (state.kind !== 'downloading' && state.kind !== 'counting') return state
+         return { kind: 'available', update: state.update }
       case 'held':
          if (state.kind !== 'downloading') return state
          return { kind: 'held', message: event.message, update: state.update }
