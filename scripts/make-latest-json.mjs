@@ -34,19 +34,21 @@ function releasesBase(conf) {
   return `https://github.com/${match[1]}/${match[2]}/releases`;
 }
 
-/** The notes body: the whole file, minus a leading "<productName> - Release <v>" title the prompt already shows. */
+/** The notes body: the whole file, minus its "# <productName> - Release <v>" title ("Pre-release" for a version with a dash): the
+ *  prompt already shows it. The prompt is plain text, so the other titles lose their # marks. */
 function readNotes(path, productName, version) {
   if (!existsSync(path)) fail(`no release notes at ${path}.`);
   const lines = readFileSync(path, "utf8").replace(/\r\n?/g, "\n").split("\n");
   const escaped = productName.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
-  const title = new RegExp(`^${escaped} - Release (\\S+)\\s*$`).exec(lines[0] ?? "");
+  const kind = version.includes("-") ? "Pre-release" : "Release";
+  const title = new RegExp(`^(?:# )?${escaped} - (Release|Pre-release) (\\S+)\\s*$`).exec(lines[0] ?? "");
   if (title) {
-    if (title[1] !== version) {
-      fail(`RELEASE_NOTES.md is titled ${title[1]}, but the build is ${version}. Update the notes first.`);
+    if (title[1] !== kind || title[2] !== version) {
+      fail(`RELEASE_NOTES.md is titled "${title[1]} ${title[2]}", but the build is "${kind} ${version}". Update the notes first.`);
     }
     lines.shift();
   }
-  return lines.join("\n").trim();
+  return lines.map((line) => line.replace(/^#{1,6}\s+/, "")).join("\n").trim();
 }
 
 const confPath = join(ROOT, "src-tauri", "tauri.conf.json");
