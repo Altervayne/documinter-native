@@ -141,7 +141,7 @@ finally { Pop-Location }
 
 $folder = "src-tauri/target/release/bundle/$version"
 $assets = ($builtSetup.Name, $builtMsi.Name, 'latest.json' | ForEach-Object { "`"$folder/$_`"" }) -join ' '
-# A version like 3.0.0-rc.1 is a pre-release: the updater, which reads the latest full release, offers it to nobody.
+# A version like 3.0.0-rc.1 is a pre-release: the app offers it only where Settings > Pre-releases allows them.
 $prerelease = if ($version -like '*-*') { ' --prerelease' } else { '' }
 
 Write-Host ''
