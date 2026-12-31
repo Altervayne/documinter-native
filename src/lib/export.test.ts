@@ -47,6 +47,15 @@ describe('generateExportHTML, marked-up image block', () => {
       expect(html).toContain('<div class="doc-image-markup"><svg')
    })
 
+   it('prints the caption under the image, escaped, inside the frame of its size', () => {
+      const block: Block = {
+         id: 'markup', type: 'image', src: 'data:image/png;base64,PIX', imageHeight: 150, align: 'left', caption: 'Valve <B> open',
+         imageMarkup: { width: 800, height: 600, elements: [] },
+      }
+      const html = generateExportHTML(meta, [{ id: 's', title: 'Screens', collapsed: false, blocks: [block] }], { theme: 'light', accent: '#f97316' })
+      expect(html).toMatch(/<figure class="doc-figure doc-image-markup" style="width:200px;[^"]*"><svg[\s\S]*?<\/svg><figcaption>Valve &lt;B&gt; open<\/figcaption><\/figure>/)
+   })
+
    it('does not take the markup path for a plain image (no overlay)', () => {
       // Note: `.doc-image-markup` CSS is always present in the stylesheet (unconditional, same as
       // `.doc-graph`/`.doc-math`), the check is about the BLOCK markup, not the shared CSS rule.

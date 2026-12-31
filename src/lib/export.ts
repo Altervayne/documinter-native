@@ -193,7 +193,10 @@ function exportBlock(block: Block, options?: { imagePlaceholder?: boolean; theme
       if (block.imageMarkup) {
          const svg = renderImageMarkupToSvg(imageBlockToMarkupSpec(block))
          const frameCss = imageMarkupFrameCss(block)
-         return withHandle(block, `<div class="doc-image-markup"${frameCss === '' ? '' : ` style="${frameCss}"`}>${svg}</div>`)
+         const frameStyle = frameCss === '' ? '' : ` style="${frameCss}"`
+         if (!block.caption) return withHandle(block, `<div class="doc-image-markup"${frameStyle}>${svg}</div>`)
+         // Both classes: the caption takes the figure's look, the picture keeps the markup's.
+         return withHandle(block, `<figure class="doc-figure doc-image-markup"${frameStyle}>${svg}<figcaption>${esc(block.caption)}</figcaption></figure>`)
       }
       // Only an allowed image data URL is written; anything else exports as no image.
       const imageSrc = safeImageSrc(block.src)

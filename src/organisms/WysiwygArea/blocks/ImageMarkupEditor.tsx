@@ -579,7 +579,12 @@ export function ImageMarkupEditor({ block, patch, readOnly, initialAnchorRect }:
       if (!spec.src && spec.elements.length === 0) return null
       const svg = renderImageMarkupToSvg(spec)
       if (!svg) return null
-      return <div className="doc-image-markup" style={imageMarkupFrame(block) ?? undefined} dangerouslySetInnerHTML={{ __html: svg }} />
+      return (
+         <div>
+            <div className="doc-image-markup" style={imageMarkupFrame(block) ?? undefined} dangerouslySetInnerHTML={{ __html: svg }} />
+            {block.caption && <p className="image-field image-caption">{block.caption}</p>}
+         </div>
+      )
    }
 
    // Hidden picker, shared by the window's replace button.
