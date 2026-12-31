@@ -9,6 +9,7 @@ import { NativeBinderHost } from './organisms/NativeBinderHost'
 import { RootBoundary } from './organisms/errors/RootBoundary'
 import { installExternalLinkGuard } from './lib/externalLinks'
 import { installGlobalErrorCapture, rootErrorCaptureOptions, startErrorLogPersistence } from './lib/errors'
+import { HAS_DEVELOPER_TOOLS } from './lib/developerTools'
 import { bootAppPalette } from './lib/palette'
 import { isPerfTraceEnabled } from './lib/typst/perfTrace'
 import { installPerfTraceChord, installPerfTraceLogCapture } from './lib/typst/perfTraceLog'
@@ -26,11 +27,11 @@ installExternalLinkGuard()
 // above), so Welcome, the app and the crash screens never flash the default colors.
 bootAppPalette()
 
-// The Typst perf trace: Ctrl+Alt+Shift+T turns it on or off, and while on its console lines are also kept for its
+// The Typst perf trace, in any build but a release: Ctrl+Alt+Shift+T turns it on or off, and while on its console lines are also kept for its
 // on-screen panel, since the webview's devtools may not open.
-installPerfTraceChord()
+if (HAS_DEVELOPER_TOOLS) installPerfTraceChord()
 const isPerfTraceShown = isPerfTraceEnabled()
-if (isPerfTraceShown) installPerfTraceLogCapture()
+if (HAS_DEVELOPER_TOOLS && isPerfTraceShown) installPerfTraceLogCapture()
 
 // Native-only: NativeBinderHost owns the active-Binder state and provides the filesystem backend itself
 // (its own ToastProvider + App). There is no browser build; the app runs inside the Tauri shell. The root
@@ -40,7 +41,7 @@ createRoot(document.getElementById('root')!, rootErrorCaptureOptions()).render(
    <StrictMode>
       <RootBoundary>
          <NativeBinderHost />
-         {isPerfTraceShown && <PerfTracePanel />}
+         {HAS_DEVELOPER_TOOLS && isPerfTraceShown && <PerfTracePanel />}
       </RootBoundary>
    </StrictMode>,
 )

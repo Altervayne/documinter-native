@@ -1,5 +1,6 @@
 /*
- * The echo's switch, kept in localStorage and turned from the perf trace panel as a debug control. `gated`, the
+ * The echo's switch, kept in localStorage and turned from the perf trace panel as a debug control; a release has no
+ * such control and is always `gated`. `gated`, the
  * default, draws an echo only where the gate says the swap stays invisible; `all` draws one for every typed edit, so
  * every kind of line can be measured; `off` draws none. The native side walks the runs the echo reads only while the
  * echo is on, so with it off nothing is asked for and nothing extra is sent.
@@ -7,6 +8,9 @@
 
 // -- Library Imports --
 import { invoke } from '@tauri-apps/api/core'
+
+// -- Utils Imports --
+import { HAS_DEVELOPER_TOOLS } from '../../developerTools'
 
 // #########
 // # TYPES #
@@ -27,6 +31,7 @@ const MODES: readonly EchoMode[] = ['off', 'all', 'gated']
 // ##############
 
 export function echoMode(): EchoMode {
+   if (!HAS_DEVELOPER_TOOLS) return 'gated'
    try {
       const stored = window.localStorage.getItem(STORAGE_KEY)
       return MODES.find(mode => mode === stored) ?? 'gated'

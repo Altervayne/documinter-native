@@ -21,6 +21,7 @@
 // -- Utils Imports --
 import { saveTextFile } from '../platform/fileTransfer'
 import { buildMintFile, serializeMint } from '../filesystem/mintFile'
+import { HAS_DEVELOPER_TOOLS } from '../developerTools'
 import { echoMode } from './echo/echoSwitch'
 import { isPerfTraceEnabled, nowMs, percentile } from './perfTrace'
 
@@ -90,6 +91,7 @@ let isStopRequested = false
 
 /** Whether the bench is on. Storage can be blocked, which reads as off. */
 export function isTypingBenchEnabled(): boolean {
+   if (!HAS_DEVELOPER_TOOLS) return false
    try {
       return typeof localStorage !== 'undefined' && localStorage.getItem(STORAGE_KEY) === '1'
    } catch {

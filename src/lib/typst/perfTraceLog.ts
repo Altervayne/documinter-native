@@ -1,5 +1,5 @@
 /*
- * The perf trace's on-screen side, for a release build whose webview devtools will not open. Ctrl+Alt+Shift+T turns
+ * The perf trace's on-screen side, for an optimized build whose webview devtools will not open. Ctrl+Alt+Shift+T turns
  * the trace (perfTrace.ts) on or off and reloads. While it is on, every `[typst-perf]` console line, and the table
  * logged right after one, is also kept here (the last MAX_LINES) for the trace panel to show and copy. The console
  * still gets every line. The panel hears of new lines at most once per NOTIFY_EVERY_MS, from a timer of its own, so

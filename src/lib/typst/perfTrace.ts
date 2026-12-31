@@ -1,6 +1,6 @@
 /*
- * Developer latency trace for the live Typst render, from an edit to the painted page. Off unless
- * localStorage `documinter-typst-perf` is '1'; it only ever writes to the console. Each sample logs one line,
+ * Developer latency trace for the live Typst render, from an edit to the painted page. Off in a release
+ * (lib/developerTools.ts), and elsewhere unless localStorage `documinter-typst-perf` is '1'; it only ever writes to the console. Each sample logs one line,
  * and every SUMMARY_EVERY samples a table of p50 / p95 per segment over the recent window. While it is on, every
  * long animation frame the browser reports logs a `long frame` line naming its slowest scripts.
  *
@@ -61,6 +61,9 @@
  * To read it in a release build: press Ctrl+Alt+Shift+T (perfTraceLog.ts), which turns it on and reloads, and type in
  * a Typst document; every compile logs a `[typst-perf]` line, which the trace panel also shows and copies.
  */
+
+// -- Utils Imports --
+import { HAS_DEVELOPER_TOOLS } from '../developerTools'
 
 // #############
 // # CONSTANTS #
@@ -191,6 +194,7 @@ export function fromWallClockMs(wallMs: number): number {
 
 /** Whether the trace is on. Storage can be blocked (private mode, a sandboxed frame), which reads as off. */
 export function isPerfTraceEnabled(): boolean {
+   if (!HAS_DEVELOPER_TOOLS) return false
    try {
       return typeof localStorage !== 'undefined' && localStorage.getItem(STORAGE_KEY) === '1'
    } catch {
