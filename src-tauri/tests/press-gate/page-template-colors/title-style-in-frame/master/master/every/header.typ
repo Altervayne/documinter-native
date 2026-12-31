@@ -1,0 +1,2 @@
+#import "/template.typ": *
+#block(sticky: true, below: 0pt, width: 100%)[#place(left, dx: 0mm, dy: 0mm)[#box[#block(below: 0.8em)[#text(size: 1.6em, weight: 700, fill: accent)[Header]]] <place-frame>]]

@@ -17,13 +17,13 @@ fn a_header_compiles_with_every_color_it_can_name() {
     }
   }
   failed.sort();
-  assert_eq!(cases, 14);
+  assert_eq!(cases, 16);
   assert!(failed.is_empty(), "{}", failed.join("\n"));
 }
 
 #[test]
 fn a_header_prints_in_the_accent() {
-  for case in ["block", "words", "list-words", "in-a-grid", "in-a-frame", "data-fallback"] {
+  for case in ["block", "words", "list-words", "in-a-grid", "in-a-frame", "data-fallback", "title-style", "title-style-in-frame"] {
     let document = compile_bundle_for_tests(&source_files(&gate_folder("page-template-colors").join(case))).unwrap_or_else(|errors| panic!("{case} compiles: {errors:?}"));
     let lines = styled_lines(&document);
     let header = lines.iter().flatten().find(|line| line_text(line).contains("Header")).unwrap_or_else(|| panic!("{case} prints its header"));

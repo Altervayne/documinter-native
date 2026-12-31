@@ -37,6 +37,12 @@ const NAMED: Record<string, FlowNode[]> = {
    'in-a-frame':    [{ kind: 'placed', id: 'frame', dx: { value: 0, unit: 'mm' }, dy: { value: 0, unit: 'mm' }, frame: { fill: '#eef2f7' }, body: [leaf('header', 'p', { richText: WORDS, color: 'accent' })] }],
 }
 
+/** Titles printing in the accent of the Title style, which the node itself does not name. */
+const TITLES: Record<string, FlowNode[]> = {
+   'title-style':          [{ kind: 'title', id: 'header', richText: WORDS }],
+   'title-style-in-frame': [{ kind: 'placed', id: 'frame', dx: { value: 0, unit: 'mm' }, dy: { value: 0, unit: 'mm' }, body: [{ kind: 'title', id: 'header', richText: WORDS }] }],
+}
+
 /** The same beside data: a color read from it falls back to the accent, and rows repeat in it. */
 const FROM_DATA: Record<string, FlowNode[]> = {
    'data-fallback': [leaf('header', 'p', { richText: WORDS, color: 'accent', from: { color: 'ink' } })],
@@ -58,6 +64,11 @@ function documentWith(header: FlowNode[], press?: PressLayer): TypstDocument {
    return press === undefined ? document : { ...document, press }
 }
 
+/** `document` with the accent as the color of its Title style. */
+function withAccentTitles(document: TypstDocument): TypstDocument {
+   return { ...document, styles: { ...document.styles, named: { title: { color: 'accent' } } } }
+}
+
 function filesOf(document: TypstDocument): Map<string, string> {
    return new Map(bundleFiles(emitTypstDocument(document, TEST_ENVELOPE, projectEmitOptions(() => null))).map(file => [file.path, file.text]))
 }
@@ -67,15 +78,20 @@ const headerOf = (document: TypstDocument): string => filesOf(document).get(mast
 const CASES: [string, TypstDocument][] = [
    ...Object.entries({ ...NAMED, ...PLAIN }).map(([name, header]): [string, TypstDocument] => [name, documentWith(header)]),
    ...Object.entries(FROM_DATA).map(([name, header]): [string, TypstDocument] => [name, documentWith(header, PRESS)]),
+   ...Object.entries(TITLES).map(([name, header]): [string, TypstDocument] => [name, withAccentTitles(documentWith(header))]),
 ]
 
 describe('the colors of a page template', () => {
-   it.each([...Object.keys(NAMED), ...Object.keys(FROM_DATA)])('import the module that binds them: %s', name => {
+   it.each([...Object.keys(NAMED), ...Object.keys(FROM_DATA), ...Object.keys(TITLES)])('import the module that binds them: %s', name => {
       expect(headerOf(new Map(CASES).get(name)!).startsWith(`${TEMPLATE_IMPORT}\n`)).toBe(true)
    })
 
    it.each(Object.keys(PLAIN))('import nothing where none is named: %s', name => {
       expect(headerOf(new Map(CASES).get(name)!)).not.toContain('#import')
+   })
+
+   it('import nothing for an accent title style where the header holds no title', () => {
+      expect(headerOf(withAccentTitles(documentWith(PLAIN['plain-block'])))).not.toContain('#import')
    })
 
    it('are written to the golden folder', () => {

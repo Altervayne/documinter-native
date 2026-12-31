@@ -12,7 +12,7 @@
  */
 
 // -- Type Imports --
-import type { FlowNode, PageMaster, PlacedNode } from './model/types'
+import type { FlowNode, PageMaster, PlacedNode, TypstStyles } from './model/types'
 import type { SourceWriter } from './sourceWriter'
 import type { FlowEmitContext } from './emitNode'
 
@@ -83,13 +83,17 @@ function holdsAccent(value: unknown): boolean {
    return Object.entries(value).some(([key, held]) => (key === 'color' && held === 'accent') || holdsAccent(held))
 }
 
-/** Whether a list prints in a color only the template module binds. */
-function namesTemplateColor(nodes: readonly FlowNode[]): boolean {
+/** Whether a list prints in a color only the template module binds. A title writes the color of the Title style in
+ *  its own place; every other named style prints through a rule of the main source. */
+function namesTemplateColor(nodes: readonly FlowNode[], styles: TypstStyles): boolean {
+   const hasAccentTitles = styles.named?.title?.color === 'accent'
    let drawsLines = false
+   let holdsAccentTitle = false
    walkNodes(nodes, { kind: 'flow' }, [], 'flow', ({ node }) => {
       if (node.kind === 'block' && node.type === 'table' && namesLineColor(node)) drawsLines = true
+      if (hasAccentTitles && node.kind === 'title') holdsAccentTitle = true
    })
-   return drawsLines || holdsAccent(nodes)
+   return drawsLines || holdsAccentTitle || holdsAccent(nodes)
 }
 
 /** The imports opening a master side file: the template module when a placed item in it shrinks its text, a
@@ -97,7 +101,7 @@ function namesTemplateColor(nodes: readonly FlowNode[]): boolean {
 function sideFileImports(nodes: readonly FlowNode[], context: FlowEmitContext): string {
    const isStyled = [...customStyleIdsIn(nodes)].some(styleId => context.paragraphStyles?.has(styleId) === true)
    const imports = [
-      ...(isStyled || usesShrinkFit(nodes) || namesTemplateColor(nodes) ? [TEMPLATE_IMPORT] : []),
+      ...(isStyled || usesShrinkFit(nodes) || namesTemplateColor(nodes, context.styles) ? [TEMPLATE_IMPORT] : []),
       ...(context.press === undefined ? [] : [PRESS_IMPORT]),
    ]
    return imports.map(line => `${line}\n`).join('')
