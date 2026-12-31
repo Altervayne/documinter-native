@@ -52,7 +52,7 @@ function NumberingPreview({ rules }: { rules: NumberingRules }) {
                <span
                   data-preview-text=""
                   style={{ marginLeft: Math.min(line.level - 1, 5) * 6 }}
-                  className={clsx('min-w-0 truncate whitespace-nowrap', line.text === null ? 'text-[11px] italic text-faint' : 'font-mono text-[11.5px] text-text')}
+                  className={clsx('min-w-0 truncate whitespace-nowrap', line.text === null ? 'pr-[0.25em] text-[11px] italic text-faint' : 'font-mono text-[11.5px] text-text')}
                >
                   {line.text ?? t.typstTreeNumNoNumber}
                </span>
