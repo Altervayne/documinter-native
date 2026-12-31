@@ -20,10 +20,11 @@ import {
 } from './presentation'
 import { resolveDocumentSheetWidthPx, resolveHeader, resolveFooterBand, DEFAULT_A4_MARGINS, type DocFormat, type PageMargins } from './format'
 import { renderPageBandHtml } from './pageBands'
+import { listFragmentOffset } from './pageLayout'
 import {
    partitionIntoPages, millimetresToPx,
    A4_PORTRAIT_WIDTH_PX, A4_PORTRAIT_HEIGHT_PX, A4_LANDSCAPE_WIDTH_PX, A4_LANDSCAPE_HEIGHT_PX,
-   type Page,
+   type Page, type PageSlice,
 } from './pageModel'
 
 export interface ExportOptions {
@@ -61,7 +62,7 @@ function withHandle(block: Block, html: string): string {
    return `<div id="${esc(blockAnchor(block))}" style="scroll-margin-top:1.5rem">${html}</div>`
 }
 
-function exportBlock(block: Block, options?: { imagePlaceholder?: boolean; theme?: 'light' | 'dark'; tables?: GraphTableCatalog }): string {
+function exportBlock(block: Block, options?: { imagePlaceholder?: boolean; theme?: 'light' | 'dark'; tables?: GraphTableCatalog; listOffset?: number }): string {
    if (block.type === 'p')       return withHandle(block, `<p>${richToHtml(block.richText)}</p>`)
    if (block.type === 'h2')      return withHandle(block, `<h2>${richToHtml(block.richText)}</h2>`)
    if (block.type === 'h3')      return withHandle(block, `<h3>${richToHtml(block.richText)}</h3>`)
@@ -150,7 +151,7 @@ function exportBlock(block: Block, options?: { imagePlaceholder?: boolean; theme
       // Each sub-list renders its OWN marker: the root from block.listMarker, a nested one from the
       // parent item's childMarker. The marker travels down per item, not a depth index, so two
       // sibling sub-lists stay independent.
-      function renderMarkedSubList(items: ListItem[], marker: ReturnType<typeof markerOrDefault>): string {
+      function renderMarkedSubList(items: ListItem[], marker: ReturnType<typeof markerOrDefault>, offset = 0): string {
          const tag         = isOrderedMarker(marker) ? 'ol' : 'ul'
          const styleType   = markerListStyleType(marker)
          const markerClass = markerMarkerClass(marker)
@@ -162,9 +163,11 @@ function exportBlock(block: Block, options?: { imagePlaceholder?: boolean; theme
                : ''
             return `<li>${richToHtml(item.richText)}${childHtml}</li>`
          }).join('')
-         return `<${tag}${classAttr}${styleAttr}>${itemsHtml}</${tag}>`
+         // A list carried over from the previous page numbers on from it.
+         const startAttr   = tag === 'ol' && offset > 0 ? ` start="${offset + 1}"` : ''
+         return `<${tag}${classAttr}${styleAttr}${startAttr}>${itemsHtml}</${tag}>`
       }
-      return withHandle(block, renderMarkedSubList(block.items ?? [], rootMarker))
+      return withHandle(block, renderMarkedSubList(block.items ?? [], rootMarker, options?.listOffset))
    }
    if (block.type === 'checklist') {
       // Real interactive checkboxes: a reader can tick items (local DOM toggle, no persistence).
@@ -243,6 +246,12 @@ export function renderBlocksToDocHtml(blocks: Block[], options?: { imagePlacehol
    return blocks.map(block => exportBlock(block, { ...options, tables })).join('\n')
 }
 
+/** How many root items of a list block earlier pages already show; 0 for any other block. */
+function sliceListOffset(block: Block, slice: PageSlice): number {
+   if (block.type !== 'list') return 0
+   return listFragmentOffset(block, slice.section.blocks.find(candidate => candidate.id === block.id))
+}
+
 /** Render ONE page's HTML the way the paged export does: the document header on the first page, then
  *  each section slice with its `<h2>N. Title</h2>`, so the Pages-panel thumbnail reflects the real
  *  page. `sections` is the full flow, used only to number a slice's section. */
@@ -250,7 +259,8 @@ export function renderPagePreviewHtml(
    page: Page,
    opts: { isFirstPage: boolean; meta: DocMeta; sections: Section[]; accent: string; theme: 'light' | 'dark'; fallbackTitle: string; imagePlaceholder?: boolean },
 ): string {
-   const { isFirstPage, meta, sections, accent, theme, fallbackTitle, imagePlaceholder } = opts
+   const { isFirstPage, meta, sections, theme, fallbackTitle, imagePlaceholder } = opts
+   const accent = safeAccent(opts.accent)
    const tables = collectTableSources(page.slices.flatMap(slice => slice.blocks))
    const headerHTML = isFirstPage
       ? `<div class="page-header">${renderMetaZone(meta, 'above', accent)}${renderPageTitle(meta, fallbackTitle, undefined)}${renderMetaZone(meta, 'below', accent)}</div>`
@@ -258,7 +268,7 @@ export function renderPagePreviewHtml(
    const slicesHTML = page.slices.map(slice => {
       const sectionIndex = sections.findIndex(section => section.id === slice.section.id)
       const heading    = slice.isSectionStart ? `<h2>${sectionIndex + 1}. ${esc(slice.section.title)}</h2>` : ''
-      const blocksHTML = slice.blocks.map(block => exportBlock(block, { theme, imagePlaceholder, tables })).join('\n')
+      const blocksHTML = slice.blocks.map(block => exportBlock(block, { theme, imagePlaceholder, tables, listOffset: sliceListOffset(block, slice) })).join('\n')
       return `<div class="doc-section">${heading}${blocksHTML}</div>`
    }).join('\n')
    return headerHTML + slicesHTML
@@ -621,6 +631,9 @@ ${watermarkStyles}${headerStyles}${navStyles}${quoteStyles}${pagedStyles}   `
  * sheet, `page-break-inside: avoid` keeping self-contained figures off a page seam. `pageCount` pins the
  * stack's printed height to an exact page-count multiple (see the `.doc-pages` print rule).
  */
+/** The accent stripe along the top of a sheet. It is part of the sheet's height, so the bottom padding gives it back. */
+const SHEET_STRIPE_PX = 4
+
 function buildPagedStyles(
    accent:        string,
    colors:        Colors,
@@ -658,11 +671,12 @@ function buildPagedStyles(
                   width: ${sheetWidthPx}px;
                   min-height: ${sheetHeightPx}px;
                   background: ${colors.cardBg};
-                  border-top: 4px solid ${accent};
+                  border-top: ${SHEET_STRIPE_PX}px solid ${accent};
                   border-radius: 2px;
                   box-shadow: ${colors.cardShadow};
             }
-            .doc-page > .doc-render { padding: ${millimetresToPx(margins.top)}px ${millimetresToPx(margins.right)}px ${millimetresToPx(margins.bottom)}px ${millimetresToPx(margins.left)}px; }
+            .doc-page .doc-section:last-child { margin-bottom: 0; }
+            .doc-page > .doc-render { padding: ${millimetresToPx(margins.top)}px ${millimetresToPx(margins.right)}px ${Math.max(0, millimetresToPx(margins.bottom) - SHEET_STRIPE_PX)}px ${millimetresToPx(margins.left)}px; }
             /* Running header / footer bands: one left/center/right row each, pinned in the top / bottom
                margin band of EVERY sheet (mirrors the editor's .doc-band rules). */
             .doc-band {
@@ -729,6 +743,18 @@ function buildPagedStyles(
 const STRINGS = {
    en: { fallback: 'Documentation', madeWith: 'Made with Documinter', pageWord: 'Page', ofWord: 'of' },
    fr: { fallback: 'Documentation', madeWith: 'Fait avec Documinter', pageWord: 'Page', ofWord: 'sur' },
+}
+
+const SAFE_ACCENT_PATTERN = /^#[0-9a-f]{3,8}$/i
+
+/** The accent goes into the stylesheet as it is, so anything a file holds there that is not a hex color is dropped. */
+function safeAccent(accent: string): string {
+   return SAFE_ACCENT_PATTERN.test(accent) ? accent : DEFAULTS.accent
+}
+
+/** JSON for an inline script: a `<` in a value could close the script element. */
+function jsonForScript(value: unknown): string {
+   return JSON.stringify(value).replace(/</g, '\\u003c')
 }
 
 /** An export-safe literal color, or null to fall back to the CSS default muted gray. 'accent'
@@ -807,7 +833,8 @@ function blocksHoldQuote(blocks: Block[]): boolean {
 }
 
 export function generateExportHTML(meta: DocMeta, sections: Section[], opts: ExportOptions = DEFAULTS): string {
-   const { theme, accent, lang = 'en' } = opts
+   const { theme, lang = 'en' } = opts
+   const accent = safeAccent(opts.accent)
    const strings = STRINGS[lang]
    const colors  = getColors(theme)
    // Watermark: guarded on the optional field so an absent one yields byte-identical output (no markup
@@ -841,13 +868,13 @@ export function generateExportHTML(meta: DocMeta, sections: Section[], opts: Exp
       : ''
 
    const styles  = buildStyles(accent, colors, hasWatermark, hasHeader, hasCustomNav, hasQuote, sheetWidthPx, pagedStyles)
-   // Tiled uses the shared SVG <pattern> builder; single uses the positioned/fit CSS layer. The pattern
-   // id only needs to be unique within this document, so a short random suffix is enough. The clip
+   // Tiled uses the shared SVG <pattern> builder; single uses the positioned/fit CSS layer. An export
+   // without pages holds one pattern, so its id is fixed and the same document exports the same bytes. The clip
    // wrapper is NOT transformed, so it clips a rotated/offset watermark to the sheet box without
    // touching .doc-card/.doc-page's own overflow rule.
    const watermarkHTML = hasWatermark
       ? `<div class="doc-watermark-clip">${watermark!.tile
-         ? renderWatermarkPatternSvg(watermark!, theme, `doc-watermark-pattern-${Math.random().toString(36).slice(2, 10)}`)
+         ? renderWatermarkPatternSvg(watermark!, theme, 'doc-watermark-pattern')
          : renderWatermarkLayer(watermark!, theme)}</div>`
       : ''
 
@@ -906,7 +933,7 @@ ${blocksHTML}
       }
    }
    const anchorObserveScript = navAnchorIds.length > 0
-      ? `\n      ${JSON.stringify(navAnchorIds)}.forEach(id => { const anchorEl = document.getElementById(id); if (anchorEl) observer.observe(anchorEl); });`
+      ? `\n      ${jsonForScript(navAnchorIds)}.forEach(id => { const anchorEl = document.getElementById(id); if (anchorEl) observer.observe(anchorEl); });`
       : ''
 
    // The "made with" footer, extracted once so the infinite doc-card and the last paged sheet reuse
@@ -929,7 +956,7 @@ ${blocksHTML}
               const sectionIndex = sections.findIndex(section => section.id === slice.section.id)
               const headingHTML  = slice.isSectionStart ? `<h2>${sectionIndex + 1}. ${esc(slice.section.title)}</h2>` : ''
               const idAttr       = slice.isSectionStart ? ` id="section-${esc(slice.section.id)}"` : ''
-              const blocksHTML   = slice.blocks.map(block => exportBlock(block, { theme, tables })).join('\n')
+              const blocksHTML   = slice.blocks.map(block => exportBlock(block, { theme, tables, listOffset: sliceListOffset(block, slice) })).join('\n')
               return `<div class="doc-section"${idAttr}>${headingHTML}${blocksHTML}</div>`
            }).join('\n')
            const bandCtx = { pageIndex, pageCount: allPages.length, madeWith: strings.madeWith, pageWord: strings.pageWord, ofWord: strings.ofWord }

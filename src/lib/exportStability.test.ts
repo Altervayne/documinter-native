@@ -83,7 +83,7 @@ describe('HTML export stability', () => {
 
    it('exports the paged sample document unchanged', async () => {
       const html = generateExportHTML(META, SECTIONS, { theme: 'light', accent: '#0a855f', format: { kind: 'a4-portrait' } })
-      expect(await fingerprint(html)).toBe('a90b2b62a8bcc4102d76d85b1a95ca1a9228a9fc9e92fecabc7a83af78197959')
+      expect(await fingerprint(html)).toBe('21655c08b4102bb93ad2ee63b1f27b97375a7829044eb9f0f38ca79e6881f4c5')
    })
 
    it('places the font block in the head before the export styles', async () => {

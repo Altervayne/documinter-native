@@ -26,6 +26,15 @@ function outerHeight(element: HTMLElement): number {
    return Math.round(rect.height + marginTop + marginBottom)
 }
 
+/** The space a section adds under its last child: its bottom margin, less the part that collapses into the child's
+ *  own, which the child's height already counts. */
+function gapUnderSection(sectionElement: HTMLElement): number {
+   const ownMargin = Number.parseFloat(getComputedStyle(sectionElement).marginBottom) || 0
+   const lastChild = sectionElement.lastElementChild
+   const childMargin = lastChild === null ? 0 : Number.parseFloat(getComputedStyle(lastChild).marginBottom) || 0
+   return Math.max(0, Math.round(ownMargin - childMargin))
+}
+
 /** Top-level `p` block ids (only those can be split) paired with their model richText length (`\n`
  *  counted once), so a measured line's end offset can be clamped to the paragraph's own length. */
 function collectParagraphCharCounts(sections: Section[]): Map<string, number> {
@@ -176,6 +185,7 @@ export function measureHeightsFromContainer(
    const measured: MeasuredHeights = {
       header:             headerElement ? outerHeight(headerElement) : 0,
       titleBySection:     new Map(),
+      gapBySection:       new Map(),
       blockById:          new Map(),
       listItemById:       new Map(),
       paragraphLinesById: new Map(),
@@ -185,6 +195,7 @@ export function measureHeightsFromContainer(
       const titleElement = sectionElement.querySelector<HTMLElement>('h2')
       if (sectionId && titleElement && !measured.titleBySection.has(sectionId))
          measured.titleBySection.set(sectionId, outerHeight(titleElement))
+      if (sectionId && !measured.gapBySection.has(sectionId)) measured.gapBySection.set(sectionId, gapUnderSection(sectionElement))
    }
    for (const blockElement of container.querySelectorAll<HTMLElement>('[data-block-id]')) {
       const blockId = blockElement.getAttribute('data-block-id')

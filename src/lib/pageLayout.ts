@@ -58,6 +58,8 @@ export interface LayoutMetrics {
    headerHeight: number
    /** A section title row's consumed height when it is shown (on the slice that starts the section). */
    sectionTitleHeight: (sectionId: string) => number
+   /** The space under a section, before the next one on the same sheet. A sheet's last section has none. */
+   sectionGap: (sectionId: string) => number
    /** A whole top-level block's consumed height. */
    blockHeight: (blockId: string) => number
    /** For a splittable `list`/`checklist` block, the consumed height of each ROOT item in order;
@@ -76,13 +78,14 @@ export interface LayoutMetrics {
 export interface MeasuredHeights {
    header:             number
    titleBySection:     Map<string, number>
+   gapBySection:       Map<string, number>
    blockById:          Map<string, number>
    listItemById:       Map<string, number>
    paragraphLinesById: Map<string, ParagraphLine[]>
 }
 
 export const EMPTY_HEIGHTS: MeasuredHeights = {
-   header: 0, titleBySection: new Map(), blockById: new Map(), listItemById: new Map(),
+   header: 0, titleBySection: new Map(), gapBySection: new Map(), blockById: new Map(), listItemById: new Map(),
    paragraphLinesById: new Map(),
 }
 
@@ -111,6 +114,7 @@ export function buildMetrics(heights: MeasuredHeights, sections: Section[]): Lay
    return {
       headerHeight:       heights.header,
       sectionTitleHeight: (sectionId) => heights.titleBySection.get(sectionId) ?? 0,
+      sectionGap:         (sectionId) => heights.gapBySection.get(sectionId) ?? 0,
       blockHeight:        (blockId) => heights.blockById.get(blockId) ?? 0,
       listItemHeights:    (blockId) => {
          const rootIds = listRootItemIds.get(blockId)
@@ -217,6 +221,13 @@ export function contentBoxWidthPx(format: DocFormat | undefined): number {
  *  (page-scoped queries keep it unambiguous); the model list is never mutated. */
 function sliceListBlock(block: Block, start: number, end: number): Block {
    return { ...block, items: (block.items ?? []).slice(start, end) }
+}
+
+/** Where the list piece `fragment` starts among the root items of the whole block it was cut from; 0 for a block that
+ *  is not split. An ordered list numbers its piece on from there. */
+export function listFragmentOffset(fragment: Block, whole: Block | undefined): number {
+   const firstItemId = fragment.items?.[0]?.id
+   return Math.max(0, (whole?.items ?? []).findIndex(item => item.id === firstItemId))
 }
 
 /** A shallow render-copy of a `p` block whose richText is the `[charStart, charEnd)` slice of the model
@@ -351,7 +362,7 @@ export function paginate(
          const titleHeight = metrics.sectionTitleHeight(section.id)
          if (used > 0 && titleHeight > remaining()) autoBreak(`empty-${section.id}`, false)
          slices.push({ section, blocks: [], isSectionStart: true, isSectionEnd: true })
-         used += titleHeight
+         used += titleHeight + metrics.sectionGap(section.id)
          openSlice = null
          continue
       }
@@ -395,6 +406,8 @@ export function paginate(
             openSlice = null
          }
       })
+      // Spent only while the section's sheet is still open: a break after its last block starts a fresh one.
+      if (openSlice !== null) used += metrics.sectionGap(section.id)
    }
 
    pages.push({ id: pageId, slices, origin: pageOrigin })

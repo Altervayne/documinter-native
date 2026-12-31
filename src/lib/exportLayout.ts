@@ -159,10 +159,10 @@ function decorateParagraph(blockElement: Element): void {
 }
 
 /** Tag each ROOT list item of a `list`/`checklist` block so the paginator can split the list at an item
- *  boundary. Only the top-level `<li>` (the root ul's direct children) are tagged; nested items ride
+ *  boundary. The root is a `ul`, or an `ol` under an ordered marker. Only its direct `<li>` are tagged; nested items ride
  *  inside their root item's measured height. */
 function decorateList(blockElement: Element, block: Block): void {
-   const list = blockElement.tagName === 'UL' ? blockElement : blockElement.querySelector('ul')
+   const list = blockElement.matches('ul, ol') ? blockElement : blockElement.querySelector('ul, ol')
    if (!list) return
    const rootItems  = Array.from(list.children).filter(child => child.tagName === 'LI')
    const modelItems = block.items ?? []
@@ -185,8 +185,8 @@ function decorateForMeasurement(docRender: Element, sections: Section[], theme: 
       const section        = sections[sectionIndex]
       sectionElement.setAttribute('data-section-id', section.id)
 
-      // The section's block elements are its children minus the title `<h2>` (no block renders an h2).
-      const blockElements = Array.from(sectionElement.children).filter(child => child.tagName !== 'H2')
+      // The first child is the section's title; an `h2` after it is a block a file may hold.
+      const blockElements = Array.from(sectionElement.children).slice(1)
       let elementIndex = 0
       for (const block of section.blocks) {
          // A block that renders to empty markup contributes no element (and zero height); skip it so the
@@ -305,6 +305,8 @@ function ensureWarmFrameDocument(opts: ExportOptions): Document | null {
    if (!warmFrame || !warmFrame.iframe.isConnected) {
       const iframe = document.createElement('iframe')
       iframe.setAttribute('aria-hidden', 'true')
+      // Measuring needs no script, and the export written here comes from a document anyone may have made.
+      iframe.setAttribute('sandbox', 'allow-same-origin')
       iframe.style.cssText = measurementFrameStyle(opts.format)
       document.body.appendChild(iframe)
       // A fresh iframe has no head yet, so force the first pass down the full-write branch.

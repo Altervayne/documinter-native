@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest'
-import { generateExportHTML } from './export'
+import { generateExportHTML, renderPagePreviewHtml, type ExportOptions } from './export'
 import { millimetresToPx } from './pageModel'
 import type { Page } from './pageModel'
 import type { DocMeta, Block, Section } from '../types'
@@ -103,6 +103,19 @@ describe('generateExportHTML, paged reflow (pagedLayout)', () => {
       expect((html.match(/class="doc-page"/g) ?? []).length).toBe(2)
       expect((html.match(/<ul>/g) ?? []).length).toBe(2)
       expect(html.indexOf('Bravo')).toBeLessThan(html.indexOf('Charlie'))
+   })
+
+   it('numbers an ordered list on from the previous sheet, in the export and in the page preview', () => {
+      const ordered: Block = { ...listBlock, listMarker: 'decimal' }
+      const orderedSection: Section = { ...section, blocks: [ordered] }
+      const pagedLayout: Page[] = [
+         { id: 'page-first', slices: [{ section: orderedSection, blocks: [{ ...ordered, items: ordered.items!.slice(0, 2) }], isSectionStart: true,  isSectionEnd: false }] },
+         { id: 'auto:L:c0',  slices: [{ section: orderedSection, blocks: [{ ...ordered, items: ordered.items!.slice(2) }], isSectionStart: false, isSectionEnd: true  }] },
+      ]
+      const html = generateExportHTML(meta, [orderedSection], { theme: 'light', accent: '#f97316', format: { kind: 'a4-portrait' }, pagedLayout })
+      expect(html.match(/<ol[^>]*>/g)).toEqual(['<ol style="list-style-type:decimal">', '<ol style="list-style-type:decimal" start="3">'])
+      const preview = renderPagePreviewHtml(pagedLayout[1], { isFirstPage: false, meta, sections: [orderedSection], accent: '#f97316', theme: 'light', fallbackTitle: '' })
+      expect(preview).toContain(' start="3"')
    })
 
    it('falls back to the forced-break partition (no split) when no pagedLayout is supplied', () => {
@@ -645,8 +658,8 @@ describe('generateExportHTML, paged (A4) export', () => {
    it('emits an @page rule (portrait, zero page margin), .doc-page sheets, padding margins, and print break rules', () => {
       const html = generateExportHTML(meta, sections, { theme: 'light', accent: '#f97316', format: { kind: 'a4-portrait' } })
       expect(html).toContain('@page { size: A4 portrait; margin: 0; }')
-      // Default 20mm margins live as sheet padding now, not on @page.
-      expect(html).toContain(`padding: ${millimetresToPx(20)}px ${millimetresToPx(20)}px ${millimetresToPx(20)}px ${millimetresToPx(20)}px`)
+      // Default 20mm margins live as sheet padding now, not on @page. The bottom gives back the 4px accent stripe.
+      expect(html).toContain(`padding: ${millimetresToPx(20)}px ${millimetresToPx(20)}px ${millimetresToPx(20) - 4}px ${millimetresToPx(20)}px`)
       expect(html).toContain('print-color-adjust: exact')
       expect(html).toContain('<div class="doc-pages">')
       expect(html).toContain('class="doc-page"')
@@ -667,7 +680,7 @@ describe('generateExportHTML, paged (A4) export', () => {
       // @page carries only the physical size; browsers honor @page margins poorly, so the margin band
       // is real .doc-render padding (CSS px at 96dpi) instead.
       expect(html).toContain('@page { size: A4 landscape; margin: 0; }')
-      expect(html).toContain(`padding: ${millimetresToPx(10)}px ${millimetresToPx(15)}px ${millimetresToPx(12)}px ${millimetresToPx(15)}px`)
+      expect(html).toContain(`padding: ${millimetresToPx(10)}px ${millimetresToPx(15)}px ${millimetresToPx(12) - 4}px ${millimetresToPx(15)}px`)
    })
 
    it('splits at a break marker into discrete pages, section heading only on the section-start slice', () => {
@@ -828,5 +841,38 @@ describe('generateExportHTML, hostile attribute values', () => {
       expect(html).not.toContain('url(x)')
       expect(html).not.toContain('9px;x:y')
       expect(html).toContain('flex:0.5')
+   })
+})
+
+// The exported page runs its own script, and Documinter writes the same page to measure A4 sheets: nothing a file
+// holds may reach it as markup.
+describe('generateExportHTML, a document made to break out', () => {
+   const PAYLOAD = 'x"></style></script><x-out>'
+   const block: Block = { id: 'b', type: 'p', richText: [{ text: 'Text' }], handle: PAYLOAD }
+   const sections: Section[] = [{ id: 's', title: PAYLOAD, collapsed: false, blocks: [block] }]
+   const presentation = { nav: { entries: [{ kind: 'custom' as const, id: 'n', label: PAYLOAD, target: { type: 'anchor' as const, handle: PAYLOAD } }] } }
+   const meta: DocMeta = { title: PAYLOAD, fields: [{ id: 'f', label: PAYLOAD, value: PAYLOAD, position: 'below', color: 'accent' }] }
+
+   it.each(['infinite', 'a4-portrait'] as const)('writes no markup of its own: %s', kind => {
+      const html = generateExportHTML(meta, sections, { theme: 'light', accent: PAYLOAD, format: { kind }, presentation })
+      expect(html).not.toContain('<x-out')
+      expect(html.match(/<\/script>/g)).toHaveLength(1)
+      // The anchor still reaches the script, whole.
+      const written = /\n\s+(\[.*\])\.forEach\(id =>/.exec(html)![1]
+      expect(JSON.parse(written)).toEqual([PAYLOAD])
+   })
+
+   it('writes none in a page preview', () => {
+      const page: Page = { id: 'page-first', slices: [{ section: sections[0], blocks: [block], isSectionStart: true, isSectionEnd: true }] }
+      expect(renderPagePreviewHtml(page, { isFirstPage: true, meta, sections, accent: PAYLOAD, theme: 'light', fallbackTitle: '' })).not.toContain('<x-out')
+   })
+})
+
+describe('generateExportHTML, a tiled watermark', () => {
+   it('exports the same bytes each time', () => {
+      const presentation = { watermark: { src: 'data:image/png;base64,PIX', tile: true, opacity: 0.2, scale: 0.5 } } as unknown as ExportOptions['presentation']
+      const write = () => generateExportHTML({ title: 'Doc', fields: [] }, [], { theme: 'light', accent: '#f97316', presentation })
+      expect(write()).toContain('id="doc-watermark-pattern"')
+      expect(write()).toBe(write())
    })
 })

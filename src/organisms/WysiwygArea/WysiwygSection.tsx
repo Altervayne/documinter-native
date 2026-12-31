@@ -31,6 +31,7 @@ import { WysiwygBlock } from './WysiwygBlock'
 // -- Lib Imports --
 import { mkSection } from '../../lib/document'
 import { endLineKey } from '../../lib/documintCatalog/dropTarget'
+import { listFragmentOffset } from '../../lib/pageLayout'
 
 // -- Type Imports --
 import type { Block, Section } from '../../types'
@@ -50,9 +51,8 @@ function resolveListFragment(fragmentBlock: Block, modelBlock: Block | undefined
    const fragmentItems = fragmentBlock.items ?? []
    if (fragmentItems.length === 0) return { itemOffset: 0, isListTail: true }
    const modelItems = modelBlock?.items ?? []
-   const firstItemId = fragmentItems[0].id
    const lastItemId  = fragmentItems[fragmentItems.length - 1].id
-   const itemOffset  = Math.max(0, modelItems.findIndex(item => item.id === firstItemId))
+   const itemOffset  = listFragmentOffset(fragmentBlock, modelBlock)
    const isListTail  = modelItems.length > 0 && modelItems[modelItems.length - 1].id === lastItemId
    return { itemOffset, isListTail }
 }

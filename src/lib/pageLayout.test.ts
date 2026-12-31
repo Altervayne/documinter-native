@@ -29,6 +29,7 @@ function section(id: string, blocks: Block[]): Section {
 function metricsFrom(spec: {
    headerHeight?:   number
    titleHeight?:    number
+   sectionGap?:     number
    blockHeights:    Record<string, number>
    listItems?:      Record<string, number[]>
    paragraphLines?: Record<string, ParagraphLine[]>
@@ -36,6 +37,7 @@ function metricsFrom(spec: {
    return {
       headerHeight:       spec.headerHeight ?? 0,
       sectionTitleHeight: () => spec.titleHeight ?? 0,
+      sectionGap:         () => spec.sectionGap ?? 0,
       blockHeight:        (blockId) => spec.blockHeights[blockId] ?? 0,
       listItemHeights:    (blockId) => spec.listItems?.[blockId] ?? null,
       paragraphLines:     (blockId) => spec.paragraphLines?.[blockId] ?? null,
@@ -58,6 +60,29 @@ function shape(pages: ReturnType<typeof paginate>) {
 // #########
 // # TESTS #
 // #########
+
+describe('the space between two sections', () => {
+   const sections = [section('one', [{ id: 'A', type: 'hr' }]), section('two', [{ id: 'B', type: 'hr' }])]
+   const pagesAt = (available: number) => shape(paginate(sections, [], available, metricsFrom({ sectionGap: 50, blockHeights: { A: 100, B: 100 } })))
+
+   it('counts between them, and not under the last one of a sheet', () => {
+      expect(pagesAt(250).length).toBe(1)
+      expect(pagesAt(249).length).toBe(2)
+   })
+
+   it('is not carried onto the sheet a break opens', () => {
+      const breaks = [{ id: 'cut', after: { sectionId: 'one', blockId: 'A' } }]
+      const pages = paginate([...sections, section('three', [{ id: 'C', type: 'hr' }])], breaks, 250, metricsFrom({ sectionGap: 50, blockHeights: { A: 100, B: 100, C: 100 } }))
+      expect(pages.map(page => page.slices.length)).toEqual([1, 2])
+   })
+
+   it('counts after a section without blocks', () => {
+      const empty = [section('empty', []), section('two', [{ id: 'B', type: 'hr' }])]
+      const metrics = metricsFrom({ titleHeight: 20, sectionGap: 50, blockHeights: { B: 100 } })
+      expect(paginate(empty, [], 190, metrics).length).toBe(1)
+      expect(paginate(empty, [], 189, metrics).length).toBe(2)
+   })
+})
 
 describe('paginate — no split needed', () => {
    it('keeps a section that fits on one page', () => {
@@ -237,7 +262,7 @@ describe('paginate — paragraph splitting', () => {
       // The type gate lives in buildMetrics: only `p` blocks get a non-null paragraphLines channel.
       const sections = [section('S', [block('H', 'h3'), block('C', 'callout'), block('Q', 'quote')])]
       const heights: MeasuredHeights = {
-         header: 0, titleBySection: new Map(), blockById: new Map(),
+         header: 0, titleBySection: new Map(), gapBySection: new Map(), blockById: new Map(),
          listItemById: new Map(),
          paragraphLinesById: new Map([
             ['H', [{ height: 30, charEnd: 5 }, { height: 30, charEnd: 10 }]],
@@ -257,7 +282,7 @@ describe('paginate — paragraph splitting', () => {
       expect(shape(pages).map(page => page.slices.map(slice => slice.blocks))).toEqual([[['A']], [['Q']]])
 
       const heights: MeasuredHeights = {
-         header: 0, titleBySection: new Map(), blockById: new Map([['Q', 500]]), listItemById: new Map(), paragraphLinesById: new Map(),
+         header: 0, titleBySection: new Map(), gapBySection: new Map(), blockById: new Map([['Q', 500]]), listItemById: new Map(), paragraphLinesById: new Map(),
       }
       const lone = paginate([section('S', [block('Q', 'quote')])], [], 100, buildMetrics(heights, [section('S', [block('Q', 'quote')])]), new Set())
       expect(findTooTallPageIds(lone, heights, 300).size).toBe(1)
@@ -268,7 +293,7 @@ describe('paginate — paragraph splitting', () => {
       const sections = [section('S', [paragraph])]
       const lines: ParagraphLine[] = [{ height: 30, charEnd: 20 }, { height: 30, charEnd: 40 }]
       const heights: MeasuredHeights = {
-         header: 0, titleBySection: new Map(), blockById: new Map(), listItemById: new Map(),
+         header: 0, titleBySection: new Map(), gapBySection: new Map(), blockById: new Map(), listItemById: new Map(),
          paragraphLinesById: new Map([['P', lines]]),
       }
       expect(buildMetrics(heights, sections).paragraphLines('P')).toEqual(lines)
@@ -281,7 +306,7 @@ describe('paginate — paragraph splitting', () => {
       const sections = [section('S', [paragraph])]
       const staleLines: ParagraphLine[] = [{ height: 30, charEnd: 20 }, { height: 30, charEnd: 40 }]
       const heights: MeasuredHeights = {
-         header: 0, titleBySection: new Map(), blockById: new Map(), listItemById: new Map(),
+         header: 0, titleBySection: new Map(), gapBySection: new Map(), blockById: new Map(), listItemById: new Map(),
          paragraphLinesById: new Map([['P', staleLines]]),
       }
       expect(buildMetrics(heights, sections).paragraphLines('P')).toBeNull()
@@ -756,7 +781,7 @@ describe('findTooTallPageIds', () => {
    // A measured-height oracle carrying only per-block whole heights (the fields findTooTallPageIds reads).
    function heightsFor(blockHeights: Record<string, number>): MeasuredHeights {
       return {
-         header: 0, titleBySection: new Map(), listItemById: new Map(), paragraphLinesById: new Map(),
+         header: 0, titleBySection: new Map(), gapBySection: new Map(), listItemById: new Map(), paragraphLinesById: new Map(),
          blockById: new Map(Object.entries(blockHeights)),
       }
    }

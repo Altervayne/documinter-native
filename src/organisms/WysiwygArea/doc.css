@@ -572,6 +572,9 @@
 
 /* Section */
 .doc-render .doc-section   { margin-bottom: 3.5rem; }
+/* The last section of a sheet: the page margin follows it, as in the export. Not :last-child, since a drop zone or
+   the add-section row can come after it. */
+.doc-page .sec-wrap:not(:has(~ .sec-wrap)) > .doc-section { margin-bottom: 0; }
 .doc-render h2             { font-size: 1.2rem; font-weight: 600; color: #111827; margin-bottom: 1rem; padding-bottom: 0.5rem; border-bottom: 1px solid #e5e7eb; border-left: 3px solid var(--doc-accent, var(--color-accent-fill)); padding-left: 0.75rem; }
 .doc-render h3             { font-size: 0.95rem; font-weight: 600; color: #111827; margin: 1.75rem 0 0.6rem; }
 .doc-render h4             { font-family: 'JetBrains Mono', monospace; font-size: 0.72rem; text-transform: uppercase; letter-spacing: 0.08em; color: #6b7280; margin: 1.25rem 0 0.4rem; }
