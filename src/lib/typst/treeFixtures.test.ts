@@ -1,19 +1,18 @@
 import { describe, expect, it } from 'vitest'
 
 import { readMint, serializeStandaloneMint } from '../filesystem/mintFile'
-import { expectGolden } from './pressGate/goldenFolder'
+import { expectGolden, GATE_FOLDER } from './pressGate/goldenFolder'
 import {
    buildTreeInvoiceDocument, chainInvoiceLines, generatedInvoiceLines, invoiceSampleJson, TREE_SAMPLES, TREE_TABLE_ID,
 } from './pressGate/invoiceTreeDocument'
 import { treePrintedLines } from './press/repeatChrome'
 import type { DataField, DataSample, FlowNode, TypstDocument } from './model/types'
 
-// The Overseer's tree fixtures (.ai/docs/testing/tree-fixtures/): documents the app opens and sample files the Sample data
-// window imports, built from the same invoice as the golden folders (pressGate/invoiceTreeDocument.ts) so the full pass
-// (.ai/docs/testing/tree-full-pass.md) starts from the data it was written against. They are checked in; run with
-// UPDATE_PRESS_GATE=1 to write them again after a deliberate change.
+// The tree fixtures (src-tauri/tests/tree-fixtures/): documents the app opens and sample files the Sample data window
+// imports, for checking nested repeats by hand in the running app. They are built from the same invoice as the golden
+// folders (pressGate/invoiceTreeDocument.ts); run with UPDATE_PRESS_GATE=1 to write them again after a deliberate change.
 
-const FIXTURE_FOLDER = new URL('../../../.ai/docs/testing/tree-fixtures/', import.meta.url)
+const FIXTURE_FOLDER = new URL('../tree-fixtures/', GATE_FOLDER)
 const encoder = new TextEncoder()
 
 const LARGE_SAMPLES: DataSample[] = [

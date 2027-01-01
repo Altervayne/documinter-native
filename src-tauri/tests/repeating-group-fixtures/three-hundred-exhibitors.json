@@ -1,0 +1,3022 @@
+{
+  "fair": {
+    "name": "Paper & Print Fair 2026",
+    "city": "Lyon",
+    "dates": "12-14 March 2026",
+    "accent": "#2f6b4f"
+  },
+  "exhibitors": [
+    {
+      "name": "Atelier Pli 1",
+      "stand": "12",
+      "hall": "A",
+      "description": "Folded books and pop-up cards, made by hand in Lyon.",
+      "logo": "samples/atelier-pli.png",
+      "brand": "#2f6b4f",
+      "tint": "#2f6b4f1f",
+      "offer": "10% off every pop-up card",
+      "featured": true
+    },
+    {
+      "name": "Encres Delorme 2",
+      "stand": "7",
+      "hall": "B",
+      "description": "Inks ground from mineral pigments, sold by the gram.",
+      "logo": "samples/encres-delorme.png",
+      "brand": "#3a7ca5",
+      "tint": "#eef1f0cc",
+      "featured": false
+    },
+    {
+      "name": "Reliure Ferrand 3",
+      "stand": "21",
+      "hall": "A",
+      "description": "Leather and cloth bindings, restored or new.",
+      "brand": "#b5472b",
+      "tint": "#f6f1e4",
+      "offer": "Initials gilded for free",
+      "featured": false
+    },
+    {
+      "name": "Papeterie du Rhône 4",
+      "stand": "3",
+      "hall": "B",
+      "description": "Paper made from cotton rag, in forty colors.",
+      "logo": "samples/papeterie-du-rhone.png",
+      "brand": "#6a4c93",
+      "tint": "#6a4c9326",
+      "featured": true
+    },
+    {
+      "name": "Studio Grain 5",
+      "stand": "15",
+      "hall": "A",
+      "description": "Letterpress posters printed on a Heidelberg platen.",
+      "brand": "#1f3b5c",
+      "tint": "#1f3b5c1f",
+      "offer": ""
+    },
+    {
+      "name": "Les Cahiers Bleus 6",
+      "stand": "9",
+      "hall": "C",
+      "description": "Notebooks sewn by hand, every one numbered.",
+      "logo": "samples/atelier-pli.png",
+      "brand": "#3a7ca5",
+      "tint": "#3a7ca51f"
+    },
+    {
+      "name": "Atelier Pli 7",
+      "stand": "12",
+      "hall": "A",
+      "description": "Folded books and pop-up cards, made by hand in Lyon.",
+      "logo": "samples/atelier-pli.png",
+      "brand": "#2f6b4f",
+      "tint": "#2f6b4f1f",
+      "offer": "10% off every pop-up card",
+      "featured": true
+    },
+    {
+      "name": "Encres Delorme 8",
+      "stand": "7",
+      "hall": "B",
+      "description": "Inks ground from mineral pigments, sold by the gram.",
+      "logo": "samples/encres-delorme.png",
+      "brand": "#3a7ca5",
+      "tint": "#eef1f0cc",
+      "featured": false
+    },
+    {
+      "name": "Reliure Ferrand 9",
+      "stand": "21",
+      "hall": "A",
+      "description": "Leather and cloth bindings, restored or new.",
+      "brand": "#b5472b",
+      "tint": "#f6f1e4",
+      "offer": "Initials gilded for free",
+      "featured": false
+    },
+    {
+      "name": "Papeterie du Rhône 10",
+      "stand": "3",
+      "hall": "B",
+      "description": "Paper made from cotton rag, in forty colors.",
+      "logo": "samples/papeterie-du-rhone.png",
+      "brand": "#6a4c93",
+      "tint": "#6a4c9326",
+      "featured": true
+    },
+    {
+      "name": "Studio Grain 11",
+      "stand": "15",
+      "hall": "A",
+      "description": "Letterpress posters printed on a Heidelberg platen.",
+      "brand": "#1f3b5c",
+      "tint": "#1f3b5c1f",
+      "offer": ""
+    },
+    {
+      "name": "Les Cahiers Bleus 12",
+      "stand": "9",
+      "hall": "C",
+      "description": "Notebooks sewn by hand, every one numbered.",
+      "logo": "samples/atelier-pli.png",
+      "brand": "#3a7ca5",
+      "tint": "#3a7ca51f"
+    },
+    {
+      "name": "Atelier Pli 13",
+      "stand": "12",
+      "hall": "A",
+      "description": "Folded books and pop-up cards, made by hand in Lyon.",
+      "logo": "samples/atelier-pli.png",
+      "brand": "#2f6b4f",
+      "tint": "#2f6b4f1f",
+      "offer": "10% off every pop-up card",
+      "featured": true
+    },
+    {
+      "name": "Encres Delorme 14",
+      "stand": "7",
+      "hall": "B",
+      "description": "Inks ground from mineral pigments, sold by the gram.",
+      "logo": "samples/encres-delorme.png",
+      "brand": "#3a7ca5",
+      "tint": "#eef1f0cc",
+      "featured": false
+    },
+    {
+      "name": "Reliure Ferrand 15",
+      "stand": "21",
+      "hall": "A",
+      "description": "Leather and cloth bindings, restored or new.",
+      "brand": "#b5472b",
+      "tint": "#f6f1e4",
+      "offer": "Initials gilded for free",
+      "featured": false
+    },
+    {
+      "name": "Papeterie du Rhône 16",
+      "stand": "3",
+      "hall": "B",
+      "description": "Paper made from cotton rag, in forty colors.",
+      "logo": "samples/papeterie-du-rhone.png",
+      "brand": "#6a4c93",
+      "tint": "#6a4c9326",
+      "featured": true
+    },
+    {
+      "name": "Studio Grain 17",
+      "stand": "15",
+      "hall": "A",
+      "description": "Letterpress posters printed on a Heidelberg platen.",
+      "brand": "#1f3b5c",
+      "tint": "#1f3b5c1f",
+      "offer": ""
+    },
+    {
+      "name": "Les Cahiers Bleus 18",
+      "stand": "9",
+      "hall": "C",
+      "description": "Notebooks sewn by hand, every one numbered.",
+      "logo": "samples/atelier-pli.png",
+      "brand": "#3a7ca5",
+      "tint": "#3a7ca51f"
+    },
+    {
+      "name": "Atelier Pli 19",
+      "stand": "12",
+      "hall": "A",
+      "description": "Folded books and pop-up cards, made by hand in Lyon.",
+      "logo": "samples/atelier-pli.png",
+      "brand": "#2f6b4f",
+      "tint": "#2f6b4f1f",
+      "offer": "10% off every pop-up card",
+      "featured": true
+    },
+    {
+      "name": "Encres Delorme 20",
+      "stand": "7",
+      "hall": "B",
+      "description": "Inks ground from mineral pigments, sold by the gram.",
+      "logo": "samples/encres-delorme.png",
+      "brand": "#3a7ca5",
+      "tint": "#eef1f0cc",
+      "featured": false
+    },
+    {
+      "name": "Reliure Ferrand 21",
+      "stand": "21",
+      "hall": "A",
+      "description": "Leather and cloth bindings, restored or new.",
+      "brand": "#b5472b",
+      "tint": "#f6f1e4",
+      "offer": "Initials gilded for free",
+      "featured": false
+    },
+    {
+      "name": "Papeterie du Rhône 22",
+      "stand": "3",
+      "hall": "B",
+      "description": "Paper made from cotton rag, in forty colors.",
+      "logo": "samples/papeterie-du-rhone.png",
+      "brand": "#6a4c93",
+      "tint": "#6a4c9326",
+      "featured": true
+    },
+    {
+      "name": "Studio Grain 23",
+      "stand": "15",
+      "hall": "A",
+      "description": "Letterpress posters printed on a Heidelberg platen.",
+      "brand": "#1f3b5c",
+      "tint": "#1f3b5c1f",
+      "offer": ""
+    },
+    {
+      "name": "Les Cahiers Bleus 24",
+      "stand": "9",
+      "hall": "C",
+      "description": "Notebooks sewn by hand, every one numbered.",
+      "logo": "samples/atelier-pli.png",
+      "brand": "#3a7ca5",
+      "tint": "#3a7ca51f"
+    },
+    {
+      "name": "Atelier Pli 25",
+      "stand": "12",
+      "hall": "A",
+      "description": "Folded books and pop-up cards, made by hand in Lyon.",
+      "logo": "samples/atelier-pli.png",
+      "brand": "#2f6b4f",
+      "tint": "#2f6b4f1f",
+      "offer": "10% off every pop-up card",
+      "featured": true
+    },
+    {
+      "name": "Encres Delorme 26",
+      "stand": "7",
+      "hall": "B",
+      "description": "Inks ground from mineral pigments, sold by the gram.",
+      "logo": "samples/encres-delorme.png",
+      "brand": "#3a7ca5",
+      "tint": "#eef1f0cc",
+      "featured": false
+    },
+    {
+      "name": "Reliure Ferrand 27",
+      "stand": "21",
+      "hall": "A",
+      "description": "Leather and cloth bindings, restored or new.",
+      "brand": "#b5472b",
+      "tint": "#f6f1e4",
+      "offer": "Initials gilded for free",
+      "featured": false
+    },
+    {
+      "name": "Papeterie du Rhône 28",
+      "stand": "3",
+      "hall": "B",
+      "description": "Paper made from cotton rag, in forty colors.",
+      "logo": "samples/papeterie-du-rhone.png",
+      "brand": "#6a4c93",
+      "tint": "#6a4c9326",
+      "featured": true
+    },
+    {
+      "name": "Studio Grain 29",
+      "stand": "15",
+      "hall": "A",
+      "description": "Letterpress posters printed on a Heidelberg platen.",
+      "brand": "#1f3b5c",
+      "tint": "#1f3b5c1f",
+      "offer": ""
+    },
+    {
+      "name": "Les Cahiers Bleus 30",
+      "stand": "9",
+      "hall": "C",
+      "description": "Notebooks sewn by hand, every one numbered.",
+      "logo": "samples/atelier-pli.png",
+      "brand": "#3a7ca5",
+      "tint": "#3a7ca51f"
+    },
+    {
+      "name": "Atelier Pli 31",
+      "stand": "12",
+      "hall": "A",
+      "description": "Folded books and pop-up cards, made by hand in Lyon.",
+      "logo": "samples/atelier-pli.png",
+      "brand": "#2f6b4f",
+      "tint": "#2f6b4f1f",
+      "offer": "10% off every pop-up card",
+      "featured": true
+    },
+    {
+      "name": "Encres Delorme 32",
+      "stand": "7",
+      "hall": "B",
+      "description": "Inks ground from mineral pigments, sold by the gram.",
+      "logo": "samples/encres-delorme.png",
+      "brand": "#3a7ca5",
+      "tint": "#eef1f0cc",
+      "featured": false
+    },
+    {
+      "name": "Reliure Ferrand 33",
+      "stand": "21",
+      "hall": "A",
+      "description": "Leather and cloth bindings, restored or new.",
+      "brand": "#b5472b",
+      "tint": "#f6f1e4",
+      "offer": "Initials gilded for free",
+      "featured": false
+    },
+    {
+      "name": "Papeterie du Rhône 34",
+      "stand": "3",
+      "hall": "B",
+      "description": "Paper made from cotton rag, in forty colors.",
+      "logo": "samples/papeterie-du-rhone.png",
+      "brand": "#6a4c93",
+      "tint": "#6a4c9326",
+      "featured": true
+    },
+    {
+      "name": "Studio Grain 35",
+      "stand": "15",
+      "hall": "A",
+      "description": "Letterpress posters printed on a Heidelberg platen.",
+      "brand": "#1f3b5c",
+      "tint": "#1f3b5c1f",
+      "offer": ""
+    },
+    {
+      "name": "Les Cahiers Bleus 36",
+      "stand": "9",
+      "hall": "C",
+      "description": "Notebooks sewn by hand, every one numbered.",
+      "logo": "samples/atelier-pli.png",
+      "brand": "#3a7ca5",
+      "tint": "#3a7ca51f"
+    },
+    {
+      "name": "Atelier Pli 37",
+      "stand": "12",
+      "hall": "A",
+      "description": "Folded books and pop-up cards, made by hand in Lyon.",
+      "logo": "samples/atelier-pli.png",
+      "brand": "#2f6b4f",
+      "tint": "#2f6b4f1f",
+      "offer": "10% off every pop-up card",
+      "featured": true
+    },
+    {
+      "name": "Encres Delorme 38",
+      "stand": "7",
+      "hall": "B",
+      "description": "Inks ground from mineral pigments, sold by the gram.",
+      "logo": "samples/encres-delorme.png",
+      "brand": "#3a7ca5",
+      "tint": "#eef1f0cc",
+      "featured": false
+    },
+    {
+      "name": "Reliure Ferrand 39",
+      "stand": "21",
+      "hall": "A",
+      "description": "Leather and cloth bindings, restored or new.",
+      "brand": "#b5472b",
+      "tint": "#f6f1e4",
+      "offer": "Initials gilded for free",
+      "featured": false
+    },
+    {
+      "name": "Papeterie du Rhône 40",
+      "stand": "3",
+      "hall": "B",
+      "description": "Paper made from cotton rag, in forty colors.",
+      "logo": "samples/papeterie-du-rhone.png",
+      "brand": "#6a4c93",
+      "tint": "#6a4c9326",
+      "featured": true
+    },
+    {
+      "name": "Studio Grain 41",
+      "stand": "15",
+      "hall": "A",
+      "description": "Letterpress posters printed on a Heidelberg platen.",
+      "brand": "#1f3b5c",
+      "tint": "#1f3b5c1f",
+      "offer": ""
+    },
+    {
+      "name": "Les Cahiers Bleus 42",
+      "stand": "9",
+      "hall": "C",
+      "description": "Notebooks sewn by hand, every one numbered.",
+      "logo": "samples/atelier-pli.png",
+      "brand": "#3a7ca5",
+      "tint": "#3a7ca51f"
+    },
+    {
+      "name": "Atelier Pli 43",
+      "stand": "12",
+      "hall": "A",
+      "description": "Folded books and pop-up cards, made by hand in Lyon.",
+      "logo": "samples/atelier-pli.png",
+      "brand": "#2f6b4f",
+      "tint": "#2f6b4f1f",
+      "offer": "10% off every pop-up card",
+      "featured": true
+    },
+    {
+      "name": "Encres Delorme 44",
+      "stand": "7",
+      "hall": "B",
+      "description": "Inks ground from mineral pigments, sold by the gram.",
+      "logo": "samples/encres-delorme.png",
+      "brand": "#3a7ca5",
+      "tint": "#eef1f0cc",
+      "featured": false
+    },
+    {
+      "name": "Reliure Ferrand 45",
+      "stand": "21",
+      "hall": "A",
+      "description": "Leather and cloth bindings, restored or new.",
+      "brand": "#b5472b",
+      "tint": "#f6f1e4",
+      "offer": "Initials gilded for free",
+      "featured": false
+    },
+    {
+      "name": "Papeterie du Rhône 46",
+      "stand": "3",
+      "hall": "B",
+      "description": "Paper made from cotton rag, in forty colors.",
+      "logo": "samples/papeterie-du-rhone.png",
+      "brand": "#6a4c93",
+      "tint": "#6a4c9326",
+      "featured": true
+    },
+    {
+      "name": "Studio Grain 47",
+      "stand": "15",
+      "hall": "A",
+      "description": "Letterpress posters printed on a Heidelberg platen.",
+      "brand": "#1f3b5c",
+      "tint": "#1f3b5c1f",
+      "offer": ""
+    },
+    {
+      "name": "Les Cahiers Bleus 48",
+      "stand": "9",
+      "hall": "C",
+      "description": "Notebooks sewn by hand, every one numbered.",
+      "logo": "samples/atelier-pli.png",
+      "brand": "#3a7ca5",
+      "tint": "#3a7ca51f"
+    },
+    {
+      "name": "Atelier Pli 49",
+      "stand": "12",
+      "hall": "A",
+      "description": "Folded books and pop-up cards, made by hand in Lyon.",
+      "logo": "samples/atelier-pli.png",
+      "brand": "#2f6b4f",
+      "tint": "#2f6b4f1f",
+      "offer": "10% off every pop-up card",
+      "featured": true
+    },
+    {
+      "name": "Encres Delorme 50",
+      "stand": "7",
+      "hall": "B",
+      "description": "Inks ground from mineral pigments, sold by the gram.",
+      "logo": "samples/encres-delorme.png",
+      "brand": "#3a7ca5",
+      "tint": "#eef1f0cc",
+      "featured": false
+    },
+    {
+      "name": "Reliure Ferrand 51",
+      "stand": "21",
+      "hall": "A",
+      "description": "Leather and cloth bindings, restored or new.",
+      "brand": "#b5472b",
+      "tint": "#f6f1e4",
+      "offer": "Initials gilded for free",
+      "featured": false
+    },
+    {
+      "name": "Papeterie du Rhône 52",
+      "stand": "3",
+      "hall": "B",
+      "description": "Paper made from cotton rag, in forty colors.",
+      "logo": "samples/papeterie-du-rhone.png",
+      "brand": "#6a4c93",
+      "tint": "#6a4c9326",
+      "featured": true
+    },
+    {
+      "name": "Studio Grain 53",
+      "stand": "15",
+      "hall": "A",
+      "description": "Letterpress posters printed on a Heidelberg platen.",
+      "brand": "#1f3b5c",
+      "tint": "#1f3b5c1f",
+      "offer": ""
+    },
+    {
+      "name": "Les Cahiers Bleus 54",
+      "stand": "9",
+      "hall": "C",
+      "description": "Notebooks sewn by hand, every one numbered.",
+      "logo": "samples/atelier-pli.png",
+      "brand": "#3a7ca5",
+      "tint": "#3a7ca51f"
+    },
+    {
+      "name": "Atelier Pli 55",
+      "stand": "12",
+      "hall": "A",
+      "description": "Folded books and pop-up cards, made by hand in Lyon.",
+      "logo": "samples/atelier-pli.png",
+      "brand": "#2f6b4f",
+      "tint": "#2f6b4f1f",
+      "offer": "10% off every pop-up card",
+      "featured": true
+    },
+    {
+      "name": "Encres Delorme 56",
+      "stand": "7",
+      "hall": "B",
+      "description": "Inks ground from mineral pigments, sold by the gram.",
+      "logo": "samples/encres-delorme.png",
+      "brand": "#3a7ca5",
+      "tint": "#eef1f0cc",
+      "featured": false
+    },
+    {
+      "name": "Reliure Ferrand 57",
+      "stand": "21",
+      "hall": "A",
+      "description": "Leather and cloth bindings, restored or new.",
+      "brand": "#b5472b",
+      "tint": "#f6f1e4",
+      "offer": "Initials gilded for free",
+      "featured": false
+    },
+    {
+      "name": "Papeterie du Rhône 58",
+      "stand": "3",
+      "hall": "B",
+      "description": "Paper made from cotton rag, in forty colors.",
+      "logo": "samples/papeterie-du-rhone.png",
+      "brand": "#6a4c93",
+      "tint": "#6a4c9326",
+      "featured": true
+    },
+    {
+      "name": "Studio Grain 59",
+      "stand": "15",
+      "hall": "A",
+      "description": "Letterpress posters printed on a Heidelberg platen.",
+      "brand": "#1f3b5c",
+      "tint": "#1f3b5c1f",
+      "offer": ""
+    },
+    {
+      "name": "Les Cahiers Bleus 60",
+      "stand": "9",
+      "hall": "C",
+      "description": "Notebooks sewn by hand, every one numbered.",
+      "logo": "samples/atelier-pli.png",
+      "brand": "#3a7ca5",
+      "tint": "#3a7ca51f"
+    },
+    {
+      "name": "Atelier Pli 61",
+      "stand": "12",
+      "hall": "A",
+      "description": "Folded books and pop-up cards, made by hand in Lyon.",
+      "logo": "samples/atelier-pli.png",
+      "brand": "#2f6b4f",
+      "tint": "#2f6b4f1f",
+      "offer": "10% off every pop-up card",
+      "featured": true
+    },
+    {
+      "name": "Encres Delorme 62",
+      "stand": "7",
+      "hall": "B",
+      "description": "Inks ground from mineral pigments, sold by the gram.",
+      "logo": "samples/encres-delorme.png",
+      "brand": "#3a7ca5",
+      "tint": "#eef1f0cc",
+      "featured": false
+    },
+    {
+      "name": "Reliure Ferrand 63",
+      "stand": "21",
+      "hall": "A",
+      "description": "Leather and cloth bindings, restored or new.",
+      "brand": "#b5472b",
+      "tint": "#f6f1e4",
+      "offer": "Initials gilded for free",
+      "featured": false
+    },
+    {
+      "name": "Papeterie du Rhône 64",
+      "stand": "3",
+      "hall": "B",
+      "description": "Paper made from cotton rag, in forty colors.",
+      "logo": "samples/papeterie-du-rhone.png",
+      "brand": "#6a4c93",
+      "tint": "#6a4c9326",
+      "featured": true
+    },
+    {
+      "name": "Studio Grain 65",
+      "stand": "15",
+      "hall": "A",
+      "description": "Letterpress posters printed on a Heidelberg platen.",
+      "brand": "#1f3b5c",
+      "tint": "#1f3b5c1f",
+      "offer": ""
+    },
+    {
+      "name": "Les Cahiers Bleus 66",
+      "stand": "9",
+      "hall": "C",
+      "description": "Notebooks sewn by hand, every one numbered.",
+      "logo": "samples/atelier-pli.png",
+      "brand": "#3a7ca5",
+      "tint": "#3a7ca51f"
+    },
+    {
+      "name": "Atelier Pli 67",
+      "stand": "12",
+      "hall": "A",
+      "description": "Folded books and pop-up cards, made by hand in Lyon.",
+      "logo": "samples/atelier-pli.png",
+      "brand": "#2f6b4f",
+      "tint": "#2f6b4f1f",
+      "offer": "10% off every pop-up card",
+      "featured": true
+    },
+    {
+      "name": "Encres Delorme 68",
+      "stand": "7",
+      "hall": "B",
+      "description": "Inks ground from mineral pigments, sold by the gram.",
+      "logo": "samples/encres-delorme.png",
+      "brand": "#3a7ca5",
+      "tint": "#eef1f0cc",
+      "featured": false
+    },
+    {
+      "name": "Reliure Ferrand 69",
+      "stand": "21",
+      "hall": "A",
+      "description": "Leather and cloth bindings, restored or new.",
+      "brand": "#b5472b",
+      "tint": "#f6f1e4",
+      "offer": "Initials gilded for free",
+      "featured": false
+    },
+    {
+      "name": "Papeterie du Rhône 70",
+      "stand": "3",
+      "hall": "B",
+      "description": "Paper made from cotton rag, in forty colors.",
+      "logo": "samples/papeterie-du-rhone.png",
+      "brand": "#6a4c93",
+      "tint": "#6a4c9326",
+      "featured": true
+    },
+    {
+      "name": "Studio Grain 71",
+      "stand": "15",
+      "hall": "A",
+      "description": "Letterpress posters printed on a Heidelberg platen.",
+      "brand": "#1f3b5c",
+      "tint": "#1f3b5c1f",
+      "offer": ""
+    },
+    {
+      "name": "Les Cahiers Bleus 72",
+      "stand": "9",
+      "hall": "C",
+      "description": "Notebooks sewn by hand, every one numbered.",
+      "logo": "samples/atelier-pli.png",
+      "brand": "#3a7ca5",
+      "tint": "#3a7ca51f"
+    },
+    {
+      "name": "Atelier Pli 73",
+      "stand": "12",
+      "hall": "A",
+      "description": "Folded books and pop-up cards, made by hand in Lyon.",
+      "logo": "samples/atelier-pli.png",
+      "brand": "#2f6b4f",
+      "tint": "#2f6b4f1f",
+      "offer": "10% off every pop-up card",
+      "featured": true
+    },
+    {
+      "name": "Encres Delorme 74",
+      "stand": "7",
+      "hall": "B",
+      "description": "Inks ground from mineral pigments, sold by the gram.",
+      "logo": "samples/encres-delorme.png",
+      "brand": "#3a7ca5",
+      "tint": "#eef1f0cc",
+      "featured": false
+    },
+    {
+      "name": "Reliure Ferrand 75",
+      "stand": "21",
+      "hall": "A",
+      "description": "Leather and cloth bindings, restored or new.",
+      "brand": "#b5472b",
+      "tint": "#f6f1e4",
+      "offer": "Initials gilded for free",
+      "featured": false
+    },
+    {
+      "name": "Papeterie du Rhône 76",
+      "stand": "3",
+      "hall": "B",
+      "description": "Paper made from cotton rag, in forty colors.",
+      "logo": "samples/papeterie-du-rhone.png",
+      "brand": "#6a4c93",
+      "tint": "#6a4c9326",
+      "featured": true
+    },
+    {
+      "name": "Studio Grain 77",
+      "stand": "15",
+      "hall": "A",
+      "description": "Letterpress posters printed on a Heidelberg platen.",
+      "brand": "#1f3b5c",
+      "tint": "#1f3b5c1f",
+      "offer": ""
+    },
+    {
+      "name": "Les Cahiers Bleus 78",
+      "stand": "9",
+      "hall": "C",
+      "description": "Notebooks sewn by hand, every one numbered.",
+      "logo": "samples/atelier-pli.png",
+      "brand": "#3a7ca5",
+      "tint": "#3a7ca51f"
+    },
+    {
+      "name": "Atelier Pli 79",
+      "stand": "12",
+      "hall": "A",
+      "description": "Folded books and pop-up cards, made by hand in Lyon.",
+      "logo": "samples/atelier-pli.png",
+      "brand": "#2f6b4f",
+      "tint": "#2f6b4f1f",
+      "offer": "10% off every pop-up card",
+      "featured": true
+    },
+    {
+      "name": "Encres Delorme 80",
+      "stand": "7",
+      "hall": "B",
+      "description": "Inks ground from mineral pigments, sold by the gram.",
+      "logo": "samples/encres-delorme.png",
+      "brand": "#3a7ca5",
+      "tint": "#eef1f0cc",
+      "featured": false
+    },
+    {
+      "name": "Reliure Ferrand 81",
+      "stand": "21",
+      "hall": "A",
+      "description": "Leather and cloth bindings, restored or new.",
+      "brand": "#b5472b",
+      "tint": "#f6f1e4",
+      "offer": "Initials gilded for free",
+      "featured": false
+    },
+    {
+      "name": "Papeterie du Rhône 82",
+      "stand": "3",
+      "hall": "B",
+      "description": "Paper made from cotton rag, in forty colors.",
+      "logo": "samples/papeterie-du-rhone.png",
+      "brand": "#6a4c93",
+      "tint": "#6a4c9326",
+      "featured": true
+    },
+    {
+      "name": "Studio Grain 83",
+      "stand": "15",
+      "hall": "A",
+      "description": "Letterpress posters printed on a Heidelberg platen.",
+      "brand": "#1f3b5c",
+      "tint": "#1f3b5c1f",
+      "offer": ""
+    },
+    {
+      "name": "Les Cahiers Bleus 84",
+      "stand": "9",
+      "hall": "C",
+      "description": "Notebooks sewn by hand, every one numbered.",
+      "logo": "samples/atelier-pli.png",
+      "brand": "#3a7ca5",
+      "tint": "#3a7ca51f"
+    },
+    {
+      "name": "Atelier Pli 85",
+      "stand": "12",
+      "hall": "A",
+      "description": "Folded books and pop-up cards, made by hand in Lyon.",
+      "logo": "samples/atelier-pli.png",
+      "brand": "#2f6b4f",
+      "tint": "#2f6b4f1f",
+      "offer": "10% off every pop-up card",
+      "featured": true
+    },
+    {
+      "name": "Encres Delorme 86",
+      "stand": "7",
+      "hall": "B",
+      "description": "Inks ground from mineral pigments, sold by the gram.",
+      "logo": "samples/encres-delorme.png",
+      "brand": "#3a7ca5",
+      "tint": "#eef1f0cc",
+      "featured": false
+    },
+    {
+      "name": "Reliure Ferrand 87",
+      "stand": "21",
+      "hall": "A",
+      "description": "Leather and cloth bindings, restored or new.",
+      "brand": "#b5472b",
+      "tint": "#f6f1e4",
+      "offer": "Initials gilded for free",
+      "featured": false
+    },
+    {
+      "name": "Papeterie du Rhône 88",
+      "stand": "3",
+      "hall": "B",
+      "description": "Paper made from cotton rag, in forty colors.",
+      "logo": "samples/papeterie-du-rhone.png",
+      "brand": "#6a4c93",
+      "tint": "#6a4c9326",
+      "featured": true
+    },
+    {
+      "name": "Studio Grain 89",
+      "stand": "15",
+      "hall": "A",
+      "description": "Letterpress posters printed on a Heidelberg platen.",
+      "brand": "#1f3b5c",
+      "tint": "#1f3b5c1f",
+      "offer": ""
+    },
+    {
+      "name": "Les Cahiers Bleus 90",
+      "stand": "9",
+      "hall": "C",
+      "description": "Notebooks sewn by hand, every one numbered.",
+      "logo": "samples/atelier-pli.png",
+      "brand": "#3a7ca5",
+      "tint": "#3a7ca51f"
+    },
+    {
+      "name": "Atelier Pli 91",
+      "stand": "12",
+      "hall": "A",
+      "description": "Folded books and pop-up cards, made by hand in Lyon.",
+      "logo": "samples/atelier-pli.png",
+      "brand": "#2f6b4f",
+      "tint": "#2f6b4f1f",
+      "offer": "10% off every pop-up card",
+      "featured": true
+    },
+    {
+      "name": "Encres Delorme 92",
+      "stand": "7",
+      "hall": "B",
+      "description": "Inks ground from mineral pigments, sold by the gram.",
+      "logo": "samples/encres-delorme.png",
+      "brand": "#3a7ca5",
+      "tint": "#eef1f0cc",
+      "featured": false
+    },
+    {
+      "name": "Reliure Ferrand 93",
+      "stand": "21",
+      "hall": "A",
+      "description": "Leather and cloth bindings, restored or new.",
+      "brand": "#b5472b",
+      "tint": "#f6f1e4",
+      "offer": "Initials gilded for free",
+      "featured": false
+    },
+    {
+      "name": "Papeterie du Rhône 94",
+      "stand": "3",
+      "hall": "B",
+      "description": "Paper made from cotton rag, in forty colors.",
+      "logo": "samples/papeterie-du-rhone.png",
+      "brand": "#6a4c93",
+      "tint": "#6a4c9326",
+      "featured": true
+    },
+    {
+      "name": "Studio Grain 95",
+      "stand": "15",
+      "hall": "A",
+      "description": "Letterpress posters printed on a Heidelberg platen.",
+      "brand": "#1f3b5c",
+      "tint": "#1f3b5c1f",
+      "offer": ""
+    },
+    {
+      "name": "Les Cahiers Bleus 96",
+      "stand": "9",
+      "hall": "C",
+      "description": "Notebooks sewn by hand, every one numbered.",
+      "logo": "samples/atelier-pli.png",
+      "brand": "#3a7ca5",
+      "tint": "#3a7ca51f"
+    },
+    {
+      "name": "Atelier Pli 97",
+      "stand": "12",
+      "hall": "A",
+      "description": "Folded books and pop-up cards, made by hand in Lyon.",
+      "logo": "samples/atelier-pli.png",
+      "brand": "#2f6b4f",
+      "tint": "#2f6b4f1f",
+      "offer": "10% off every pop-up card",
+      "featured": true
+    },
+    {
+      "name": "Encres Delorme 98",
+      "stand": "7",
+      "hall": "B",
+      "description": "Inks ground from mineral pigments, sold by the gram.",
+      "logo": "samples/encres-delorme.png",
+      "brand": "#3a7ca5",
+      "tint": "#eef1f0cc",
+      "featured": false
+    },
+    {
+      "name": "Reliure Ferrand 99",
+      "stand": "21",
+      "hall": "A",
+      "description": "Leather and cloth bindings, restored or new.",
+      "brand": "#b5472b",
+      "tint": "#f6f1e4",
+      "offer": "Initials gilded for free",
+      "featured": false
+    },
+    {
+      "name": "Papeterie du Rhône 100",
+      "stand": "3",
+      "hall": "B",
+      "description": "Paper made from cotton rag, in forty colors.",
+      "logo": "samples/papeterie-du-rhone.png",
+      "brand": "#6a4c93",
+      "tint": "#6a4c9326",
+      "featured": true
+    },
+    {
+      "name": "Studio Grain 101",
+      "stand": "15",
+      "hall": "A",
+      "description": "Letterpress posters printed on a Heidelberg platen.",
+      "brand": "#1f3b5c",
+      "tint": "#1f3b5c1f",
+      "offer": ""
+    },
+    {
+      "name": "Les Cahiers Bleus 102",
+      "stand": "9",
+      "hall": "C",
+      "description": "Notebooks sewn by hand, every one numbered.",
+      "logo": "samples/atelier-pli.png",
+      "brand": "#3a7ca5",
+      "tint": "#3a7ca51f"
+    },
+    {
+      "name": "Atelier Pli 103",
+      "stand": "12",
+      "hall": "A",
+      "description": "Folded books and pop-up cards, made by hand in Lyon.",
+      "logo": "samples/atelier-pli.png",
+      "brand": "#2f6b4f",
+      "tint": "#2f6b4f1f",
+      "offer": "10% off every pop-up card",
+      "featured": true
+    },
+    {
+      "name": "Encres Delorme 104",
+      "stand": "7",
+      "hall": "B",
+      "description": "Inks ground from mineral pigments, sold by the gram.",
+      "logo": "samples/encres-delorme.png",
+      "brand": "#3a7ca5",
+      "tint": "#eef1f0cc",
+      "featured": false
+    },
+    {
+      "name": "Reliure Ferrand 105",
+      "stand": "21",
+      "hall": "A",
+      "description": "Leather and cloth bindings, restored or new.",
+      "brand": "#b5472b",
+      "tint": "#f6f1e4",
+      "offer": "Initials gilded for free",
+      "featured": false
+    },
+    {
+      "name": "Papeterie du Rhône 106",
+      "stand": "3",
+      "hall": "B",
+      "description": "Paper made from cotton rag, in forty colors.",
+      "logo": "samples/papeterie-du-rhone.png",
+      "brand": "#6a4c93",
+      "tint": "#6a4c9326",
+      "featured": true
+    },
+    {
+      "name": "Studio Grain 107",
+      "stand": "15",
+      "hall": "A",
+      "description": "Letterpress posters printed on a Heidelberg platen.",
+      "brand": "#1f3b5c",
+      "tint": "#1f3b5c1f",
+      "offer": ""
+    },
+    {
+      "name": "Les Cahiers Bleus 108",
+      "stand": "9",
+      "hall": "C",
+      "description": "Notebooks sewn by hand, every one numbered.",
+      "logo": "samples/atelier-pli.png",
+      "brand": "#3a7ca5",
+      "tint": "#3a7ca51f"
+    },
+    {
+      "name": "Atelier Pli 109",
+      "stand": "12",
+      "hall": "A",
+      "description": "Folded books and pop-up cards, made by hand in Lyon.",
+      "logo": "samples/atelier-pli.png",
+      "brand": "#2f6b4f",
+      "tint": "#2f6b4f1f",
+      "offer": "10% off every pop-up card",
+      "featured": true
+    },
+    {
+      "name": "Encres Delorme 110",
+      "stand": "7",
+      "hall": "B",
+      "description": "Inks ground from mineral pigments, sold by the gram.",
+      "logo": "samples/encres-delorme.png",
+      "brand": "#3a7ca5",
+      "tint": "#eef1f0cc",
+      "featured": false
+    },
+    {
+      "name": "Reliure Ferrand 111",
+      "stand": "21",
+      "hall": "A",
+      "description": "Leather and cloth bindings, restored or new.",
+      "brand": "#b5472b",
+      "tint": "#f6f1e4",
+      "offer": "Initials gilded for free",
+      "featured": false
+    },
+    {
+      "name": "Papeterie du Rhône 112",
+      "stand": "3",
+      "hall": "B",
+      "description": "Paper made from cotton rag, in forty colors.",
+      "logo": "samples/papeterie-du-rhone.png",
+      "brand": "#6a4c93",
+      "tint": "#6a4c9326",
+      "featured": true
+    },
+    {
+      "name": "Studio Grain 113",
+      "stand": "15",
+      "hall": "A",
+      "description": "Letterpress posters printed on a Heidelberg platen.",
+      "brand": "#1f3b5c",
+      "tint": "#1f3b5c1f",
+      "offer": ""
+    },
+    {
+      "name": "Les Cahiers Bleus 114",
+      "stand": "9",
+      "hall": "C",
+      "description": "Notebooks sewn by hand, every one numbered.",
+      "logo": "samples/atelier-pli.png",
+      "brand": "#3a7ca5",
+      "tint": "#3a7ca51f"
+    },
+    {
+      "name": "Atelier Pli 115",
+      "stand": "12",
+      "hall": "A",
+      "description": "Folded books and pop-up cards, made by hand in Lyon.",
+      "logo": "samples/atelier-pli.png",
+      "brand": "#2f6b4f",
+      "tint": "#2f6b4f1f",
+      "offer": "10% off every pop-up card",
+      "featured": true
+    },
+    {
+      "name": "Encres Delorme 116",
+      "stand": "7",
+      "hall": "B",
+      "description": "Inks ground from mineral pigments, sold by the gram.",
+      "logo": "samples/encres-delorme.png",
+      "brand": "#3a7ca5",
+      "tint": "#eef1f0cc",
+      "featured": false
+    },
+    {
+      "name": "Reliure Ferrand 117",
+      "stand": "21",
+      "hall": "A",
+      "description": "Leather and cloth bindings, restored or new.",
+      "brand": "#b5472b",
+      "tint": "#f6f1e4",
+      "offer": "Initials gilded for free",
+      "featured": false
+    },
+    {
+      "name": "Papeterie du Rhône 118",
+      "stand": "3",
+      "hall": "B",
+      "description": "Paper made from cotton rag, in forty colors.",
+      "logo": "samples/papeterie-du-rhone.png",
+      "brand": "#6a4c93",
+      "tint": "#6a4c9326",
+      "featured": true
+    },
+    {
+      "name": "Studio Grain 119",
+      "stand": "15",
+      "hall": "A",
+      "description": "Letterpress posters printed on a Heidelberg platen.",
+      "brand": "#1f3b5c",
+      "tint": "#1f3b5c1f",
+      "offer": ""
+    },
+    {
+      "name": "Les Cahiers Bleus 120",
+      "stand": "9",
+      "hall": "C",
+      "description": "Notebooks sewn by hand, every one numbered.",
+      "logo": "samples/atelier-pli.png",
+      "brand": "#3a7ca5",
+      "tint": "#3a7ca51f"
+    },
+    {
+      "name": "Atelier Pli 121",
+      "stand": "12",
+      "hall": "A",
+      "description": "Folded books and pop-up cards, made by hand in Lyon.",
+      "logo": "samples/atelier-pli.png",
+      "brand": "#2f6b4f",
+      "tint": "#2f6b4f1f",
+      "offer": "10% off every pop-up card",
+      "featured": true
+    },
+    {
+      "name": "Encres Delorme 122",
+      "stand": "7",
+      "hall": "B",
+      "description": "Inks ground from mineral pigments, sold by the gram.",
+      "logo": "samples/encres-delorme.png",
+      "brand": "#3a7ca5",
+      "tint": "#eef1f0cc",
+      "featured": false
+    },
+    {
+      "name": "Reliure Ferrand 123",
+      "stand": "21",
+      "hall": "A",
+      "description": "Leather and cloth bindings, restored or new.",
+      "brand": "#b5472b",
+      "tint": "#f6f1e4",
+      "offer": "Initials gilded for free",
+      "featured": false
+    },
+    {
+      "name": "Papeterie du Rhône 124",
+      "stand": "3",
+      "hall": "B",
+      "description": "Paper made from cotton rag, in forty colors.",
+      "logo": "samples/papeterie-du-rhone.png",
+      "brand": "#6a4c93",
+      "tint": "#6a4c9326",
+      "featured": true
+    },
+    {
+      "name": "Studio Grain 125",
+      "stand": "15",
+      "hall": "A",
+      "description": "Letterpress posters printed on a Heidelberg platen.",
+      "brand": "#1f3b5c",
+      "tint": "#1f3b5c1f",
+      "offer": ""
+    },
+    {
+      "name": "Les Cahiers Bleus 126",
+      "stand": "9",
+      "hall": "C",
+      "description": "Notebooks sewn by hand, every one numbered.",
+      "logo": "samples/atelier-pli.png",
+      "brand": "#3a7ca5",
+      "tint": "#3a7ca51f"
+    },
+    {
+      "name": "Atelier Pli 127",
+      "stand": "12",
+      "hall": "A",
+      "description": "Folded books and pop-up cards, made by hand in Lyon.",
+      "logo": "samples/atelier-pli.png",
+      "brand": "#2f6b4f",
+      "tint": "#2f6b4f1f",
+      "offer": "10% off every pop-up card",
+      "featured": true
+    },
+    {
+      "name": "Encres Delorme 128",
+      "stand": "7",
+      "hall": "B",
+      "description": "Inks ground from mineral pigments, sold by the gram.",
+      "logo": "samples/encres-delorme.png",
+      "brand": "#3a7ca5",
+      "tint": "#eef1f0cc",
+      "featured": false
+    },
+    {
+      "name": "Reliure Ferrand 129",
+      "stand": "21",
+      "hall": "A",
+      "description": "Leather and cloth bindings, restored or new.",
+      "brand": "#b5472b",
+      "tint": "#f6f1e4",
+      "offer": "Initials gilded for free",
+      "featured": false
+    },
+    {
+      "name": "Papeterie du Rhône 130",
+      "stand": "3",
+      "hall": "B",
+      "description": "Paper made from cotton rag, in forty colors.",
+      "logo": "samples/papeterie-du-rhone.png",
+      "brand": "#6a4c93",
+      "tint": "#6a4c9326",
+      "featured": true
+    },
+    {
+      "name": "Studio Grain 131",
+      "stand": "15",
+      "hall": "A",
+      "description": "Letterpress posters printed on a Heidelberg platen.",
+      "brand": "#1f3b5c",
+      "tint": "#1f3b5c1f",
+      "offer": ""
+    },
+    {
+      "name": "Les Cahiers Bleus 132",
+      "stand": "9",
+      "hall": "C",
+      "description": "Notebooks sewn by hand, every one numbered.",
+      "logo": "samples/atelier-pli.png",
+      "brand": "#3a7ca5",
+      "tint": "#3a7ca51f"
+    },
+    {
+      "name": "Atelier Pli 133",
+      "stand": "12",
+      "hall": "A",
+      "description": "Folded books and pop-up cards, made by hand in Lyon.",
+      "logo": "samples/atelier-pli.png",
+      "brand": "#2f6b4f",
+      "tint": "#2f6b4f1f",
+      "offer": "10% off every pop-up card",
+      "featured": true
+    },
+    {
+      "name": "Encres Delorme 134",
+      "stand": "7",
+      "hall": "B",
+      "description": "Inks ground from mineral pigments, sold by the gram.",
+      "logo": "samples/encres-delorme.png",
+      "brand": "#3a7ca5",
+      "tint": "#eef1f0cc",
+      "featured": false
+    },
+    {
+      "name": "Reliure Ferrand 135",
+      "stand": "21",
+      "hall": "A",
+      "description": "Leather and cloth bindings, restored or new.",
+      "brand": "#b5472b",
+      "tint": "#f6f1e4",
+      "offer": "Initials gilded for free",
+      "featured": false
+    },
+    {
+      "name": "Papeterie du Rhône 136",
+      "stand": "3",
+      "hall": "B",
+      "description": "Paper made from cotton rag, in forty colors.",
+      "logo": "samples/papeterie-du-rhone.png",
+      "brand": "#6a4c93",
+      "tint": "#6a4c9326",
+      "featured": true
+    },
+    {
+      "name": "Studio Grain 137",
+      "stand": "15",
+      "hall": "A",
+      "description": "Letterpress posters printed on a Heidelberg platen.",
+      "brand": "#1f3b5c",
+      "tint": "#1f3b5c1f",
+      "offer": ""
+    },
+    {
+      "name": "Les Cahiers Bleus 138",
+      "stand": "9",
+      "hall": "C",
+      "description": "Notebooks sewn by hand, every one numbered.",
+      "logo": "samples/atelier-pli.png",
+      "brand": "#3a7ca5",
+      "tint": "#3a7ca51f"
+    },
+    {
+      "name": "Atelier Pli 139",
+      "stand": "12",
+      "hall": "A",
+      "description": "Folded books and pop-up cards, made by hand in Lyon.",
+      "logo": "samples/atelier-pli.png",
+      "brand": "#2f6b4f",
+      "tint": "#2f6b4f1f",
+      "offer": "10% off every pop-up card",
+      "featured": true
+    },
+    {
+      "name": "Encres Delorme 140",
+      "stand": "7",
+      "hall": "B",
+      "description": "Inks ground from mineral pigments, sold by the gram.",
+      "logo": "samples/encres-delorme.png",
+      "brand": "#3a7ca5",
+      "tint": "#eef1f0cc",
+      "featured": false
+    },
+    {
+      "name": "Reliure Ferrand 141",
+      "stand": "21",
+      "hall": "A",
+      "description": "Leather and cloth bindings, restored or new.",
+      "brand": "#b5472b",
+      "tint": "#f6f1e4",
+      "offer": "Initials gilded for free",
+      "featured": false
+    },
+    {
+      "name": "Papeterie du Rhône 142",
+      "stand": "3",
+      "hall": "B",
+      "description": "Paper made from cotton rag, in forty colors.",
+      "logo": "samples/papeterie-du-rhone.png",
+      "brand": "#6a4c93",
+      "tint": "#6a4c9326",
+      "featured": true
+    },
+    {
+      "name": "Studio Grain 143",
+      "stand": "15",
+      "hall": "A",
+      "description": "Letterpress posters printed on a Heidelberg platen.",
+      "brand": "#1f3b5c",
+      "tint": "#1f3b5c1f",
+      "offer": ""
+    },
+    {
+      "name": "Les Cahiers Bleus 144",
+      "stand": "9",
+      "hall": "C",
+      "description": "Notebooks sewn by hand, every one numbered.",
+      "logo": "samples/atelier-pli.png",
+      "brand": "#3a7ca5",
+      "tint": "#3a7ca51f"
+    },
+    {
+      "name": "Atelier Pli 145",
+      "stand": "12",
+      "hall": "A",
+      "description": "Folded books and pop-up cards, made by hand in Lyon.",
+      "logo": "samples/atelier-pli.png",
+      "brand": "#2f6b4f",
+      "tint": "#2f6b4f1f",
+      "offer": "10% off every pop-up card",
+      "featured": true
+    },
+    {
+      "name": "Encres Delorme 146",
+      "stand": "7",
+      "hall": "B",
+      "description": "Inks ground from mineral pigments, sold by the gram.",
+      "logo": "samples/encres-delorme.png",
+      "brand": "#3a7ca5",
+      "tint": "#eef1f0cc",
+      "featured": false
+    },
+    {
+      "name": "Reliure Ferrand 147",
+      "stand": "21",
+      "hall": "A",
+      "description": "Leather and cloth bindings, restored or new.",
+      "brand": "#b5472b",
+      "tint": "#f6f1e4",
+      "offer": "Initials gilded for free",
+      "featured": false
+    },
+    {
+      "name": "Papeterie du Rhône 148",
+      "stand": "3",
+      "hall": "B",
+      "description": "Paper made from cotton rag, in forty colors.",
+      "logo": "samples/papeterie-du-rhone.png",
+      "brand": "#6a4c93",
+      "tint": "#6a4c9326",
+      "featured": true
+    },
+    {
+      "name": "Studio Grain 149",
+      "stand": "15",
+      "hall": "A",
+      "description": "Letterpress posters printed on a Heidelberg platen.",
+      "brand": "#1f3b5c",
+      "tint": "#1f3b5c1f",
+      "offer": ""
+    },
+    {
+      "name": "Les Cahiers Bleus 150",
+      "stand": "9",
+      "hall": "C",
+      "description": "Notebooks sewn by hand, every one numbered.",
+      "logo": "samples/atelier-pli.png",
+      "brand": "#3a7ca5",
+      "tint": "#3a7ca51f"
+    },
+    {
+      "name": "Atelier Pli 151",
+      "stand": "12",
+      "hall": "A",
+      "description": "Folded books and pop-up cards, made by hand in Lyon.",
+      "logo": "samples/atelier-pli.png",
+      "brand": "#2f6b4f",
+      "tint": "#2f6b4f1f",
+      "offer": "10% off every pop-up card",
+      "featured": true
+    },
+    {
+      "name": "Encres Delorme 152",
+      "stand": "7",
+      "hall": "B",
+      "description": "Inks ground from mineral pigments, sold by the gram.",
+      "logo": "samples/encres-delorme.png",
+      "brand": "#3a7ca5",
+      "tint": "#eef1f0cc",
+      "featured": false
+    },
+    {
+      "name": "Reliure Ferrand 153",
+      "stand": "21",
+      "hall": "A",
+      "description": "Leather and cloth bindings, restored or new.",
+      "brand": "#b5472b",
+      "tint": "#f6f1e4",
+      "offer": "Initials gilded for free",
+      "featured": false
+    },
+    {
+      "name": "Papeterie du Rhône 154",
+      "stand": "3",
+      "hall": "B",
+      "description": "Paper made from cotton rag, in forty colors.",
+      "logo": "samples/papeterie-du-rhone.png",
+      "brand": "#6a4c93",
+      "tint": "#6a4c9326",
+      "featured": true
+    },
+    {
+      "name": "Studio Grain 155",
+      "stand": "15",
+      "hall": "A",
+      "description": "Letterpress posters printed on a Heidelberg platen.",
+      "brand": "#1f3b5c",
+      "tint": "#1f3b5c1f",
+      "offer": ""
+    },
+    {
+      "name": "Les Cahiers Bleus 156",
+      "stand": "9",
+      "hall": "C",
+      "description": "Notebooks sewn by hand, every one numbered.",
+      "logo": "samples/atelier-pli.png",
+      "brand": "#3a7ca5",
+      "tint": "#3a7ca51f"
+    },
+    {
+      "name": "Atelier Pli 157",
+      "stand": "12",
+      "hall": "A",
+      "description": "Folded books and pop-up cards, made by hand in Lyon.",
+      "logo": "samples/atelier-pli.png",
+      "brand": "#2f6b4f",
+      "tint": "#2f6b4f1f",
+      "offer": "10% off every pop-up card",
+      "featured": true
+    },
+    {
+      "name": "Encres Delorme 158",
+      "stand": "7",
+      "hall": "B",
+      "description": "Inks ground from mineral pigments, sold by the gram.",
+      "logo": "samples/encres-delorme.png",
+      "brand": "#3a7ca5",
+      "tint": "#eef1f0cc",
+      "featured": false
+    },
+    {
+      "name": "Reliure Ferrand 159",
+      "stand": "21",
+      "hall": "A",
+      "description": "Leather and cloth bindings, restored or new.",
+      "brand": "#b5472b",
+      "tint": "#f6f1e4",
+      "offer": "Initials gilded for free",
+      "featured": false
+    },
+    {
+      "name": "Papeterie du Rhône 160",
+      "stand": "3",
+      "hall": "B",
+      "description": "Paper made from cotton rag, in forty colors.",
+      "logo": "samples/papeterie-du-rhone.png",
+      "brand": "#6a4c93",
+      "tint": "#6a4c9326",
+      "featured": true
+    },
+    {
+      "name": "Studio Grain 161",
+      "stand": "15",
+      "hall": "A",
+      "description": "Letterpress posters printed on a Heidelberg platen.",
+      "brand": "#1f3b5c",
+      "tint": "#1f3b5c1f",
+      "offer": ""
+    },
+    {
+      "name": "Les Cahiers Bleus 162",
+      "stand": "9",
+      "hall": "C",
+      "description": "Notebooks sewn by hand, every one numbered.",
+      "logo": "samples/atelier-pli.png",
+      "brand": "#3a7ca5",
+      "tint": "#3a7ca51f"
+    },
+    {
+      "name": "Atelier Pli 163",
+      "stand": "12",
+      "hall": "A",
+      "description": "Folded books and pop-up cards, made by hand in Lyon.",
+      "logo": "samples/atelier-pli.png",
+      "brand": "#2f6b4f",
+      "tint": "#2f6b4f1f",
+      "offer": "10% off every pop-up card",
+      "featured": true
+    },
+    {
+      "name": "Encres Delorme 164",
+      "stand": "7",
+      "hall": "B",
+      "description": "Inks ground from mineral pigments, sold by the gram.",
+      "logo": "samples/encres-delorme.png",
+      "brand": "#3a7ca5",
+      "tint": "#eef1f0cc",
+      "featured": false
+    },
+    {
+      "name": "Reliure Ferrand 165",
+      "stand": "21",
+      "hall": "A",
+      "description": "Leather and cloth bindings, restored or new.",
+      "brand": "#b5472b",
+      "tint": "#f6f1e4",
+      "offer": "Initials gilded for free",
+      "featured": false
+    },
+    {
+      "name": "Papeterie du Rhône 166",
+      "stand": "3",
+      "hall": "B",
+      "description": "Paper made from cotton rag, in forty colors.",
+      "logo": "samples/papeterie-du-rhone.png",
+      "brand": "#6a4c93",
+      "tint": "#6a4c9326",
+      "featured": true
+    },
+    {
+      "name": "Studio Grain 167",
+      "stand": "15",
+      "hall": "A",
+      "description": "Letterpress posters printed on a Heidelberg platen.",
+      "brand": "#1f3b5c",
+      "tint": "#1f3b5c1f",
+      "offer": ""
+    },
+    {
+      "name": "Les Cahiers Bleus 168",
+      "stand": "9",
+      "hall": "C",
+      "description": "Notebooks sewn by hand, every one numbered.",
+      "logo": "samples/atelier-pli.png",
+      "brand": "#3a7ca5",
+      "tint": "#3a7ca51f"
+    },
+    {
+      "name": "Atelier Pli 169",
+      "stand": "12",
+      "hall": "A",
+      "description": "Folded books and pop-up cards, made by hand in Lyon.",
+      "logo": "samples/atelier-pli.png",
+      "brand": "#2f6b4f",
+      "tint": "#2f6b4f1f",
+      "offer": "10% off every pop-up card",
+      "featured": true
+    },
+    {
+      "name": "Encres Delorme 170",
+      "stand": "7",
+      "hall": "B",
+      "description": "Inks ground from mineral pigments, sold by the gram.",
+      "logo": "samples/encres-delorme.png",
+      "brand": "#3a7ca5",
+      "tint": "#eef1f0cc",
+      "featured": false
+    },
+    {
+      "name": "Reliure Ferrand 171",
+      "stand": "21",
+      "hall": "A",
+      "description": "Leather and cloth bindings, restored or new.",
+      "brand": "#b5472b",
+      "tint": "#f6f1e4",
+      "offer": "Initials gilded for free",
+      "featured": false
+    },
+    {
+      "name": "Papeterie du Rhône 172",
+      "stand": "3",
+      "hall": "B",
+      "description": "Paper made from cotton rag, in forty colors.",
+      "logo": "samples/papeterie-du-rhone.png",
+      "brand": "#6a4c93",
+      "tint": "#6a4c9326",
+      "featured": true
+    },
+    {
+      "name": "Studio Grain 173",
+      "stand": "15",
+      "hall": "A",
+      "description": "Letterpress posters printed on a Heidelberg platen.",
+      "brand": "#1f3b5c",
+      "tint": "#1f3b5c1f",
+      "offer": ""
+    },
+    {
+      "name": "Les Cahiers Bleus 174",
+      "stand": "9",
+      "hall": "C",
+      "description": "Notebooks sewn by hand, every one numbered.",
+      "logo": "samples/atelier-pli.png",
+      "brand": "#3a7ca5",
+      "tint": "#3a7ca51f"
+    },
+    {
+      "name": "Atelier Pli 175",
+      "stand": "12",
+      "hall": "A",
+      "description": "Folded books and pop-up cards, made by hand in Lyon.",
+      "logo": "samples/atelier-pli.png",
+      "brand": "#2f6b4f",
+      "tint": "#2f6b4f1f",
+      "offer": "10% off every pop-up card",
+      "featured": true
+    },
+    {
+      "name": "Encres Delorme 176",
+      "stand": "7",
+      "hall": "B",
+      "description": "Inks ground from mineral pigments, sold by the gram.",
+      "logo": "samples/encres-delorme.png",
+      "brand": "#3a7ca5",
+      "tint": "#eef1f0cc",
+      "featured": false
+    },
+    {
+      "name": "Reliure Ferrand 177",
+      "stand": "21",
+      "hall": "A",
+      "description": "Leather and cloth bindings, restored or new.",
+      "brand": "#b5472b",
+      "tint": "#f6f1e4",
+      "offer": "Initials gilded for free",
+      "featured": false
+    },
+    {
+      "name": "Papeterie du Rhône 178",
+      "stand": "3",
+      "hall": "B",
+      "description": "Paper made from cotton rag, in forty colors.",
+      "logo": "samples/papeterie-du-rhone.png",
+      "brand": "#6a4c93",
+      "tint": "#6a4c9326",
+      "featured": true
+    },
+    {
+      "name": "Studio Grain 179",
+      "stand": "15",
+      "hall": "A",
+      "description": "Letterpress posters printed on a Heidelberg platen.",
+      "brand": "#1f3b5c",
+      "tint": "#1f3b5c1f",
+      "offer": ""
+    },
+    {
+      "name": "Les Cahiers Bleus 180",
+      "stand": "9",
+      "hall": "C",
+      "description": "Notebooks sewn by hand, every one numbered.",
+      "logo": "samples/atelier-pli.png",
+      "brand": "#3a7ca5",
+      "tint": "#3a7ca51f"
+    },
+    {
+      "name": "Atelier Pli 181",
+      "stand": "12",
+      "hall": "A",
+      "description": "Folded books and pop-up cards, made by hand in Lyon.",
+      "logo": "samples/atelier-pli.png",
+      "brand": "#2f6b4f",
+      "tint": "#2f6b4f1f",
+      "offer": "10% off every pop-up card",
+      "featured": true
+    },
+    {
+      "name": "Encres Delorme 182",
+      "stand": "7",
+      "hall": "B",
+      "description": "Inks ground from mineral pigments, sold by the gram.",
+      "logo": "samples/encres-delorme.png",
+      "brand": "#3a7ca5",
+      "tint": "#eef1f0cc",
+      "featured": false
+    },
+    {
+      "name": "Reliure Ferrand 183",
+      "stand": "21",
+      "hall": "A",
+      "description": "Leather and cloth bindings, restored or new.",
+      "brand": "#b5472b",
+      "tint": "#f6f1e4",
+      "offer": "Initials gilded for free",
+      "featured": false
+    },
+    {
+      "name": "Papeterie du Rhône 184",
+      "stand": "3",
+      "hall": "B",
+      "description": "Paper made from cotton rag, in forty colors.",
+      "logo": "samples/papeterie-du-rhone.png",
+      "brand": "#6a4c93",
+      "tint": "#6a4c9326",
+      "featured": true
+    },
+    {
+      "name": "Studio Grain 185",
+      "stand": "15",
+      "hall": "A",
+      "description": "Letterpress posters printed on a Heidelberg platen.",
+      "brand": "#1f3b5c",
+      "tint": "#1f3b5c1f",
+      "offer": ""
+    },
+    {
+      "name": "Les Cahiers Bleus 186",
+      "stand": "9",
+      "hall": "C",
+      "description": "Notebooks sewn by hand, every one numbered.",
+      "logo": "samples/atelier-pli.png",
+      "brand": "#3a7ca5",
+      "tint": "#3a7ca51f"
+    },
+    {
+      "name": "Atelier Pli 187",
+      "stand": "12",
+      "hall": "A",
+      "description": "Folded books and pop-up cards, made by hand in Lyon.",
+      "logo": "samples/atelier-pli.png",
+      "brand": "#2f6b4f",
+      "tint": "#2f6b4f1f",
+      "offer": "10% off every pop-up card",
+      "featured": true
+    },
+    {
+      "name": "Encres Delorme 188",
+      "stand": "7",
+      "hall": "B",
+      "description": "Inks ground from mineral pigments, sold by the gram.",
+      "logo": "samples/encres-delorme.png",
+      "brand": "#3a7ca5",
+      "tint": "#eef1f0cc",
+      "featured": false
+    },
+    {
+      "name": "Reliure Ferrand 189",
+      "stand": "21",
+      "hall": "A",
+      "description": "Leather and cloth bindings, restored or new.",
+      "brand": "#b5472b",
+      "tint": "#f6f1e4",
+      "offer": "Initials gilded for free",
+      "featured": false
+    },
+    {
+      "name": "Papeterie du Rhône 190",
+      "stand": "3",
+      "hall": "B",
+      "description": "Paper made from cotton rag, in forty colors.",
+      "logo": "samples/papeterie-du-rhone.png",
+      "brand": "#6a4c93",
+      "tint": "#6a4c9326",
+      "featured": true
+    },
+    {
+      "name": "Studio Grain 191",
+      "stand": "15",
+      "hall": "A",
+      "description": "Letterpress posters printed on a Heidelberg platen.",
+      "brand": "#1f3b5c",
+      "tint": "#1f3b5c1f",
+      "offer": ""
+    },
+    {
+      "name": "Les Cahiers Bleus 192",
+      "stand": "9",
+      "hall": "C",
+      "description": "Notebooks sewn by hand, every one numbered.",
+      "logo": "samples/atelier-pli.png",
+      "brand": "#3a7ca5",
+      "tint": "#3a7ca51f"
+    },
+    {
+      "name": "Atelier Pli 193",
+      "stand": "12",
+      "hall": "A",
+      "description": "Folded books and pop-up cards, made by hand in Lyon.",
+      "logo": "samples/atelier-pli.png",
+      "brand": "#2f6b4f",
+      "tint": "#2f6b4f1f",
+      "offer": "10% off every pop-up card",
+      "featured": true
+    },
+    {
+      "name": "Encres Delorme 194",
+      "stand": "7",
+      "hall": "B",
+      "description": "Inks ground from mineral pigments, sold by the gram.",
+      "logo": "samples/encres-delorme.png",
+      "brand": "#3a7ca5",
+      "tint": "#eef1f0cc",
+      "featured": false
+    },
+    {
+      "name": "Reliure Ferrand 195",
+      "stand": "21",
+      "hall": "A",
+      "description": "Leather and cloth bindings, restored or new.",
+      "brand": "#b5472b",
+      "tint": "#f6f1e4",
+      "offer": "Initials gilded for free",
+      "featured": false
+    },
+    {
+      "name": "Papeterie du Rhône 196",
+      "stand": "3",
+      "hall": "B",
+      "description": "Paper made from cotton rag, in forty colors.",
+      "logo": "samples/papeterie-du-rhone.png",
+      "brand": "#6a4c93",
+      "tint": "#6a4c9326",
+      "featured": true
+    },
+    {
+      "name": "Studio Grain 197",
+      "stand": "15",
+      "hall": "A",
+      "description": "Letterpress posters printed on a Heidelberg platen.",
+      "brand": "#1f3b5c",
+      "tint": "#1f3b5c1f",
+      "offer": ""
+    },
+    {
+      "name": "Les Cahiers Bleus 198",
+      "stand": "9",
+      "hall": "C",
+      "description": "Notebooks sewn by hand, every one numbered.",
+      "logo": "samples/atelier-pli.png",
+      "brand": "#3a7ca5",
+      "tint": "#3a7ca51f"
+    },
+    {
+      "name": "Atelier Pli 199",
+      "stand": "12",
+      "hall": "A",
+      "description": "Folded books and pop-up cards, made by hand in Lyon.",
+      "logo": "samples/atelier-pli.png",
+      "brand": "#2f6b4f",
+      "tint": "#2f6b4f1f",
+      "offer": "10% off every pop-up card",
+      "featured": true
+    },
+    {
+      "name": "Encres Delorme 200",
+      "stand": "7",
+      "hall": "B",
+      "description": "Inks ground from mineral pigments, sold by the gram.",
+      "logo": "samples/encres-delorme.png",
+      "brand": "#3a7ca5",
+      "tint": "#eef1f0cc",
+      "featured": false
+    },
+    {
+      "name": "Reliure Ferrand 201",
+      "stand": "21",
+      "hall": "A",
+      "description": "Leather and cloth bindings, restored or new.",
+      "brand": "#b5472b",
+      "tint": "#f6f1e4",
+      "offer": "Initials gilded for free",
+      "featured": false
+    },
+    {
+      "name": "Papeterie du Rhône 202",
+      "stand": "3",
+      "hall": "B",
+      "description": "Paper made from cotton rag, in forty colors.",
+      "logo": "samples/papeterie-du-rhone.png",
+      "brand": "#6a4c93",
+      "tint": "#6a4c9326",
+      "featured": true
+    },
+    {
+      "name": "Studio Grain 203",
+      "stand": "15",
+      "hall": "A",
+      "description": "Letterpress posters printed on a Heidelberg platen.",
+      "brand": "#1f3b5c",
+      "tint": "#1f3b5c1f",
+      "offer": ""
+    },
+    {
+      "name": "Les Cahiers Bleus 204",
+      "stand": "9",
+      "hall": "C",
+      "description": "Notebooks sewn by hand, every one numbered.",
+      "logo": "samples/atelier-pli.png",
+      "brand": "#3a7ca5",
+      "tint": "#3a7ca51f"
+    },
+    {
+      "name": "Atelier Pli 205",
+      "stand": "12",
+      "hall": "A",
+      "description": "Folded books and pop-up cards, made by hand in Lyon.",
+      "logo": "samples/atelier-pli.png",
+      "brand": "#2f6b4f",
+      "tint": "#2f6b4f1f",
+      "offer": "10% off every pop-up card",
+      "featured": true
+    },
+    {
+      "name": "Encres Delorme 206",
+      "stand": "7",
+      "hall": "B",
+      "description": "Inks ground from mineral pigments, sold by the gram.",
+      "logo": "samples/encres-delorme.png",
+      "brand": "#3a7ca5",
+      "tint": "#eef1f0cc",
+      "featured": false
+    },
+    {
+      "name": "Reliure Ferrand 207",
+      "stand": "21",
+      "hall": "A",
+      "description": "Leather and cloth bindings, restored or new.",
+      "brand": "#b5472b",
+      "tint": "#f6f1e4",
+      "offer": "Initials gilded for free",
+      "featured": false
+    },
+    {
+      "name": "Papeterie du Rhône 208",
+      "stand": "3",
+      "hall": "B",
+      "description": "Paper made from cotton rag, in forty colors.",
+      "logo": "samples/papeterie-du-rhone.png",
+      "brand": "#6a4c93",
+      "tint": "#6a4c9326",
+      "featured": true
+    },
+    {
+      "name": "Studio Grain 209",
+      "stand": "15",
+      "hall": "A",
+      "description": "Letterpress posters printed on a Heidelberg platen.",
+      "brand": "#1f3b5c",
+      "tint": "#1f3b5c1f",
+      "offer": ""
+    },
+    {
+      "name": "Les Cahiers Bleus 210",
+      "stand": "9",
+      "hall": "C",
+      "description": "Notebooks sewn by hand, every one numbered.",
+      "logo": "samples/atelier-pli.png",
+      "brand": "#3a7ca5",
+      "tint": "#3a7ca51f"
+    },
+    {
+      "name": "Atelier Pli 211",
+      "stand": "12",
+      "hall": "A",
+      "description": "Folded books and pop-up cards, made by hand in Lyon.",
+      "logo": "samples/atelier-pli.png",
+      "brand": "#2f6b4f",
+      "tint": "#2f6b4f1f",
+      "offer": "10% off every pop-up card",
+      "featured": true
+    },
+    {
+      "name": "Encres Delorme 212",
+      "stand": "7",
+      "hall": "B",
+      "description": "Inks ground from mineral pigments, sold by the gram.",
+      "logo": "samples/encres-delorme.png",
+      "brand": "#3a7ca5",
+      "tint": "#eef1f0cc",
+      "featured": false
+    },
+    {
+      "name": "Reliure Ferrand 213",
+      "stand": "21",
+      "hall": "A",
+      "description": "Leather and cloth bindings, restored or new.",
+      "brand": "#b5472b",
+      "tint": "#f6f1e4",
+      "offer": "Initials gilded for free",
+      "featured": false
+    },
+    {
+      "name": "Papeterie du Rhône 214",
+      "stand": "3",
+      "hall": "B",
+      "description": "Paper made from cotton rag, in forty colors.",
+      "logo": "samples/papeterie-du-rhone.png",
+      "brand": "#6a4c93",
+      "tint": "#6a4c9326",
+      "featured": true
+    },
+    {
+      "name": "Studio Grain 215",
+      "stand": "15",
+      "hall": "A",
+      "description": "Letterpress posters printed on a Heidelberg platen.",
+      "brand": "#1f3b5c",
+      "tint": "#1f3b5c1f",
+      "offer": ""
+    },
+    {
+      "name": "Les Cahiers Bleus 216",
+      "stand": "9",
+      "hall": "C",
+      "description": "Notebooks sewn by hand, every one numbered.",
+      "logo": "samples/atelier-pli.png",
+      "brand": "#3a7ca5",
+      "tint": "#3a7ca51f"
+    },
+    {
+      "name": "Atelier Pli 217",
+      "stand": "12",
+      "hall": "A",
+      "description": "Folded books and pop-up cards, made by hand in Lyon.",
+      "logo": "samples/atelier-pli.png",
+      "brand": "#2f6b4f",
+      "tint": "#2f6b4f1f",
+      "offer": "10% off every pop-up card",
+      "featured": true
+    },
+    {
+      "name": "Encres Delorme 218",
+      "stand": "7",
+      "hall": "B",
+      "description": "Inks ground from mineral pigments, sold by the gram.",
+      "logo": "samples/encres-delorme.png",
+      "brand": "#3a7ca5",
+      "tint": "#eef1f0cc",
+      "featured": false
+    },
+    {
+      "name": "Reliure Ferrand 219",
+      "stand": "21",
+      "hall": "A",
+      "description": "Leather and cloth bindings, restored or new.",
+      "brand": "#b5472b",
+      "tint": "#f6f1e4",
+      "offer": "Initials gilded for free",
+      "featured": false
+    },
+    {
+      "name": "Papeterie du Rhône 220",
+      "stand": "3",
+      "hall": "B",
+      "description": "Paper made from cotton rag, in forty colors.",
+      "logo": "samples/papeterie-du-rhone.png",
+      "brand": "#6a4c93",
+      "tint": "#6a4c9326",
+      "featured": true
+    },
+    {
+      "name": "Studio Grain 221",
+      "stand": "15",
+      "hall": "A",
+      "description": "Letterpress posters printed on a Heidelberg platen.",
+      "brand": "#1f3b5c",
+      "tint": "#1f3b5c1f",
+      "offer": ""
+    },
+    {
+      "name": "Les Cahiers Bleus 222",
+      "stand": "9",
+      "hall": "C",
+      "description": "Notebooks sewn by hand, every one numbered.",
+      "logo": "samples/atelier-pli.png",
+      "brand": "#3a7ca5",
+      "tint": "#3a7ca51f"
+    },
+    {
+      "name": "Atelier Pli 223",
+      "stand": "12",
+      "hall": "A",
+      "description": "Folded books and pop-up cards, made by hand in Lyon.",
+      "logo": "samples/atelier-pli.png",
+      "brand": "#2f6b4f",
+      "tint": "#2f6b4f1f",
+      "offer": "10% off every pop-up card",
+      "featured": true
+    },
+    {
+      "name": "Encres Delorme 224",
+      "stand": "7",
+      "hall": "B",
+      "description": "Inks ground from mineral pigments, sold by the gram.",
+      "logo": "samples/encres-delorme.png",
+      "brand": "#3a7ca5",
+      "tint": "#eef1f0cc",
+      "featured": false
+    },
+    {
+      "name": "Reliure Ferrand 225",
+      "stand": "21",
+      "hall": "A",
+      "description": "Leather and cloth bindings, restored or new.",
+      "brand": "#b5472b",
+      "tint": "#f6f1e4",
+      "offer": "Initials gilded for free",
+      "featured": false
+    },
+    {
+      "name": "Papeterie du Rhône 226",
+      "stand": "3",
+      "hall": "B",
+      "description": "Paper made from cotton rag, in forty colors.",
+      "logo": "samples/papeterie-du-rhone.png",
+      "brand": "#6a4c93",
+      "tint": "#6a4c9326",
+      "featured": true
+    },
+    {
+      "name": "Studio Grain 227",
+      "stand": "15",
+      "hall": "A",
+      "description": "Letterpress posters printed on a Heidelberg platen.",
+      "brand": "#1f3b5c",
+      "tint": "#1f3b5c1f",
+      "offer": ""
+    },
+    {
+      "name": "Les Cahiers Bleus 228",
+      "stand": "9",
+      "hall": "C",
+      "description": "Notebooks sewn by hand, every one numbered.",
+      "logo": "samples/atelier-pli.png",
+      "brand": "#3a7ca5",
+      "tint": "#3a7ca51f"
+    },
+    {
+      "name": "Atelier Pli 229",
+      "stand": "12",
+      "hall": "A",
+      "description": "Folded books and pop-up cards, made by hand in Lyon.",
+      "logo": "samples/atelier-pli.png",
+      "brand": "#2f6b4f",
+      "tint": "#2f6b4f1f",
+      "offer": "10% off every pop-up card",
+      "featured": true
+    },
+    {
+      "name": "Encres Delorme 230",
+      "stand": "7",
+      "hall": "B",
+      "description": "Inks ground from mineral pigments, sold by the gram.",
+      "logo": "samples/encres-delorme.png",
+      "brand": "#3a7ca5",
+      "tint": "#eef1f0cc",
+      "featured": false
+    },
+    {
+      "name": "Reliure Ferrand 231",
+      "stand": "21",
+      "hall": "A",
+      "description": "Leather and cloth bindings, restored or new.",
+      "brand": "#b5472b",
+      "tint": "#f6f1e4",
+      "offer": "Initials gilded for free",
+      "featured": false
+    },
+    {
+      "name": "Papeterie du Rhône 232",
+      "stand": "3",
+      "hall": "B",
+      "description": "Paper made from cotton rag, in forty colors.",
+      "logo": "samples/papeterie-du-rhone.png",
+      "brand": "#6a4c93",
+      "tint": "#6a4c9326",
+      "featured": true
+    },
+    {
+      "name": "Studio Grain 233",
+      "stand": "15",
+      "hall": "A",
+      "description": "Letterpress posters printed on a Heidelberg platen.",
+      "brand": "#1f3b5c",
+      "tint": "#1f3b5c1f",
+      "offer": ""
+    },
+    {
+      "name": "Les Cahiers Bleus 234",
+      "stand": "9",
+      "hall": "C",
+      "description": "Notebooks sewn by hand, every one numbered.",
+      "logo": "samples/atelier-pli.png",
+      "brand": "#3a7ca5",
+      "tint": "#3a7ca51f"
+    },
+    {
+      "name": "Atelier Pli 235",
+      "stand": "12",
+      "hall": "A",
+      "description": "Folded books and pop-up cards, made by hand in Lyon.",
+      "logo": "samples/atelier-pli.png",
+      "brand": "#2f6b4f",
+      "tint": "#2f6b4f1f",
+      "offer": "10% off every pop-up card",
+      "featured": true
+    },
+    {
+      "name": "Encres Delorme 236",
+      "stand": "7",
+      "hall": "B",
+      "description": "Inks ground from mineral pigments, sold by the gram.",
+      "logo": "samples/encres-delorme.png",
+      "brand": "#3a7ca5",
+      "tint": "#eef1f0cc",
+      "featured": false
+    },
+    {
+      "name": "Reliure Ferrand 237",
+      "stand": "21",
+      "hall": "A",
+      "description": "Leather and cloth bindings, restored or new.",
+      "brand": "#b5472b",
+      "tint": "#f6f1e4",
+      "offer": "Initials gilded for free",
+      "featured": false
+    },
+    {
+      "name": "Papeterie du Rhône 238",
+      "stand": "3",
+      "hall": "B",
+      "description": "Paper made from cotton rag, in forty colors.",
+      "logo": "samples/papeterie-du-rhone.png",
+      "brand": "#6a4c93",
+      "tint": "#6a4c9326",
+      "featured": true
+    },
+    {
+      "name": "Studio Grain 239",
+      "stand": "15",
+      "hall": "A",
+      "description": "Letterpress posters printed on a Heidelberg platen.",
+      "brand": "#1f3b5c",
+      "tint": "#1f3b5c1f",
+      "offer": ""
+    },
+    {
+      "name": "Les Cahiers Bleus 240",
+      "stand": "9",
+      "hall": "C",
+      "description": "Notebooks sewn by hand, every one numbered.",
+      "logo": "samples/atelier-pli.png",
+      "brand": "#3a7ca5",
+      "tint": "#3a7ca51f"
+    },
+    {
+      "name": "Atelier Pli 241",
+      "stand": "12",
+      "hall": "A",
+      "description": "Folded books and pop-up cards, made by hand in Lyon.",
+      "logo": "samples/atelier-pli.png",
+      "brand": "#2f6b4f",
+      "tint": "#2f6b4f1f",
+      "offer": "10% off every pop-up card",
+      "featured": true
+    },
+    {
+      "name": "Encres Delorme 242",
+      "stand": "7",
+      "hall": "B",
+      "description": "Inks ground from mineral pigments, sold by the gram.",
+      "logo": "samples/encres-delorme.png",
+      "brand": "#3a7ca5",
+      "tint": "#eef1f0cc",
+      "featured": false
+    },
+    {
+      "name": "Reliure Ferrand 243",
+      "stand": "21",
+      "hall": "A",
+      "description": "Leather and cloth bindings, restored or new.",
+      "brand": "#b5472b",
+      "tint": "#f6f1e4",
+      "offer": "Initials gilded for free",
+      "featured": false
+    },
+    {
+      "name": "Papeterie du Rhône 244",
+      "stand": "3",
+      "hall": "B",
+      "description": "Paper made from cotton rag, in forty colors.",
+      "logo": "samples/papeterie-du-rhone.png",
+      "brand": "#6a4c93",
+      "tint": "#6a4c9326",
+      "featured": true
+    },
+    {
+      "name": "Studio Grain 245",
+      "stand": "15",
+      "hall": "A",
+      "description": "Letterpress posters printed on a Heidelberg platen.",
+      "brand": "#1f3b5c",
+      "tint": "#1f3b5c1f",
+      "offer": ""
+    },
+    {
+      "name": "Les Cahiers Bleus 246",
+      "stand": "9",
+      "hall": "C",
+      "description": "Notebooks sewn by hand, every one numbered.",
+      "logo": "samples/atelier-pli.png",
+      "brand": "#3a7ca5",
+      "tint": "#3a7ca51f"
+    },
+    {
+      "name": "Atelier Pli 247",
+      "stand": "12",
+      "hall": "A",
+      "description": "Folded books and pop-up cards, made by hand in Lyon.",
+      "logo": "samples/atelier-pli.png",
+      "brand": "#2f6b4f",
+      "tint": "#2f6b4f1f",
+      "offer": "10% off every pop-up card",
+      "featured": true
+    },
+    {
+      "name": "Encres Delorme 248",
+      "stand": "7",
+      "hall": "B",
+      "description": "Inks ground from mineral pigments, sold by the gram.",
+      "logo": "samples/encres-delorme.png",
+      "brand": "#3a7ca5",
+      "tint": "#eef1f0cc",
+      "featured": false
+    },
+    {
+      "name": "Reliure Ferrand 249",
+      "stand": "21",
+      "hall": "A",
+      "description": "Leather and cloth bindings, restored or new.",
+      "brand": "#b5472b",
+      "tint": "#f6f1e4",
+      "offer": "Initials gilded for free",
+      "featured": false
+    },
+    {
+      "name": "Papeterie du Rhône 250",
+      "stand": "3",
+      "hall": "B",
+      "description": "Paper made from cotton rag, in forty colors.",
+      "logo": "samples/papeterie-du-rhone.png",
+      "brand": "#6a4c93",
+      "tint": "#6a4c9326",
+      "featured": true
+    },
+    {
+      "name": "Studio Grain 251",
+      "stand": "15",
+      "hall": "A",
+      "description": "Letterpress posters printed on a Heidelberg platen.",
+      "brand": "#1f3b5c",
+      "tint": "#1f3b5c1f",
+      "offer": ""
+    },
+    {
+      "name": "Les Cahiers Bleus 252",
+      "stand": "9",
+      "hall": "C",
+      "description": "Notebooks sewn by hand, every one numbered.",
+      "logo": "samples/atelier-pli.png",
+      "brand": "#3a7ca5",
+      "tint": "#3a7ca51f"
+    },
+    {
+      "name": "Atelier Pli 253",
+      "stand": "12",
+      "hall": "A",
+      "description": "Folded books and pop-up cards, made by hand in Lyon.",
+      "logo": "samples/atelier-pli.png",
+      "brand": "#2f6b4f",
+      "tint": "#2f6b4f1f",
+      "offer": "10% off every pop-up card",
+      "featured": true
+    },
+    {
+      "name": "Encres Delorme 254",
+      "stand": "7",
+      "hall": "B",
+      "description": "Inks ground from mineral pigments, sold by the gram.",
+      "logo": "samples/encres-delorme.png",
+      "brand": "#3a7ca5",
+      "tint": "#eef1f0cc",
+      "featured": false
+    },
+    {
+      "name": "Reliure Ferrand 255",
+      "stand": "21",
+      "hall": "A",
+      "description": "Leather and cloth bindings, restored or new.",
+      "brand": "#b5472b",
+      "tint": "#f6f1e4",
+      "offer": "Initials gilded for free",
+      "featured": false
+    },
+    {
+      "name": "Papeterie du Rhône 256",
+      "stand": "3",
+      "hall": "B",
+      "description": "Paper made from cotton rag, in forty colors.",
+      "logo": "samples/papeterie-du-rhone.png",
+      "brand": "#6a4c93",
+      "tint": "#6a4c9326",
+      "featured": true
+    },
+    {
+      "name": "Studio Grain 257",
+      "stand": "15",
+      "hall": "A",
+      "description": "Letterpress posters printed on a Heidelberg platen.",
+      "brand": "#1f3b5c",
+      "tint": "#1f3b5c1f",
+      "offer": ""
+    },
+    {
+      "name": "Les Cahiers Bleus 258",
+      "stand": "9",
+      "hall": "C",
+      "description": "Notebooks sewn by hand, every one numbered.",
+      "logo": "samples/atelier-pli.png",
+      "brand": "#3a7ca5",
+      "tint": "#3a7ca51f"
+    },
+    {
+      "name": "Atelier Pli 259",
+      "stand": "12",
+      "hall": "A",
+      "description": "Folded books and pop-up cards, made by hand in Lyon.",
+      "logo": "samples/atelier-pli.png",
+      "brand": "#2f6b4f",
+      "tint": "#2f6b4f1f",
+      "offer": "10% off every pop-up card",
+      "featured": true
+    },
+    {
+      "name": "Encres Delorme 260",
+      "stand": "7",
+      "hall": "B",
+      "description": "Inks ground from mineral pigments, sold by the gram.",
+      "logo": "samples/encres-delorme.png",
+      "brand": "#3a7ca5",
+      "tint": "#eef1f0cc",
+      "featured": false
+    },
+    {
+      "name": "Reliure Ferrand 261",
+      "stand": "21",
+      "hall": "A",
+      "description": "Leather and cloth bindings, restored or new.",
+      "brand": "#b5472b",
+      "tint": "#f6f1e4",
+      "offer": "Initials gilded for free",
+      "featured": false
+    },
+    {
+      "name": "Papeterie du Rhône 262",
+      "stand": "3",
+      "hall": "B",
+      "description": "Paper made from cotton rag, in forty colors.",
+      "logo": "samples/papeterie-du-rhone.png",
+      "brand": "#6a4c93",
+      "tint": "#6a4c9326",
+      "featured": true
+    },
+    {
+      "name": "Studio Grain 263",
+      "stand": "15",
+      "hall": "A",
+      "description": "Letterpress posters printed on a Heidelberg platen.",
+      "brand": "#1f3b5c",
+      "tint": "#1f3b5c1f",
+      "offer": ""
+    },
+    {
+      "name": "Les Cahiers Bleus 264",
+      "stand": "9",
+      "hall": "C",
+      "description": "Notebooks sewn by hand, every one numbered.",
+      "logo": "samples/atelier-pli.png",
+      "brand": "#3a7ca5",
+      "tint": "#3a7ca51f"
+    },
+    {
+      "name": "Atelier Pli 265",
+      "stand": "12",
+      "hall": "A",
+      "description": "Folded books and pop-up cards, made by hand in Lyon.",
+      "logo": "samples/atelier-pli.png",
+      "brand": "#2f6b4f",
+      "tint": "#2f6b4f1f",
+      "offer": "10% off every pop-up card",
+      "featured": true
+    },
+    {
+      "name": "Encres Delorme 266",
+      "stand": "7",
+      "hall": "B",
+      "description": "Inks ground from mineral pigments, sold by the gram.",
+      "logo": "samples/encres-delorme.png",
+      "brand": "#3a7ca5",
+      "tint": "#eef1f0cc",
+      "featured": false
+    },
+    {
+      "name": "Reliure Ferrand 267",
+      "stand": "21",
+      "hall": "A",
+      "description": "Leather and cloth bindings, restored or new.",
+      "brand": "#b5472b",
+      "tint": "#f6f1e4",
+      "offer": "Initials gilded for free",
+      "featured": false
+    },
+    {
+      "name": "Papeterie du Rhône 268",
+      "stand": "3",
+      "hall": "B",
+      "description": "Paper made from cotton rag, in forty colors.",
+      "logo": "samples/papeterie-du-rhone.png",
+      "brand": "#6a4c93",
+      "tint": "#6a4c9326",
+      "featured": true
+    },
+    {
+      "name": "Studio Grain 269",
+      "stand": "15",
+      "hall": "A",
+      "description": "Letterpress posters printed on a Heidelberg platen.",
+      "brand": "#1f3b5c",
+      "tint": "#1f3b5c1f",
+      "offer": ""
+    },
+    {
+      "name": "Les Cahiers Bleus 270",
+      "stand": "9",
+      "hall": "C",
+      "description": "Notebooks sewn by hand, every one numbered.",
+      "logo": "samples/atelier-pli.png",
+      "brand": "#3a7ca5",
+      "tint": "#3a7ca51f"
+    },
+    {
+      "name": "Atelier Pli 271",
+      "stand": "12",
+      "hall": "A",
+      "description": "Folded books and pop-up cards, made by hand in Lyon.",
+      "logo": "samples/atelier-pli.png",
+      "brand": "#2f6b4f",
+      "tint": "#2f6b4f1f",
+      "offer": "10% off every pop-up card",
+      "featured": true
+    },
+    {
+      "name": "Encres Delorme 272",
+      "stand": "7",
+      "hall": "B",
+      "description": "Inks ground from mineral pigments, sold by the gram.",
+      "logo": "samples/encres-delorme.png",
+      "brand": "#3a7ca5",
+      "tint": "#eef1f0cc",
+      "featured": false
+    },
+    {
+      "name": "Reliure Ferrand 273",
+      "stand": "21",
+      "hall": "A",
+      "description": "Leather and cloth bindings, restored or new.",
+      "brand": "#b5472b",
+      "tint": "#f6f1e4",
+      "offer": "Initials gilded for free",
+      "featured": false
+    },
+    {
+      "name": "Papeterie du Rhône 274",
+      "stand": "3",
+      "hall": "B",
+      "description": "Paper made from cotton rag, in forty colors.",
+      "logo": "samples/papeterie-du-rhone.png",
+      "brand": "#6a4c93",
+      "tint": "#6a4c9326",
+      "featured": true
+    },
+    {
+      "name": "Studio Grain 275",
+      "stand": "15",
+      "hall": "A",
+      "description": "Letterpress posters printed on a Heidelberg platen.",
+      "brand": "#1f3b5c",
+      "tint": "#1f3b5c1f",
+      "offer": ""
+    },
+    {
+      "name": "Les Cahiers Bleus 276",
+      "stand": "9",
+      "hall": "C",
+      "description": "Notebooks sewn by hand, every one numbered.",
+      "logo": "samples/atelier-pli.png",
+      "brand": "#3a7ca5",
+      "tint": "#3a7ca51f"
+    },
+    {
+      "name": "Atelier Pli 277",
+      "stand": "12",
+      "hall": "A",
+      "description": "Folded books and pop-up cards, made by hand in Lyon.",
+      "logo": "samples/atelier-pli.png",
+      "brand": "#2f6b4f",
+      "tint": "#2f6b4f1f",
+      "offer": "10% off every pop-up card",
+      "featured": true
+    },
+    {
+      "name": "Encres Delorme 278",
+      "stand": "7",
+      "hall": "B",
+      "description": "Inks ground from mineral pigments, sold by the gram.",
+      "logo": "samples/encres-delorme.png",
+      "brand": "#3a7ca5",
+      "tint": "#eef1f0cc",
+      "featured": false
+    },
+    {
+      "name": "Reliure Ferrand 279",
+      "stand": "21",
+      "hall": "A",
+      "description": "Leather and cloth bindings, restored or new.",
+      "brand": "#b5472b",
+      "tint": "#f6f1e4",
+      "offer": "Initials gilded for free",
+      "featured": false
+    },
+    {
+      "name": "Papeterie du Rhône 280",
+      "stand": "3",
+      "hall": "B",
+      "description": "Paper made from cotton rag, in forty colors.",
+      "logo": "samples/papeterie-du-rhone.png",
+      "brand": "#6a4c93",
+      "tint": "#6a4c9326",
+      "featured": true
+    },
+    {
+      "name": "Studio Grain 281",
+      "stand": "15",
+      "hall": "A",
+      "description": "Letterpress posters printed on a Heidelberg platen.",
+      "brand": "#1f3b5c",
+      "tint": "#1f3b5c1f",
+      "offer": ""
+    },
+    {
+      "name": "Les Cahiers Bleus 282",
+      "stand": "9",
+      "hall": "C",
+      "description": "Notebooks sewn by hand, every one numbered.",
+      "logo": "samples/atelier-pli.png",
+      "brand": "#3a7ca5",
+      "tint": "#3a7ca51f"
+    },
+    {
+      "name": "Atelier Pli 283",
+      "stand": "12",
+      "hall": "A",
+      "description": "Folded books and pop-up cards, made by hand in Lyon.",
+      "logo": "samples/atelier-pli.png",
+      "brand": "#2f6b4f",
+      "tint": "#2f6b4f1f",
+      "offer": "10% off every pop-up card",
+      "featured": true
+    },
+    {
+      "name": "Encres Delorme 284",
+      "stand": "7",
+      "hall": "B",
+      "description": "Inks ground from mineral pigments, sold by the gram.",
+      "logo": "samples/encres-delorme.png",
+      "brand": "#3a7ca5",
+      "tint": "#eef1f0cc",
+      "featured": false
+    },
+    {
+      "name": "Reliure Ferrand 285",
+      "stand": "21",
+      "hall": "A",
+      "description": "Leather and cloth bindings, restored or new.",
+      "brand": "#b5472b",
+      "tint": "#f6f1e4",
+      "offer": "Initials gilded for free",
+      "featured": false
+    },
+    {
+      "name": "Papeterie du Rhône 286",
+      "stand": "3",
+      "hall": "B",
+      "description": "Paper made from cotton rag, in forty colors.",
+      "logo": "samples/papeterie-du-rhone.png",
+      "brand": "#6a4c93",
+      "tint": "#6a4c9326",
+      "featured": true
+    },
+    {
+      "name": "Studio Grain 287",
+      "stand": "15",
+      "hall": "A",
+      "description": "Letterpress posters printed on a Heidelberg platen.",
+      "brand": "#1f3b5c",
+      "tint": "#1f3b5c1f",
+      "offer": ""
+    },
+    {
+      "name": "Les Cahiers Bleus 288",
+      "stand": "9",
+      "hall": "C",
+      "description": "Notebooks sewn by hand, every one numbered.",
+      "logo": "samples/atelier-pli.png",
+      "brand": "#3a7ca5",
+      "tint": "#3a7ca51f"
+    },
+    {
+      "name": "Atelier Pli 289",
+      "stand": "12",
+      "hall": "A",
+      "description": "Folded books and pop-up cards, made by hand in Lyon.",
+      "logo": "samples/atelier-pli.png",
+      "brand": "#2f6b4f",
+      "tint": "#2f6b4f1f",
+      "offer": "10% off every pop-up card",
+      "featured": true
+    },
+    {
+      "name": "Encres Delorme 290",
+      "stand": "7",
+      "hall": "B",
+      "description": "Inks ground from mineral pigments, sold by the gram.",
+      "logo": "samples/encres-delorme.png",
+      "brand": "#3a7ca5",
+      "tint": "#eef1f0cc",
+      "featured": false
+    },
+    {
+      "name": "Reliure Ferrand 291",
+      "stand": "21",
+      "hall": "A",
+      "description": "Leather and cloth bindings, restored or new.",
+      "brand": "#b5472b",
+      "tint": "#f6f1e4",
+      "offer": "Initials gilded for free",
+      "featured": false
+    },
+    {
+      "name": "Papeterie du Rhône 292",
+      "stand": "3",
+      "hall": "B",
+      "description": "Paper made from cotton rag, in forty colors.",
+      "logo": "samples/papeterie-du-rhone.png",
+      "brand": "#6a4c93",
+      "tint": "#6a4c9326",
+      "featured": true
+    },
+    {
+      "name": "Studio Grain 293",
+      "stand": "15",
+      "hall": "A",
+      "description": "Letterpress posters printed on a Heidelberg platen.",
+      "brand": "#1f3b5c",
+      "tint": "#1f3b5c1f",
+      "offer": ""
+    },
+    {
+      "name": "Les Cahiers Bleus 294",
+      "stand": "9",
+      "hall": "C",
+      "description": "Notebooks sewn by hand, every one numbered.",
+      "logo": "samples/atelier-pli.png",
+      "brand": "#3a7ca5",
+      "tint": "#3a7ca51f"
+    },
+    {
+      "name": "Atelier Pli 295",
+      "stand": "12",
+      "hall": "A",
+      "description": "Folded books and pop-up cards, made by hand in Lyon.",
+      "logo": "samples/atelier-pli.png",
+      "brand": "#2f6b4f",
+      "tint": "#2f6b4f1f",
+      "offer": "10% off every pop-up card",
+      "featured": true
+    },
+    {
+      "name": "Encres Delorme 296",
+      "stand": "7",
+      "hall": "B",
+      "description": "Inks ground from mineral pigments, sold by the gram.",
+      "logo": "samples/encres-delorme.png",
+      "brand": "#3a7ca5",
+      "tint": "#eef1f0cc",
+      "featured": false
+    },
+    {
+      "name": "Reliure Ferrand 297",
+      "stand": "21",
+      "hall": "A",
+      "description": "Leather and cloth bindings, restored or new.",
+      "brand": "#b5472b",
+      "tint": "#f6f1e4",
+      "offer": "Initials gilded for free",
+      "featured": false
+    },
+    {
+      "name": "Papeterie du Rhône 298",
+      "stand": "3",
+      "hall": "B",
+      "description": "Paper made from cotton rag, in forty colors.",
+      "logo": "samples/papeterie-du-rhone.png",
+      "brand": "#6a4c93",
+      "tint": "#6a4c9326",
+      "featured": true
+    },
+    {
+      "name": "Studio Grain 299",
+      "stand": "15",
+      "hall": "A",
+      "description": "Letterpress posters printed on a Heidelberg platen.",
+      "brand": "#1f3b5c",
+      "tint": "#1f3b5c1f",
+      "offer": ""
+    },
+    {
+      "name": "Les Cahiers Bleus 300",
+      "stand": "9",
+      "hall": "C",
+      "description": "Notebooks sewn by hand, every one numbered.",
+      "logo": "samples/atelier-pli.png",
+      "brand": "#3a7ca5",
+      "tint": "#3a7ca51f"
+    }
+  ],
+  "papers": [
+    {
+      "name": "Rives BFK",
+      "maker": "Arches",
+      "weights": "250 g, 280 g",
+      "photo": "samples/paper-a.png",
+      "color": "#6a4c93",
+      "price": 4.8
+    },
+    {
+      "name": "Munken Pure",
+      "maker": "Arctic Paper",
+      "weights": "120 g, 150 g, 300 g",
+      "photo": "samples/paper-b.png",
+      "color": "#1f3b5c",
+      "price": 1.2
+    },
+    {
+      "name": "Tintoretto Gesso",
+      "maker": "Fedrigoni",
+      "weights": "250 g",
+      "color": "#b5472b",
+      "price": 3.4
+    },
+    {
+      "name": "Somerset Velvet",
+      "maker": "St Cuthberts Mill",
+      "weights": "250 g, 300 g",
+      "photo": "samples/paper-a.png",
+      "color": "#2f6b4f",
+      "price": 6.5
+    },
+    {
+      "name": "Pop’Set",
+      "maker": "Arjowiggins",
+      "weights": "170 g, 240 g",
+      "color": "#d9a441",
+      "price": 2.1
+    },
+    {
+      "name": "Washi Kozo",
+      "maker": "Awagami",
+      "weights": "45 g",
+      "photo": "samples/paper-b.png",
+      "color": "#3a7ca5",
+      "price": 7.9
+    },
+    {
+      "name": "Conqueror Laid",
+      "maker": "Antalis",
+      "weights": "100 g, 120 g",
+      "color": "#8a8f98",
+      "price": 1.6
+    },
+    {
+      "name": "Keaykolour",
+      "maker": "Arjowiggins",
+      "weights": "120 g, 300 g",
+      "color": "#2f6b4f80",
+      "price": 2.9
+    }
+  ]
+}
