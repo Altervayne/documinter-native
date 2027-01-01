@@ -1,0 +1,128 @@
+{
+  "invoice": {
+    "number": "2026-031",
+    "issued": "2026-03-03",
+    "due": "2026-04-02"
+  },
+  "customer": {
+    "name": "Moulin de Vallis",
+    "address": "14 rue du Moulin, 69007 Lyon"
+  },
+  "lines": [
+    {
+      "label": "Guest books, bound",
+      "qty": 12,
+      "total": 1440,
+      "sub_lines": [
+        {
+          "label": "Cover, cloth",
+          "qty": 12,
+          "total": 600,
+          "sub_lines": []
+        },
+        {
+          "label": "Sewn text block",
+          "qty": 12,
+          "total": 540,
+          "sub_lines": [
+            {
+              "label": "Folding and gathering",
+              "qty": 12,
+              "total": 180,
+              "sub_lines": []
+            },
+            {
+              "label": "Sewing on tapes",
+              "qty": 12,
+              "total": 360,
+              "sub_lines": []
+            }
+          ]
+        },
+        {
+          "label": "Endpapers, marbled",
+          "qty": 12,
+          "total": 300,
+          "sub_lines": []
+        }
+      ]
+    },
+    {
+      "label": "Slipcases",
+      "qty": 12,
+      "total": 960,
+      "sub_lines": [
+        {
+          "label": "Board and cloth",
+          "qty": 12,
+          "total": 480,
+          "sub_lines": []
+        },
+        {
+          "label": "Foil stamping",
+          "qty": 12,
+          "total": 288,
+          "sub_lines": [
+            {
+              "label": "Die engraving",
+              "qty": 1,
+              "total": 150,
+              "billed": false,
+              "sub_lines": []
+            },
+            {
+              "label": "Stamping run",
+              "qty": 12,
+              "total": 138,
+              "sub_lines": []
+            }
+          ]
+        },
+        {
+          "label": "Assembly",
+          "qty": 12,
+          "total": 192,
+          "sub_lines": []
+        }
+      ]
+    },
+    {
+      "label": "Proofs and samples",
+      "qty": 2,
+      "total": 0,
+      "sub_lines": [
+        {
+          "label": "Proof, hand-set",
+          "qty": 1,
+          "total": 0,
+          "sub_lines": []
+        },
+        {
+          "label": "Colour swatches",
+          "qty": 1,
+          "total": 0,
+          "sub_lines": []
+        }
+      ]
+    },
+    {
+      "label": "Delivery, two pickups",
+      "qty": 2,
+      "total": 180,
+      "sub_lines": [
+        {
+          "label": "Courier, Lyon",
+          "qty": 1,
+          "total": 60,
+          "sub_lines": []
+        },
+        {
+          "label": "Courier, Paris",
+          "qty": 1,
+          "total": 120,
+          "sub_lines": []
+        }
+      ]
+    }
+  ]
+}

@@ -1,0 +1,131 @@
+{
+  "fair": {
+    "name": "Paper & Print Fair 2026",
+    "city": "Lyon",
+    "dates": "12-14 March 2026",
+    "accent": "#2f6b4f"
+  },
+  "exhibitors": [
+    {
+      "name": "Atelier Pli",
+      "stand": "12",
+      "hall": "A",
+      "description": "Folded books and pop-up cards, made by hand in Lyon.",
+      "logo": "samples/atelier-pli.png",
+      "brand": "#2f6b4f",
+      "tint": "#2f6b4f1f",
+      "offer": "10% off every pop-up card",
+      "featured": true
+    },
+    {
+      "name": "Encres Delorme",
+      "stand": "7",
+      "hall": "B",
+      "description": "Inks ground from mineral pigments, sold by the gram.",
+      "logo": "samples/encres-delorme.png",
+      "brand": "#3a7ca5",
+      "tint": "#eef1f0cc",
+      "featured": false
+    },
+    {
+      "name": "Reliure Ferrand",
+      "stand": "21",
+      "hall": "A",
+      "description": "Leather and cloth bindings, restored or new.",
+      "brand": "#b5472b",
+      "tint": "#f6f1e4",
+      "offer": "Initials gilded for free",
+      "featured": false
+    },
+    {
+      "name": "Papeterie du Rhône",
+      "stand": "3",
+      "hall": "B",
+      "description": "Paper made from cotton rag, in forty colors.",
+      "logo": "samples/papeterie-du-rhone.png",
+      "brand": "#6a4c93",
+      "tint": "#6a4c9326",
+      "featured": true
+    },
+    {
+      "name": "Studio Grain",
+      "stand": "15",
+      "hall": "A",
+      "description": "Letterpress posters printed on a Heidelberg platen.",
+      "brand": "#1f3b5c",
+      "tint": "#1f3b5c1f",
+      "offer": ""
+    },
+    {
+      "name": "Les Cahiers Bleus",
+      "stand": "9",
+      "hall": "C",
+      "description": "Notebooks sewn by hand, every one numbered.",
+      "logo": "samples/atelier-pli.png",
+      "brand": "#3a7ca5",
+      "tint": "#3a7ca51f"
+    }
+  ],
+  "papers": [
+    {
+      "name": "Rives BFK",
+      "maker": "Arches",
+      "weights": "250 g, 280 g",
+      "photo": "samples/paper-a.png",
+      "color": "#6a4c93",
+      "price": 4.8
+    },
+    {
+      "name": "Munken Pure",
+      "maker": "Arctic Paper",
+      "weights": "120 g, 150 g, 300 g",
+      "photo": "samples/paper-b.png",
+      "color": "#1f3b5c",
+      "price": 1.2
+    },
+    {
+      "name": "Tintoretto Gesso",
+      "maker": "Fedrigoni",
+      "weights": "250 g",
+      "color": "#b5472b",
+      "price": 3.4
+    },
+    {
+      "name": "Somerset Velvet",
+      "maker": "St Cuthberts Mill",
+      "weights": "250 g, 300 g",
+      "photo": "samples/paper-a.png",
+      "color": "#2f6b4f",
+      "price": 6.5
+    },
+    {
+      "name": "Pop’Set",
+      "maker": "Arjowiggins",
+      "weights": "170 g, 240 g",
+      "color": "#d9a441",
+      "price": 2.1
+    },
+    {
+      "name": "Washi Kozo",
+      "maker": "Awagami",
+      "weights": "45 g",
+      "photo": "samples/paper-b.png",
+      "color": "#3a7ca5",
+      "price": 7.9
+    },
+    {
+      "name": "Conqueror Laid",
+      "maker": "Antalis",
+      "weights": "100 g, 120 g",
+      "color": "#8a8f98",
+      "price": 1.6
+    },
+    {
+      "name": "Keaykolour",
+      "maker": "Arjowiggins",
+      "weights": "120 g, 300 g",
+      "color": "#2f6b4f80",
+      "price": 2.9
+    }
+  ]
+}

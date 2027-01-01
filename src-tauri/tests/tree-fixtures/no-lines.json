@@ -1,0 +1,12 @@
+{
+  "invoice": {
+    "number": "2026-031",
+    "issued": "2026-03-03",
+    "due": "2026-04-02"
+  },
+  "customer": {
+    "name": "Moulin de Vallis",
+    "address": "14 rue du Moulin, 69007 Lyon"
+  },
+  "lines": []
+}

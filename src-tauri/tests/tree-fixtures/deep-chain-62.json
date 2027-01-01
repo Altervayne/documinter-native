@@ -1,0 +1,446 @@
+{
+  "invoice": {
+    "number": "2026-031",
+    "issued": "2026-03-03",
+    "due": "2026-04-02"
+  },
+  "customer": {
+    "name": "Moulin de Vallis",
+    "address": "14 rue du Moulin, 69007 Lyon"
+  },
+  "lines": [
+    {
+      "label": "Level 1",
+      "qty": 1,
+      "total": 12.5,
+      "sub_lines": [
+        {
+          "label": "Level 2",
+          "qty": 1,
+          "total": 12.5,
+          "sub_lines": [
+            {
+              "label": "Level 3",
+              "qty": 1,
+              "total": 12.5,
+              "sub_lines": [
+                {
+                  "label": "Level 4",
+                  "qty": 1,
+                  "total": 12.5,
+                  "sub_lines": [
+                    {
+                      "label": "Level 5",
+                      "qty": 1,
+                      "total": 12.5,
+                      "sub_lines": [
+                        {
+                          "label": "Level 6",
+                          "qty": 1,
+                          "total": 12.5,
+                          "sub_lines": [
+                            {
+                              "label": "Level 7",
+                              "qty": 1,
+                              "total": 12.5,
+                              "sub_lines": [
+                                {
+                                  "label": "Level 8",
+                                  "qty": 1,
+                                  "total": 12.5,
+                                  "sub_lines": [
+                                    {
+                                      "label": "Level 9",
+                                      "qty": 1,
+                                      "total": 12.5,
+                                      "sub_lines": [
+                                        {
+                                          "label": "Level 10",
+                                          "qty": 1,
+                                          "total": 12.5,
+                                          "sub_lines": [
+                                            {
+                                              "label": "Level 11",
+                                              "qty": 1,
+                                              "total": 12.5,
+                                              "sub_lines": [
+                                                {
+                                                  "label": "Level 12",
+                                                  "qty": 1,
+                                                  "total": 12.5,
+                                                  "sub_lines": [
+                                                    {
+                                                      "label": "Level 13",
+                                                      "qty": 1,
+                                                      "total": 12.5,
+                                                      "sub_lines": [
+                                                        {
+                                                          "label": "Level 14",
+                                                          "qty": 1,
+                                                          "total": 12.5,
+                                                          "sub_lines": [
+                                                            {
+                                                              "label": "Level 15",
+                                                              "qty": 1,
+                                                              "total": 12.5,
+                                                              "sub_lines": [
+                                                                {
+                                                                  "label": "Level 16",
+                                                                  "qty": 1,
+                                                                  "total": 12.5,
+                                                                  "sub_lines": [
+                                                                    {
+                                                                      "label": "Level 17",
+                                                                      "qty": 1,
+                                                                      "total": 12.5,
+                                                                      "sub_lines": [
+                                                                        {
+                                                                          "label": "Level 18",
+                                                                          "qty": 1,
+                                                                          "total": 12.5,
+                                                                          "sub_lines": [
+                                                                            {
+                                                                              "label": "Level 19",
+                                                                              "qty": 1,
+                                                                              "total": 12.5,
+                                                                              "sub_lines": [
+                                                                                {
+                                                                                  "label": "Level 20",
+                                                                                  "qty": 1,
+                                                                                  "total": 12.5,
+                                                                                  "sub_lines": [
+                                                                                    {
+                                                                                      "label": "Level 21",
+                                                                                      "qty": 1,
+                                                                                      "total": 12.5,
+                                                                                      "sub_lines": [
+                                                                                        {
+                                                                                          "label": "Level 22",
+                                                                                          "qty": 1,
+                                                                                          "total": 12.5,
+                                                                                          "sub_lines": [
+                                                                                            {
+                                                                                              "label": "Level 23",
+                                                                                              "qty": 1,
+                                                                                              "total": 12.5,
+                                                                                              "sub_lines": [
+                                                                                                {
+                                                                                                  "label": "Level 24",
+                                                                                                  "qty": 1,
+                                                                                                  "total": 12.5,
+                                                                                                  "sub_lines": [
+                                                                                                    {
+                                                                                                      "label": "Level 25",
+                                                                                                      "qty": 1,
+                                                                                                      "total": 12.5,
+                                                                                                      "sub_lines": [
+                                                                                                        {
+                                                                                                          "label": "Level 26",
+                                                                                                          "qty": 1,
+                                                                                                          "total": 12.5,
+                                                                                                          "sub_lines": [
+                                                                                                            {
+                                                                                                              "label": "Level 27",
+                                                                                                              "qty": 1,
+                                                                                                              "total": 12.5,
+                                                                                                              "sub_lines": [
+                                                                                                                {
+                                                                                                                  "label": "Level 28",
+                                                                                                                  "qty": 1,
+                                                                                                                  "total": 12.5,
+                                                                                                                  "sub_lines": [
+                                                                                                                    {
+                                                                                                                      "label": "Level 29",
+                                                                                                                      "qty": 1,
+                                                                                                                      "total": 12.5,
+                                                                                                                      "sub_lines": [
+                                                                                                                        {
+                                                                                                                          "label": "Level 30",
+                                                                                                                          "qty": 1,
+                                                                                                                          "total": 12.5,
+                                                                                                                          "sub_lines": [
+                                                                                                                            {
+                                                                                                                              "label": "Level 31",
+                                                                                                                              "qty": 1,
+                                                                                                                              "total": 12.5,
+                                                                                                                              "sub_lines": [
+                                                                                                                                {
+                                                                                                                                  "label": "Level 32",
+                                                                                                                                  "qty": 1,
+                                                                                                                                  "total": 12.5,
+                                                                                                                                  "sub_lines": [
+                                                                                                                                    {
+                                                                                                                                      "label": "Level 33",
+                                                                                                                                      "qty": 1,
+                                                                                                                                      "total": 12.5,
+                                                                                                                                      "sub_lines": [
+                                                                                                                                        {
+                                                                                                                                          "label": "Level 34",
+                                                                                                                                          "qty": 1,
+                                                                                                                                          "total": 12.5,
+                                                                                                                                          "sub_lines": [
+                                                                                                                                            {
+                                                                                                                                              "label": "Level 35",
+                                                                                                                                              "qty": 1,
+                                                                                                                                              "total": 12.5,
+                                                                                                                                              "sub_lines": [
+                                                                                                                                                {
+                                                                                                                                                  "label": "Level 36",
+                                                                                                                                                  "qty": 1,
+                                                                                                                                                  "total": 12.5,
+                                                                                                                                                  "sub_lines": [
+                                                                                                                                                    {
+                                                                                                                                                      "label": "Level 37",
+                                                                                                                                                      "qty": 1,
+                                                                                                                                                      "total": 12.5,
+                                                                                                                                                      "sub_lines": [
+                                                                                                                                                        {
+                                                                                                                                                          "label": "Level 38",
+                                                                                                                                                          "qty": 1,
+                                                                                                                                                          "total": 12.5,
+                                                                                                                                                          "sub_lines": [
+                                                                                                                                                            {
+                                                                                                                                                              "label": "Level 39",
+                                                                                                                                                              "qty": 1,
+                                                                                                                                                              "total": 12.5,
+                                                                                                                                                              "sub_lines": [
+                                                                                                                                                                {
+                                                                                                                                                                  "label": "Level 40",
+                                                                                                                                                                  "qty": 1,
+                                                                                                                                                                  "total": 12.5,
+                                                                                                                                                                  "sub_lines": [
+                                                                                                                                                                    {
+                                                                                                                                                                      "label": "Level 41",
+                                                                                                                                                                      "qty": 1,
+                                                                                                                                                                      "total": 12.5,
+                                                                                                                                                                      "sub_lines": [
+                                                                                                                                                                        {
+                                                                                                                                                                          "label": "Level 42",
+                                                                                                                                                                          "qty": 1,
+                                                                                                                                                                          "total": 12.5,
+                                                                                                                                                                          "sub_lines": [
+                                                                                                                                                                            {
+                                                                                                                                                                              "label": "Level 43",
+                                                                                                                                                                              "qty": 1,
+                                                                                                                                                                              "total": 12.5,
+                                                                                                                                                                              "sub_lines": [
+                                                                                                                                                                                {
+                                                                                                                                                                                  "label": "Level 44",
+                                                                                                                                                                                  "qty": 1,
+                                                                                                                                                                                  "total": 12.5,
+                                                                                                                                                                                  "sub_lines": [
+                                                                                                                                                                                    {
+                                                                                                                                                                                      "label": "Level 45",
+                                                                                                                                                                                      "qty": 1,
+                                                                                                                                                                                      "total": 12.5,
+                                                                                                                                                                                      "sub_lines": [
+                                                                                                                                                                                        {
+                                                                                                                                                                                          "label": "Level 46",
+                                                                                                                                                                                          "qty": 1,
+                                                                                                                                                                                          "total": 12.5,
+                                                                                                                                                                                          "sub_lines": [
+                                                                                                                                                                                            {
+                                                                                                                                                                                              "label": "Level 47",
+                                                                                                                                                                                              "qty": 1,
+                                                                                                                                                                                              "total": 12.5,
+                                                                                                                                                                                              "sub_lines": [
+                                                                                                                                                                                                {
+                                                                                                                                                                                                  "label": "Level 48",
+                                                                                                                                                                                                  "qty": 1,
+                                                                                                                                                                                                  "total": 12.5,
+                                                                                                                                                                                                  "sub_lines": [
+                                                                                                                                                                                                    {
+                                                                                                                                                                                                      "label": "Level 49",
+                                                                                                                                                                                                      "qty": 1,
+                                                                                                                                                                                                      "total": 12.5,
+                                                                                                                                                                                                      "sub_lines": [
+                                                                                                                                                                                                        {
+                                                                                                                                                                                                          "label": "Level 50",
+                                                                                                                                                                                                          "qty": 1,
+                                                                                                                                                                                                          "total": 12.5,
+                                                                                                                                                                                                          "sub_lines": [
+                                                                                                                                                                                                            {
+                                                                                                                                                                                                              "label": "Level 51",
+                                                                                                                                                                                                              "qty": 1,
+                                                                                                                                                                                                              "total": 12.5,
+                                                                                                                                                                                                              "sub_lines": [
+                                                                                                                                                                                                                {
+                                                                                                                                                                                                                  "label": "Level 52",
+                                                                                                                                                                                                                  "qty": 1,
+                                                                                                                                                                                                                  "total": 12.5,
+                                                                                                                                                                                                                  "sub_lines": [
+                                                                                                                                                                                                                    {
+                                                                                                                                                                                                                      "label": "Level 53",
+                                                                                                                                                                                                                      "qty": 1,
+                                                                                                                                                                                                                      "total": 12.5,
+                                                                                                                                                                                                                      "sub_lines": [
+                                                                                                                                                                                                                        {
+                                                                                                                                                                                                                          "label": "Level 54",
+                                                                                                                                                                                                                          "qty": 1,
+                                                                                                                                                                                                                          "total": 12.5,
+                                                                                                                                                                                                                          "sub_lines": [
+                                                                                                                                                                                                                            {
+                                                                                                                                                                                                                              "label": "Level 55",
+                                                                                                                                                                                                                              "qty": 1,
+                                                                                                                                                                                                                              "total": 12.5,
+                                                                                                                                                                                                                              "sub_lines": [
+                                                                                                                                                                                                                                {
+                                                                                                                                                                                                                                  "label": "Level 56",
+                                                                                                                                                                                                                                  "qty": 1,
+                                                                                                                                                                                                                                  "total": 12.5,
+                                                                                                                                                                                                                                  "sub_lines": [
+                                                                                                                                                                                                                                    {
+                                                                                                                                                                                                                                      "label": "Level 57",
+                                                                                                                                                                                                                                      "qty": 1,
+                                                                                                                                                                                                                                      "total": 12.5,
+                                                                                                                                                                                                                                      "sub_lines": [
+                                                                                                                                                                                                                                        {
+                                                                                                                                                                                                                                          "label": "Level 58",
+                                                                                                                                                                                                                                          "qty": 1,
+                                                                                                                                                                                                                                          "total": 12.5,
+                                                                                                                                                                                                                                          "sub_lines": [
+                                                                                                                                                                                                                                            {
+                                                                                                                                                                                                                                              "label": "Level 59",
+                                                                                                                                                                                                                                              "qty": 1,
+                                                                                                                                                                                                                                              "total": 12.5,
+                                                                                                                                                                                                                                              "sub_lines": [
+                                                                                                                                                                                                                                                {
+                                                                                                                                                                                                                                                  "label": "Level 60",
+                                                                                                                                                                                                                                                  "qty": 1,
+                                                                                                                                                                                                                                                  "total": 12.5,
+                                                                                                                                                                                                                                                  "sub_lines": [
+                                                                                                                                                                                                                                                    {
+                                                                                                                                                                                                                                                      "label": "Level 61",
+                                                                                                                                                                                                                                                      "qty": 1,
+                                                                                                                                                                                                                                                      "total": 12.5,
+                                                                                                                                                                                                                                                      "sub_lines": [
+                                                                                                                                                                                                                                                        {
+                                                                                                                                                                                                                                                          "label": "Level 62",
+                                                                                                                                                                                                                                                          "qty": 1,
+                                                                                                                                                                                                                                                          "total": 12.5,
+                                                                                                                                                                                                                                                          "sub_lines": []
+                                                                                                                                                                                                                                                        }
+                                                                                                                                                                                                                                                      ]
+                                                                                                                                                                                                                                                    }
+                                                                                                                                                                                                                                                  ]
+                                                                                                                                                                                                                                                }
+                                                                                                                                                                                                                                              ]
+                                                                                                                                                                                                                                            }
+                                                                                                                                                                                                                                          ]
+                                                                                                                                                                                                                                        }
+                                                                                                                                                                                                                                      ]
+                                                                                                                                                                                                                                    }
+                                                                                                                                                                                                                                  ]
+                                                                                                                                                                                                                                }
+                                                                                                                                                                                                                              ]
+                                                                                                                                                                                                                            }
+                                                                                                                                                                                                                          ]
+                                                                                                                                                                                                                        }
+                                                                                                                                                                                                                      ]
+                                                                                                                                                                                                                    }
+                                                                                                                                                                                                                  ]
+                                                                                                                                                                                                                }
+                                                                                                                                                                                                              ]
+                                                                                                                                                                                                            }
+                                                                                                                                                                                                          ]
+                                                                                                                                                                                                        }
+                                                                                                                                                                                                      ]
+                                                                                                                                                                                                    }
+                                                                                                                                                                                                  ]
+                                                                                                                                                                                                }
+                                                                                                                                                                                              ]
+                                                                                                                                                                                            }
+                                                                                                                                                                                          ]
+                                                                                                                                                                                        }
+                                                                                                                                                                                      ]
+                                                                                                                                                                                    }
+                                                                                                                                                                                  ]
+                                                                                                                                                                                }
+                                                                                                                                                                              ]
+                                                                                                                                                                            }
+                                                                                                                                                                          ]
+                                                                                                                                                                        }
+                                                                                                                                                                      ]
+                                                                                                                                                                    }
+                                                                                                                                                                  ]
+                                                                                                                                                                }
+                                                                                                                                                              ]
+                                                                                                                                                            }
+                                                                                                                                                          ]
+                                                                                                                                                        }
+                                                                                                                                                      ]
+                                                                                                                                                    }
+                                                                                                                                                  ]
+                                                                                                                                                }
+                                                                                                                                              ]
+                                                                                                                                            }
+                                                                                                                                          ]
+                                                                                                                                        }
+                                                                                                                                      ]
+                                                                                                                                    }
+                                                                                                                                  ]
+                                                                                                                                }
+                                                                                                                              ]
+                                                                                                                            }
+                                                                                                                          ]
+                                                                                                                        }
+                                                                                                                      ]
+                                                                                                                    }
+                                                                                                                  ]
+                                                                                                                }
+                                                                                                              ]
+                                                                                                            }
+                                                                                                          ]
+                                                                                                        }
+                                                                                                      ]
+                                                                                                    }
+                                                                                                  ]
+                                                                                                }
+                                                                                              ]
+                                                                                            }
+                                                                                          ]
+                                                                                        }
+                                                                                      ]
+                                                                                    }
+                                                                                  ]
+                                                                                }
+                                                                              ]
+                                                                            }
+                                                                          ]
+                                                                        }
+                                                                      ]
+                                                                    }
+                                                                  ]
+                                                                }
+                                                              ]
+                                                            }
+                                                          ]
+                                                        }
+                                                      ]
+                                                    }
+                                                  ]
+                                                }
+                                              ]
+                                            }
+                                          ]
+                                        }
+                                      ]
+                                    }
+                                  ]
+                                }
+                              ]
+                            }
+                          ]
+                        }
+                      ]
+                    }
+                  ]
+                }
+              ]
+            }
+          ]
+        }
+      ]
+    }
+  ]
+}
